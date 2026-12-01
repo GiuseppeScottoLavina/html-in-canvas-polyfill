@@ -4,8 +4,11 @@ What this polyfill implements of the WICG / WHATWG *HTML-in-Canvas* API, how eac
 out of scope and how it fails, and the two experimental extensions (frame cap, effect plugins).
 
 Sources: the WICG explainer (https://github.com/WICG/html-in-canvas), the Chromium IDL, the HTML Standard pull request
-(whatwg/html#11588) and the WPT tests, re-checked on 2026-10-14 against explainer commit `8aaaf5d6` (2026-10-09), pull request head `4cfec766`
-(2026-10-08, "Replace ElementImage width/height with getElementImageDefaultSize()"), Chromium `main` (`html_canvas_element.idl`; the runtime
+(whatwg/html#11588) and the WPT tests, re-checked on 2026-12-01 against explainer commit `5d9d970e` (2026-10-30; since `8aaaf5d6` of 2026-10-09 it only dropped the
+developer-trial notes), pull request head `cbbed843` (2026-11-17; since `4cfec766` of 2026-10-08: a drawable inside a closed shadow root is not eligible for drawing, no
+`elementgeometryupdate` with an empty list, a forced paint keeps its document in the rendering update, a relaxed content model, all of which the polyfill does; the PR
+still measures a snapshot's canvas width on the content box, where Chrome and the WPT object-fit tests use the rectangle that object-fit gives, which the polyfill
+follows), Chromium `main` (`html_canvas_element.idl`; the runtime
 feature `CanvasDrawElement` has status `stable`) and WPT `master` (the revision the conformance gate runs is in section 2.3). Spec status: an explainer plus a draft in the HTML Standard PR; Chrome
 ran an origin trial in 148-150, the `content=drawable` rename landed 2026-09 (WICG issues 174, 179), and Chrome 157 ships
 the API enabled by default (measured on 157.0.8103.39 on 2026-11-04, without any flag; Canary exposed it without a flag from 157.0.8103.0 on 2026-10-14). The API still changes week to week, so the polyfill decides on the core behaviour and never on
