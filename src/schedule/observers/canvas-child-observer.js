@@ -52,18 +52,21 @@ export function observeChildCanvases(env, ledger) {
 
   /**
    * A main-thread OffscreenCanvas transferred from a canvas in a drawable (WPT onpaint-offscreen-canvas-invalidation): its frame reaches that placeholder canvas only at the end
-   * of a rendering update, and nothing announces it, so a snapshot taken at the draw shows the previous frame. The placeholder is touched two frames later, when the commit has
-   * landed whether the draw ran inside an animation frame callback or in a task between frames; draws of one frame coalesce into one touch.
+   * of a rendering update, and nothing announces it, so a snapshot taken at the draw shows the previous frame. The placeholder is touched three frames later: the commit has
+   * landed by then whether the draw ran inside an animation frame callback or in a task between frames (two frames were not always enough on a loaded machine: headless
+   * Chrome 158, 1 run in 7 still showed the previous frame); draws of one frame coalesce into one touch.
    * @param {OffscreenCanvas} oc
    */
   function offscreenTouched(oc) {
     const placeholder = offscreenPlaceholder(oc);
     if (!placeholder || committing.has(placeholder)) return;
-    if (!committing.size) win.requestAnimationFrame(() => win.requestAnimationFrame(() => {
-      const list = [...committing];
-      committing.clear();
-      for (const canvas of list) touched(canvas);
-    }));
+    if (!committing.size) {
+      win.requestAnimationFrame(() => win.requestAnimationFrame(() => win.requestAnimationFrame(() => {
+        const list = [...committing];
+        committing.clear();
+        for (const canvas of list) touched(canvas);
+      })));
+    }
     committing.add(placeholder);
   }
 
