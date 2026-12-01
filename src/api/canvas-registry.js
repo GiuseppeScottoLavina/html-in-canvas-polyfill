@@ -70,7 +70,7 @@ function newRecord(env, id, canvas, root, legacy) {
     geometry: { byElement: new WeakMap(), order: [] },
     paint: { force: false, serial: 0, lastFireAt: 0, everFired: false, microtaskFrame: -1, waitingSince: null, gateReason: null, holdSince: null },
     frameCap: env.options.defaultFrameCap,
-    contentBox: { width: 0, height: 0, gridScaleX: 1, gridScaleY: 1 },
+    contentBox: { width: 0, height: 0, objectX: 0, objectY: 0, objectWidth: 0, objectHeight: 0, gridScaleX: 1, gridScaleY: 1 },
     dpr: env.window.devicePixelRatio,
     offscreen: new Set(),
   };

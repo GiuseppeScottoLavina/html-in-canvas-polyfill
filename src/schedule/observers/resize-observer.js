@@ -17,12 +17,13 @@ const IGNORED_ATTRIBUTE = /^(data-hic-|aria-owns$|content$|drawable$|layoutsubtr
 
 /** @param {ContentBox|undefined} box @returns {ContentBox|null} a copy, so a box that the live layer mutates in place can still be compared */
 function copyBox(box) {
-  return box ? { width: box.width, height: box.height, gridScaleX: box.gridScaleX, gridScaleY: box.gridScaleY } : null;
+  return box ? { ...box } : null;
 }
 
-/** @param {ContentBox|null} a @param {ContentBox} b */
+/** @param {ContentBox|null} a @param {ContentBox} b  every field: the object rectangle can move (object-position) while the box keeps its size */
 function sameBox(a, b) {
-  return !!a && a.width === b.width && a.height === b.height && a.gridScaleX === b.gridScaleX && a.gridScaleY === b.gridScaleY;
+  return !!a && a.width === b.width && a.height === b.height && a.objectX === b.objectX && a.objectY === b.objectY
+    && a.objectWidth === b.objectWidth && a.objectHeight === b.objectHeight && a.gridScaleX === b.gridScaleX && a.gridScaleY === b.gridScaleY;
 }
 
 /**

@@ -270,8 +270,10 @@ export {};
  * @typedef {Object} ContentBox  Canvas CONTENT box (excludes border and padding), css px, sampled at one instant.
  * @property {number} width
  * @property {number} height
- * @property {number} gridScaleX  canvas.width  / width   (spec: scaleX)
- * @property {number} gridScaleY  canvas.height / height  (spec: scaleY)
+ * @property {number} objectX @property {number} objectY  origin of the rectangle that shows the bitmap (object-fit, object-position), relative to the content box
+ * @property {number} objectWidth @property {number} objectHeight  its size: the content box under the default object-fit:fill (live/object-rect.js)
+ * @property {number} gridScaleX  canvas.width  / objectWidth   (spec: scaleX; Chrome measures it on the object rectangle)
+ * @property {number} gridScaleY  canvas.height / objectHeight  (spec: scaleY)
  */
 
 /**
@@ -355,8 +357,9 @@ export {};
  * @property {number} canvasId
  * @property {number} width         border box width, css px (fractional allowed)   [spec: snapshot width]
  * @property {number} height        border box height, css px
- * @property {number} canvasWidth   canvas content box width at snapshot time, css px   [spec: canvas width]
- * @property {number} canvasHeight  canvas content box height at snapshot time, css px
+ * @property {number} canvasWidth   width at snapshot time, css px, of the rectangle that shows the bitmap in the canvas content box (object-fit; the content box under
+ *   the default fill)   [spec: canvas width, which the spec defines as the content box; Chrome and WPT css-object-fit-* measure the object rectangle]
+ * @property {number} canvasHeight  its height
  * @property {DOMMatrixReadOnly} translation  translation matrix of the computed transform-origin   [spec: translation matrix]
  * @property {string} [blend]     computed mix-blend-mode of the drawable: a draw composites the snapshot with it against the canvas content ('normal' when absent)
  * @property {string} [backdrop]  computed backdrop-filter of the drawable: a draw filters the canvas content under its border box first ('none' when absent)

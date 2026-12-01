@@ -16,14 +16,16 @@ import { borderBoxSize, rectInLayer, styleOf } from './measure.js';
  * @param {DOMMatrixReadOnly} m
  * @param {{x: number, y: number}} offset
  * @param {number} [zoom]  CSS zoom of the element relative to the layer: px lengths in its own transform are multiplied by it, so the translation parts are written divided by it
+ * @param {{x: number, y: number}} [origin]  origin of the object rectangle (setObjectOrigin): applied after M, in the layer's coordinates
  * @returns {string|null} null when an entry is NaN or infinite (the canvas transform is an unrestricted double: legal, but no CSS transform can express it)
  */
-export function correctionTransform(m, offset, zoom = 1) {
+export function correctionTransform(m, offset, zoom = 1, origin = NO_ORIGIN) {
   const z = zoom > 0 && Number.isFinite(zoom) ? zoom : 1;
   const cells = m.is2D ? [m.a, m.b, m.c, m.d, m.e / z, m.f / z] : [m.m11, m.m12, m.m13, m.m14, m.m21, m.m22, m.m23, m.m24, m.m31, m.m32, m.m33, m.m34, m.m41 / z, m.m42 / z, m.m43 / z, m.m44];
   if (!cells.every(Number.isFinite) || !Number.isFinite(offset.x) || !Number.isFinite(offset.y)) return null;
+  const at = origin.x || origin.y ? `translate(${origin.x / z}px, ${origin.y / z}px) ` : '';
   const shift = `translate(${-offset.x / z}px, ${-offset.y / z}px)`;
-  return `${shift} ${m.is2D ? 'matrix' : 'matrix3d'}(${cells.join(', ')})`;
+  return `${at}${shift} ${m.is2D ? 'matrix' : 'matrix3d'}(${cells.join(', ')})`;
 }
 
 /**
@@ -37,6 +39,7 @@ export function correctionTransform(m, offset, zoom = 1) {
  * @property {boolean} authorClip  the author's own clip-path wins: none is written
  * @property {DOMMatrix|null} matrix  spec matrix M that was applied (null: layout position only)
  * @property {{x: number, y: number}|null} offset  layout offset used
+ * @property {{x: number, y: number}} origin  object rectangle origin it was placed against (setObjectOrigin; none for a nested drawable)
  * @property {{width: number, height: number}|null} size  border box size (for the clip)
  * @property {boolean} relative  the element is static and needs position:relative for its z-index
  * @property {number} zoom  CSS zoom of the element relative to the layer, read at the first application
@@ -59,6 +62,23 @@ const reported = new WeakSet();
 const queue = new Map();
 let keyCounter = 0;
 let flushQueued = false;
+/** @type {WeakMap<HTMLElement, {x: number, y: number}>} per layer: the origin of the rectangle that shows the canvas bitmap (object-fit), css px from the content box */
+const origins = new WeakMap();
+const NO_ORIGIN = Object.freeze({ x: 0, y: 0 });
+
+/**
+ * Set the origin of a layer's object rectangle (presentation.js, at each measurement). A canvas transform maps into the bitmap, which object-fit can show away from the
+ * content box origin; Chrome offsets the transform by that origin for hit testing (WPT hit-test/elementsFromPoint-object-fit-*). Only the outermost applied drawables carry
+ * it: a nested one is placed relative to its parent, which already does. The elements placed against another origin are re-applied by the next revalidateOffsets.
+ * @param {HTMLElement} layerEl @param {number} x @param {number} y
+ */
+export function setObjectOrigin(layerEl, x, y) {
+  const o = origins.get(layerEl) ?? NO_ORIGIN;
+  if (o.x !== x || o.y !== y) origins.set(layerEl, { x, y });
+}
+
+/** @param {HTMLElement} layerEl @returns {{x: number, y: number}} */
+const originOf = (layerEl) => origins.get(layerEl) ?? NO_ORIGIN;
 
 /** Run all queued rule and attribute writes now (also scheduled once per task). */
 export function flushGeometryWrites() {
@@ -224,7 +244,7 @@ export function applyGeometryToElement(env, rules, layerEl, el, geometry, inDraw
   if (!st) {
     checks = firstChecks(env, layerEl, el, geometry.transform ?? new DOMMatrix());
     if (!checks) return;
-    st = { key: `g${++keyCounter}`, attached: false, signature: '', place: {}, shifted: false, clip: null, authorClip: checks.clipped, matrix: null, offset: null, size: null, relative: checks.relative, zoom: checks.zoom, scrolls: checks.scrolls, nested: new Set(), parentDrawable: null, last: { geometry, inDrawnList, offset: layoutOffset } };
+    st = { key: `g${++keyCounter}`, attached: false, signature: '', place: {}, shifted: false, origin: NO_ORIGIN, clip: null, authorClip: checks.clipped, matrix: null, offset: null, size: null, relative: checks.relative, zoom: checks.zoom, scrolls: checks.scrolls, nested: new Set(), parentDrawable: null, last: { geometry, inDrawnList, offset: layoutOffset } };
     states.set(el, st);
   }
   st.last = { geometry, inDrawnList, offset: layoutOffset };
@@ -254,16 +274,19 @@ export function applyGeometryToElement(env, rules, layerEl, el, geometry, inDraw
   } else {
     // Leaving the shift scheme: the author's own transform would be replaced by the matrix (only the shift scheme composes with it).
     if (st.shifted && transformed(styleOf(el))) { reportOnce(env, 'css-transform-on-drawable', el, 'geometry with scale, rotation or skew not applied, the element has its own CSS transform'); detach(layerEl, rules, el); return; }
-    transform = correctionTransform(m, offset, st.zoom);
+    transform = correctionTransform(m, offset, st.zoom, originOf(layerEl));
     if (transform === null) { detach(layerEl, rules, el); return; }
   }
+  // a nested drawable is placed relative to its parent, which carries the origin: only the outermost ones are placed against it
+  const origin = path.parent && parentState ? NO_ORIGIN : originOf(layerEl);
+  st.origin = { x: origin.x, y: origin.y };
   st.shifted = transform === null;
   let clip = null;
   if (geometry.clip && !st.nested.size && !st.authorClip) {
     st.size = borderBoxSize(el, null); // measured at every application that carries a clip: a cached size outlives a resize and turns a full-box clip into a clip of the whole element
     clip = clipInset(geometry.clip, st.size);
   }
-  queueWrite(layerEl, el, st, rules, transform === null ? shiftPlacement(m, offset, st.zoom) : { transform, 'transform-origin': '0 0' }, clip);
+  queueWrite(layerEl, el, st, rules, transform === null ? shiftPlacement(m, offset, st.zoom, origin) : { transform, 'transform-origin': '0 0' }, clip);
 }
 
 /**
@@ -271,11 +294,12 @@ export function applyGeometryToElement(env, rules, layerEl, el, geometry, inDraw
  * author's transform-origin, exactly the spec order (canvas transform before CSS transforms) and synchronously when the author changes them (WPT canvas-transform-get-bounding-client-rect, elementsFromPoint).
  * Offsets are layout units (1/64 px), well inside the 0.01 px the WPT geometry tests allow.
  * @param {DOMMatrixReadOnly} m @param {{x: number, y: number}} offset @param {number} zoom  see correctionTransform
+ * @param {{x: number, y: number}} [origin]  see setObjectOrigin
  * @returns {Record<string, string>}
  */
-function shiftPlacement(m, offset, zoom) {
+function shiftPlacement(m, offset, zoom, origin = NO_ORIGIN) {
   const z = zoom > 0 && Number.isFinite(zoom) ? zoom : 1;
-  return { position: 'relative', left: `${(m.e - offset.x) / z}px`, top: `${(m.f - offset.y) / z}px`, right: 'auto', bottom: 'auto' };
+  return { position: 'relative', left: `${(origin.x + m.e - offset.x) / z}px`, top: `${(origin.y + m.f - offset.y) / z}px`, right: 'auto', bottom: 'auto' };
 }
 
 /**
@@ -337,7 +361,8 @@ export function revalidateOffsets(env, rules, layerEl) {
     const r = rects[i];
     if (!st || !r) return;
     st.scrolls = movesWithScroll(styleOf(el));
-    if (st.offset && Math.abs(st.offset.x - r.x) < 0.01 && Math.abs(st.offset.y - r.y) < 0.01) return;
+    const placedAt = st.parentDrawable ? NO_ORIGIN : originOf(layerEl);
+    if (st.offset && Math.abs(st.offset.x - r.x) < 0.01 && Math.abs(st.offset.y - r.y) < 0.01 && st.origin.x === placedAt.x && st.origin.y === placedAt.y) return;
     st.size = null;
     st.offset = { x: r.x, y: r.y };
     applyGeometryToElement(env, rules, layerEl, el, st.last.geometry, st.last.inDrawnList, { x: r.x, y: r.y });

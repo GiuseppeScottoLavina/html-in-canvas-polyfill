@@ -933,7 +933,7 @@ export function createSnapshotStore(env, capture, extras = {}) {
     const box = entry.record.contentBox;
     const prev = entry.version;
     const version = newVersion({
-      element: prev?.element ?? new WeakRef(entry.el), canvasId: entry.record.id, width: geo.bw, height: geo.bh, canvasWidth: box.width, canvasHeight: box.height,
+      element: prev?.element ?? new WeakRef(entry.el), canvasId: entry.record.id, width: geo.bw, height: geo.bh, canvasWidth: box.objectWidth ?? box.width, canvasHeight: box.objectHeight ?? box.height,
       translation: round.translation ?? prev?.translation ?? new DOMMatrixReadOnly(), blend: entry.blend, backdrop: entry.backdrop, scale: geo.scale, ink: geo.ink,
       layoutOffset: round.layoutOffset ?? prev?.layoutOffset ?? null, surface: /** @type {Surface} */ (entry.surface),
       dirty: round.fresh || first ? null : round.dirty ?? null,
@@ -1065,7 +1065,7 @@ export function createSnapshotStore(env, capture, extras = {}) {
       for (const entry of entriesOf(e.record)) {
         markDamage(entry.el, null, 'resize');
         if (!entry.version) continue;
-        entry.version = reviseVersion(entry.version, { canvasWidth: e.contentBox.width, canvasHeight: e.contentBox.height }, t); // same surface, new canvas size
+        entry.version = reviseVersion(entry.version, { canvasWidth: e.contentBox.objectWidth ?? e.contentBox.width, canvasHeight: e.contentBox.objectHeight ?? e.contentBox.height }, t); // same surface, new canvas size (the object rectangle: object-fit)
         pendingChanged.add(entry.el);
       }
     }),
