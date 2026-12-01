@@ -244,7 +244,9 @@ if (!docsOnly) {
   //   src/effects/index.js the fallback seam; the stand-ins moved from src/api/compose.js to src/util/stand-ins.js)
   // 18126 -> 18195 (2026-11-24, measured 18,195, +69): the unused font subsets dropped from simple tiles (src/snapshot/capture/font-subsets.js, upstreamed from
   //   a library built on the polyfill) and the page root's font on the snapshot's <svg> root (src/snapshot/capture/svg-builder.js rootFontStyle)
-  if (total > 18195) problems.push(`G-size: core is ${total} code lines (> 18195)`);
+  // 18195 -> 18290 (2026-12-01, measured 18,290, +95): the WPT update of 2026-12-01 (src/live/object-rect.js, the object rectangle in the content box and the draw matrix,
+  //   OffscreenCanvas commits in canvas-child-observer.js) and the shadow trees of drawables (src/util/shadow-roots.js, late roots in mutation-observer.js)
+  if (total > 18290) problems.push(`G-size: core is ${total} code lines (> 18290)`);
   console.log(`checked ${files.length} files, ${total} code lines (comments and blanks not counted)`);
 
   // G-plugins: every folder of plugins/ (the template included, the shared test kit excluded) satisfies the folder contract of plugins/README.md

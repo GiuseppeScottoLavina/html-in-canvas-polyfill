@@ -1,5 +1,7 @@
 /**
- * Stacking audit: page content that natively paints above a non-positioned canvas but is covered by the layer's drawn drawables (docs/ARCHITECTURE.md ADR-L).
+ * Stacking audit: page content that paints above the canvas but is covered by the layer's drawn drawables (docs/ARCHITECTURE.md ADR-L). A canvas with content="drawable" is a
+ * stacking context (live/layer-style.js anchorRule), as in Chrome 158, so content before it paints under it: the audit finds something only on a canvas forced out of it
+ * (`isolation: auto !important`) or hidden from hit testing by a clipping ancestor.
  * Module: live (src/live/*).
  */
 

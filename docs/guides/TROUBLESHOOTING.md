@@ -72,7 +72,7 @@ Not captured at all, by design (no entry, listed in `docs/SUPPORT-MATRIX.md`): s
 | feature | cause | remedy |
 |---|---|---|
 | `layer-containing-block` | the canvas sits inside a clipping ancestor with a `clip-path` shape the layer clip cannot follow | give the canvas container `position:relative` |
-| `stacking-overlap` | page content that paints above the canvas (sticky header, float) but under its live layer, or a clipping ancestor hides the canvas from hit testing | give the canvas a positioned stacking context (`position:relative; z-index:0`) |
+| `stacking-overlap` | page content that paints above the canvas (sticky header, float) but under its live layer: the canvas was forced out of the stacking context that a canvas with `content="drawable"` is (an author `isolation: auto !important`), or a clipping ancestor hides the canvas from hit testing | drop the `isolation` override, or give the canvas a positioned stacking context (`position:relative; z-index:0`) |
 | `shadow-canvas` | a canvas in a closed shadow root created before install | call `installed.adoptRoot(shadowRoot)`, or install before the component attaches its root |
 | `top-layer-canvas` | `popover` attribute on a managed canvas (refused at mount), or the canvas became the fullscreen element: it draws as usual, but its drawn controls take no input until fullscreen ends | put `popover` on an ancestor container; request fullscreen on an ancestor container |
 | `legacy-native-bridge` | a legacy native can only draw DIRECT children; a deeper draw failed natively | make the drawn element a direct child, or use a native build with the current API |
