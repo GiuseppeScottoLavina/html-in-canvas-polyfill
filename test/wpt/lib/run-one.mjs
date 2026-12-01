@@ -43,13 +43,20 @@ export async function runTestharness(session, origin, test) {
   return result(HARNESS[R.harnessStatus] ?? String(R.harnessStatus), R.harnessMessage, subtests, { ms });
 }
 
-async function settle(session, timeout = 5000) {
+/**
+ * Wait until the document is complete and its root has none of `classes`: a reftest waits for `reftest-wait`; a crash test is complete when `test-wait` is gone as well
+ * (WPT crashtest rules). Before 2026-12-01 a crash test waited only for `reftest-wait`, so one that holds `test-wait` (onpaint-remove-iframe-crash) ended at its load,
+ * before it had done what it tests, and passed in every configuration, the control included.
+ * @param {any} session @param {number} [timeout] @param {string[]} [classes]
+ */
+async function settle(session, timeout = 5000, classes = ['reftest-wait']) {
   const { page } = session; const t0 = Date.now();
+  const waiting = classes.map((c) => `document.documentElement.classList.contains(${JSON.stringify(c)})`).join(' || ');
   for (;;) {
     if (session.crashed) throw Object.assign(new Error('renderer crashed'), { crash: true });
-    const st = await page.evaluate(`document.readyState === 'complete' && !document.documentElement.classList.contains('reftest-wait')`, { timeout: 8000 }).catch(() => false);
+    const st = await page.evaluate(`document.readyState === 'complete' && !(${waiting})`, { timeout: 8000 }).catch(() => false);
     if (st) break;
-    if (Date.now() - t0 > timeout) throw Object.assign(new Error('reftest-wait never cleared'), { timeout: true });
+    if (Date.now() - t0 > timeout) throw Object.assign(new Error(`${classes.join(' / ')} never cleared`), { timeout: true });
     await sleep(40);
   }
   await page.evaluate(`document.fonts.ready.then(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => r(true)))))`, { timeout: 8000 }).catch(() => {});
@@ -109,7 +116,7 @@ export async function runReftest(session, origin, test, { shotDir } = {}) {
 
 export async function runCrashtest(session, origin, test) {
   const t0 = Date.now();
-  try { await load(session, origin + test.path); await settle(session); await sleep(300); await session.page.evaluate('1', { timeout: 8000 }); }
+  try { await load(session, origin + test.path); await settle(session, 5000, ['reftest-wait', 'test-wait']); await sleep(300); await session.page.evaluate('1', { timeout: 8000 }); }
   catch (e) {
     const crash = e.crash || /stuck|did not answer/.test(e.message);
     return result(crash ? 'CRASH' : 'TIMEOUT', e.message, [{ name: 'crashtest', status: 'FAIL', message: e.message }], { ms: Date.now() - t0 });
