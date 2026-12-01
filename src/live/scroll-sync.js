@@ -19,6 +19,7 @@
 
 import { MARK } from '../contracts/events.js';
 import { currentEngine } from '../util/engine.js';
+import { shadowRootOf } from '../util/shadow-roots.js';
 
 /** @typedef {import('../contracts/types.js').GeometryRules} GeometryRules */
 /** @typedef {{boxShadow: string, backgroundImage: string, backgroundAttachment: string}} ScrollAuthorStyle */
@@ -146,7 +147,7 @@ export function createScrollSync(root, rules) {
         return;
       }
       if (SKIP.has(el.localName) || currentEngine().engine !== 'chromium' || el.getRootNode() !== root) return;
-      if (el.shadowRoot || /** @type {HTMLElement} */ (el).assignedSlot || animatesLook(el)) return;
+      if (shadowRootOf(el) || /** @type {HTMLElement} */ (el).assignedSlot || animatesLook(el)) return;
       const r = rules();
       const view = el.ownerDocument.defaultView;
       if (!r || !view) return;

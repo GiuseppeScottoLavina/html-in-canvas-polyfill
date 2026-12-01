@@ -11,6 +11,7 @@ import { parseColor } from './caret-overlay.js';
 import { engineSkins } from './engine-skins.js';
 import { WEBKIT_SYSTEM_INSET, WEBKIT_SYSTEM_MIN, webkitSystemKnob } from './webkit-bar-geometry.js';
 import { chromiumBarLook, chromiumVerticalBar, parseScrollbarColor, scrollFacts, styledMinThumb, verticalBar, webkitStyledBar, webkitStyledMinThumb } from './scroll-emulation.js';
+import { shadowRootOf } from '../../util/shadow-roots.js';
 
 /** @typedef {import('../../contracts/types.js').LiveLayer} LiveLayer */
 /** @typedef {import('../../contracts/types.js').Rect} Rect */
@@ -303,7 +304,7 @@ export function* planSteps(doc, layer, scroller, drawable, engine = currentEngin
       t0 = now();
     }
     const el = all[i];
-    if (drawables.has(el) || UNSAFE_TAGS.has(el.localName) || animated.has(el) || el.shadowRoot) return null;
+    if (drawables.has(el) || UNSAFE_TAGS.has(el.localName) || animated.has(el) || shadowRootOf(el)) return null;
     const ecs = win.getComputedStyle(el);
     if (gecko && (GECKO_UNVERIFIED.has(el.localName) || !clipInvariant(ecs) || !['::before', '::after', '::first-letter'].every((p) => clipInvariant(win.getComputedStyle(el, p))))) return null;
     const pos = ecs.position;
@@ -505,7 +506,7 @@ const inkReach = (cs) => (cs.filter !== 'none' || (/** @type {any} */ (cs).borde
 function painting(style, e, bd) {
   const h = /** @type {HTMLElement} */ (e), cs = style(e);
   const shown = cs.visibility === 'visible';
-  let self = !!e.shadowRoot || e.localName.includes('-') || e.namespaceURI !== 'http://www.w3.org/1999/xhtml' || (shown && (PAINTERS.test(e.localName)
+  let self = !!shadowRootOf(e) || e.localName.includes('-') || e.namespaceURI !== 'http://www.w3.org/1999/xhtml' || (shown && (PAINTERS.test(e.localName)
     || (parseColor(cs.backgroundColor)?.[3] ?? 1) > 0 || cs.backgroundImage !== 'none' || (bd && (cs.backdropFilter ?? 'none') !== 'none') || cs.display === 'list-item'
     || px(cs.borderTopWidth) + px(cs.borderRightWidth) + px(cs.borderBottomWidth) + px(cs.borderLeftWidth) > 0 || [...e.childNodes].some((n) => n.nodeType === 3 && /\S/.test(/** @type {Text} */ (n).data))));
   let r = shown ? inkReach(cs) : cs.filter !== 'none' ? Infinity : 0, mix = false;
@@ -649,7 +650,7 @@ function clippedAway(c, e, g, b, s, k) {
     if (topLayer(x) || cs.position === 'fixed' || moves(cs)) return false;
     open ||= cs.position === 'absolute';
     const a = x.parentElement;
-    if (!a || a.contains(s) || a.shadowRoot) return false;
+    if (!a || a.contains(s) || shadowRootOf(a)) return false;
     const as = c.style(a), positioned = as.position !== 'static' && as.display !== 'contents';
     const r = !open || positioned ? emptyClip(as, a, k) : null;
     if (r) return b.left >= r.left - 1e-3 && b.top >= r.top - 1e-3;

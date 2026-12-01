@@ -19,6 +19,7 @@ import { addUseTargets, svgContentMask } from './svg-refs.js';
 import { appendInlineStyle, setInlineStyle } from './inline-style.js';
 import { compositeOver, createSelectionPainter, solidBackdrop } from './selection-paint.js';
 import { currentEngine } from '../../util/engine.js';
+import { shadowRootOf } from '../../util/shadow-roots.js';
 
 /** @typedef {import('../../contracts/types.js').CaptureRequest} CaptureRequest */
 /** @typedef {import('../../contracts/types.js').HicEnv} HicEnv */
@@ -404,7 +405,7 @@ function siblingRules(st, src, kids) {
   /** @type {Element|null} */
   let last = null;
   for (let i = kids.length; i-- && !last;) if (kids[i].nodeType === 1) last = /** @type {Element} */ (kids[i]);
-  if (src.shadowRoot || src.localName === 'slot') return { fold: false, same: null, trunc: false, last };
+  if (shadowRootOf(src) || src.localName === 'slot') return { fold: false, same: null, trunc: false, last };
   const tags = new Set(), classes = new Set(), ids = new Set();
   let seen = '';
   for (const k of kids) {
@@ -603,7 +604,7 @@ const UNIFORM_LINE_MAX = 200;
  * @param {Ctx} ctx @param {Element} src @param {Node[]} kids @returns {{index: number, pin: string}|null}
  */
 function truncation(ctx, src, kids) {
-  if (src.shadowRoot || src.localName === 'slot' || ctx.ix.focusWithin.has(src)) return null;
+  if (shadowRootOf(src) || src.localName === 'slot' || ctx.ix.focusWithin.has(src)) return null;
   const win = ctx.env.window;
   const cs = win.getComputedStyle(src);
   if (!FLOW.test(cs.display) || cs.writingMode !== 'horizontal-tb' || cs.columnCount !== 'auto' || cs.columnWidth !== 'auto') return null;
@@ -745,7 +746,8 @@ function uniformLine(win, kids, p, at, r) {
  * @param {Element} src @returns {Node[]}
  */
 function flatChildren(src) {
-  if (src.shadowRoot) return childList(src.shadowRoot);
+  const shadow = shadowRootOf(src);
+  if (shadow) return childList(shadow);
   if (src.localName === 'slot' && src.getRootNode() instanceof ShadowRoot) {
     const assigned = /** @type {HTMLSlotElement} */ (src).assignedNodes({ flatten: true });
     if (assigned.length) return assigned;
@@ -768,7 +770,7 @@ function childList(parent) {
  * @param {Element} src @returns {boolean}
  */
 function styledByShadow(src) {
-  return !!src.shadowRoot || !!(/** @type {HTMLElement} */ (src).assignedSlot);
+  return !!shadowRootOf(src) || !!(/** @type {HTMLElement} */ (src).assignedSlot);
 }
 
 /** @param {Element} src @param {Element} clone @param {CSSStyleDeclaration} cs  computed style of `src` */
