@@ -135,6 +135,15 @@
    "category": "impossible",
    "reason": "paint-timing",
    "note": "needs synchronous rasterisation: a userland snapshot is an SVG image decoded asynchronously (the first lands frames after a change; native paints in the rendering update of the change). The test draws outside any paint event right after load. the test draws right after a ResizeObserver + setTimeout, outside any paint event; the polyfill's first snapshot is asynchronous and not there yet (before X-13 it failed earlier, on its shadow root) Since the worker bundle (2026-10-22) the draws happen in the worker; as scale.tentative.html the 2x draws resample the 1x snapshot (raster-scale-floor) when the snapshot is there"
+  },
+  "onpaint-offscreen-canvas-invalidation.tentative.html": {
+   "subtests": {
+    "commits from a worker OffscreenCanvas in a drawable element should fire paint on the ancestor canvas": {
+     "category": "deviation",
+     "reason": "worker-element-image",
+     "note": "a frame that a worker's OffscreenCanvas commits to a canvas inside a drawable fires no paint: nothing on the main thread announces it, and the worker bundle has a channel to the main thread only once an ElementImage was posted to it (worker-transfer.js). The main-thread subtest passes (canvas-child-observer.js)."
+    }
+   }
   }
  },
  "controlPass": {
