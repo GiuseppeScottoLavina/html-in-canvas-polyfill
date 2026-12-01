@@ -81,8 +81,9 @@ export function observeMutations(env, record) {
       if (!target) continue;
       const element = lightHost(target);
       if (element !== target) {
-        // Inside a shadow tree of a drawable: the clone flattens it (capture/clone.js), the whole drawable is repainted; new shadow roots below are observed too.
-        const drawable = layer.nearestDrawable(element);
+        // Inside a shadow tree: the clone flattens it (capture/clone.js), so the nearest drawable repaints whole: a drawable inside that shadow tree when there is one
+        // (an open root of a canvas child, live/drawables.js shadowDrawables), else the drawable the host renders in; new shadow roots below are observed too.
+        const drawable = layer.nearestDrawable(target) ?? layer.nearestDrawable(element);
         if (drawable) damage.add(drawable, null);
         if (m.type === 'childList') observeShadows(/** @type {ParentNode} */ (/** @type {unknown} */ (m.target)));
         continue;
