@@ -68,7 +68,7 @@ test('layer style is reference counted per root and removes only its own sheets'
   assert.equal(document.adoptedStyleSheets.length, 3);
   a.add(7);
   assert.ok([...document.adoptedStyleSheets[1].cssRules].some((r) => r.cssText.includes('anchor-name: --hic-7')));
-  assert.equal(anchorRule(7), 'canvas[data-hic-canvas="7"]{anchor-name:--hic-7 !important}');
+  assert.equal(anchorRule(7), 'canvas[data-hic-canvas="7"]{anchor-name:--hic-7 !important;isolation:isolate !important}');
   a.dispose();
   assert.equal(document.adoptedStyleSheets.length, 3, 'still referenced');
   assert.equal([...document.adoptedStyleSheets[1].cssRules].some((r) => r.cssText.includes('--hic-7')), false, 'rules of the disposed handle are gone');

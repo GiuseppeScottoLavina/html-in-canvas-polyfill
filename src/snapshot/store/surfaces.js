@@ -103,13 +103,16 @@ export function forkSurface(surface) {
  * up to half a pixel from where the page sets it, and drawn at the other axis' scale the tile was resampled by a hair (both blur text: 7.7 % of a scroll box's pixels
  * over 16 in the field test at DPR 1.25). Native draws such a grid as the page does: Chrome Canary 158 on a 312.4 x 184.4 css px box at DPR 1.25 (a 391 x 231 grid),
  * 0 % of the pixels over 16 against the plain page, where a raster at the grid's x scale is 7.3-8.6 %.
- * @param {{width: number, height: number, gridScaleX: number, gridScaleY: number}} box  content box, css px, and its grid scales
+ * @param {{width: number, height: number, objectWidth?: number, objectHeight?: number, gridScaleX: number, gridScaleY: number}} box  content box, css px, and its grid
+ *   scales, which are measured on the object rectangle (object-fit) when there is one
  * @param {number} dpr
  * @returns {number}
  */
 export function gridRasterScale(box, dpr) {
   const fits = (/** @type {number} */ css, /** @type {number} */ grid) => Math.abs(css * grid - css * dpr) < 1;
-  return dpr > 0 && box.width > 0 && box.height > 0 && box.gridScaleX !== dpr && fits(box.width, box.gridScaleX) && fits(box.height, box.gridScaleY) ? dpr : box.gridScaleX;
+  const w = box.objectWidth ?? box.width;
+  const h = box.objectHeight ?? box.height;
+  return dpr > 0 && w > 0 && h > 0 && box.gridScaleX !== dpr && fits(w, box.gridScaleX) && fits(h, box.gridScaleY) ? dpr : box.gridScaleX;
 }
 
 /**

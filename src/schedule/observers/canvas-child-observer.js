@@ -6,6 +6,7 @@
  */
 
 import { BUS, MARK } from '../../contracts/events.js';
+import { offscreenPlaceholder } from '../../api/offscreen-patch.js';
 
 /** @typedef {import('../../contracts/types.js').CanvasRecord} CanvasRecord */
 /** @typedef {import('../../contracts/types.js').HicEnv} HicEnv */
@@ -46,9 +47,33 @@ export function observeChildCanvases(env, ledger) {
     return null;
   }
 
+  /** @type {Set<HTMLCanvasElement>} placeholders whose OffscreenCanvas drew this frame */
+  const committing = new Set();
+
+  /**
+   * A main-thread OffscreenCanvas transferred from a canvas in a drawable (WPT onpaint-offscreen-canvas-invalidation): its frame reaches that placeholder canvas only at the end
+   * of a rendering update, and nothing announces it, so a snapshot taken at the draw shows the previous frame. The placeholder is touched three frames later: the commit has
+   * landed by then whether the draw ran inside an animation frame callback or in a task between frames (two frames were not always enough on a loaded machine: headless
+   * Chrome 158, 1 run in 7 still showed the previous frame); draws of one frame coalesce into one touch.
+   * @param {OffscreenCanvas} oc
+   */
+  function offscreenTouched(oc) {
+    const placeholder = offscreenPlaceholder(oc);
+    if (!placeholder || committing.has(placeholder)) return;
+    if (!committing.size) {
+      win.requestAnimationFrame(() => win.requestAnimationFrame(() => win.requestAnimationFrame(() => {
+        const list = [...committing];
+        committing.clear();
+        for (const canvas of list) touched(canvas);
+      })));
+    }
+    committing.add(placeholder);
+  }
+
   /** @param {unknown} canvas */
   function touched(canvas) {
     if (!live || !canvas) return;
+    if (typeof win.OffscreenCanvas === 'function' && canvas instanceof win.OffscreenCanvas) { offscreenTouched(/** @type {OffscreenCanvas} */ (canvas)); return; }
     const now = env.now();
     let entry = cache.get(/** @type {object} */ (canvas));
     if (!entry || now - entry.at > CACHE_MS) {
@@ -83,7 +108,8 @@ export function observeChildCanvases(env, ledger) {
   }
 
   wrapAll(win.CanvasRenderingContext2D?.prototype, METHODS_2D);
+  wrapAll(win.OffscreenCanvasRenderingContext2D?.prototype, METHODS_2D);
   wrapAll(win.WebGLRenderingContext?.prototype, METHODS_GL);
   wrapAll(win.WebGL2RenderingContext?.prototype, METHODS_GL);
-  return () => { live = false; pending.clear(); offDrawables(); };
+  return () => { live = false; pending.clear(); committing.clear(); offDrawables(); };
 }

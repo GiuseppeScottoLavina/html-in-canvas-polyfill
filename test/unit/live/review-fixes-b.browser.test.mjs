@@ -17,7 +17,11 @@ test('m4: uninstall keeps the focused element', async t => {
   assert.equal(document.activeElement, input, 'focus kept');
 });
 
-/** a menu (positioned, z-index:auto) BEFORE a non-positioned canvas whose drawable is drawn under it: natively the menu paints above the canvas, the live layer covers it */
+/**
+ * A menu (positioned, z-index:auto) BEFORE a non-positioned canvas whose drawable is drawn under it. A canvas with content="drawable" is a stacking context (Chrome 158,
+ * WPT canvas-content-drawable-stacking-context), so the menu paints under the canvas and the live layer alike. With `isolation:auto !important` on the canvas it is not
+ * one: the menu paints above the canvas and under the layer, the mismatch the audit reports.
+ */
 async function stackingPage(t, /** @type {string} */ canvasStyle) {
   const i = install();
   t.cleanup(() => i.uninstall());
@@ -35,8 +39,16 @@ async function stackingPage(t, /** @type {string} */ canvasStyle) {
   return { i, c };
 }
 
-test('browser M2: the stacking audit runs after the first draw and reports page content that paints above the canvas but under the live layer', async t => {
-  const { i } = await stackingPage(t, '');
+test('browser M2: a canvas with content="drawable" is a stacking context, so the menu before it paints under it, natively too, and nothing is reported', async t => {
+  const { i, c } = await stackingPage(t, '');
+  const r = c.getBoundingClientRect();
+  const list = document.elementsFromPoint(r.left + 200, r.top + 100);
+  assert.ok(list.indexOf(c) >= 0 && list.indexOf(c) < list.indexOf(/** @type {Element} */ (document.getElementById('menu'))), 'the canvas is above the menu');
+  assert.deepEqual(i.report().unsupported.filter((u) => u.feature === 'stacking-overlap'), []);
+});
+
+test('browser M2: the stacking audit runs after the first draw and reports page content that paints above the canvas but under the live layer (the canvas forced out of its stacking context)', async t => {
+  const { i } = await stackingPage(t, 'isolation:auto !important');
   const found = i.report().unsupported.filter((u) => u.feature === 'stacking-overlap');
   assert.ok(found.length >= 1, `report().unsupported: ${JSON.stringify(i.report().unsupported.map((u) => u.feature))}`);
   assert.ok(found[0].path.includes('menu'), found[0].path);

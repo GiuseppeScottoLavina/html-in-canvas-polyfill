@@ -7,6 +7,7 @@ import { INHERITED_PROPS } from '../util/inherited-props.js';
 import { BUS } from '../contracts/events.js';
 import { layoutSize, styleOf } from './measure.js';
 import { layerOpacity } from './layer-style.js';
+import { objectRect } from './object-rect.js';
 
 /** @typedef {import('../contracts/types.js').CanvasRecord} CanvasRecord */
 /** @typedef {import('../contracts/types.js').ContentBox} ContentBox */
@@ -176,17 +177,26 @@ function mirrorAttributes(canvas, layerEl) {
   }
 }
 
-/** @param {HTMLCanvasElement} canvas @param {CSSStyleDeclaration} cs @param {ContentBox} previous @returns {ContentBox} */
+/**
+ * The content box and the rectangle in it that shows the bitmap (object-fit, object-position): the grid scales are measured on that rectangle.
+ * @param {HTMLCanvasElement} canvas @param {CSSStyleDeclaration} cs @param {ContentBox} previous @returns {ContentBox}
+ */
 function measureContentBox(canvas, cs, previous) {
   const border = layoutSize(canvas, cs);
   if (!border || canvas.getClientRects().length === 0) return previous;
   const width = Math.max(0, border.width - px(cs.paddingLeft) - px(cs.paddingRight) - px(cs.borderLeftWidth) - px(cs.borderRightWidth));
   const height = Math.max(0, border.height - px(cs.paddingTop) - px(cs.paddingBottom) - px(cs.borderTopWidth) - px(cs.borderBottomWidth));
-  return { width, height, gridScaleX: width > EPS ? canvas.width / width : 1, gridScaleY: height > EPS ? canvas.height / height : 1 };
+  const o = objectRect(cs.objectFit, cs.objectPosition, canvas.width, canvas.height, width, height);
+  return {
+    width, height, objectX: o.x, objectY: o.y, objectWidth: o.width, objectHeight: o.height,
+    gridScaleX: o.width > EPS ? canvas.width / o.width : 1, gridScaleY: o.height > EPS ? canvas.height / o.height : 1,
+  };
 }
 
 /** @param {ContentBox} a @param {ContentBox} b */
 const sameBox = (a, b) => Math.abs(a.width - b.width) < EPS && Math.abs(a.height - b.height) < EPS
+  && Math.abs(a.objectX - b.objectX) < EPS && Math.abs(a.objectY - b.objectY) < EPS
+  && Math.abs(a.objectWidth - b.objectWidth) < EPS && Math.abs(a.objectHeight - b.objectHeight) < EPS
   && Math.abs(a.gridScaleX - b.gridScaleX) < EPS && Math.abs(a.gridScaleY - b.gridScaleY) < EPS;
 
 /**

@@ -54,7 +54,7 @@ function canvasOf(ctx, offscreen) {
 function updateGeometry(env, geometry, ctx, offscreen, record, element, r) {
   const ctm = ctx.getTransform();
   const values = canvasTransformValues(matrixValues(ctm), { ...r.src, dx: r.dx, dy: r.dy, dw: r.dw, dh: r.dh, kx: r.kx, ky: r.ky },
-    r.scaleX, r.scaleY, NO_ORIGIN);
+    r.scaleX, r.scaleY, NO_ORIGIN, { x: record.contentBox.objectX ?? 0, y: record.contentBox.objectY ?? 0 });
   const is2D = ctm.is2D;
   const options = {
     canvasTransform: matrixInit(values, is2D),

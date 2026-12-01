@@ -6,6 +6,7 @@
 import { BUS, MARK } from '../../contracts/events.js';
 import { createDamageBatch, getRectMemory } from './damage-rect.js';
 import { INHERITED_PROPS } from '../../util/inherited-props.js';
+import { shadowRootOf } from '../../util/shadow-roots.js';
 
 /** @typedef {import('../../contracts/types.js').CanvasRecord} CanvasRecord */
 /** @typedef {import('../../contracts/types.js').DamageCause} DamageCause */
@@ -179,18 +180,27 @@ export function observeMutations(env, record) {
   const OPTIONS = { childList: true, attributes: true, attributeOldValue: true, characterData: true, subtree: true };
   /** @type {WeakSet<ShadowRoot>} */
   const shadows = new WeakSet();
-  /** A MutationObserver does not cross shadow boundaries: every open shadow root under `from` (nested ones included) is observed once. @param {ParentNode} from */
+  /**
+   * A MutationObserver does not cross shadow boundaries: every shadow root under `from` (nested ones included; a closed one when the polyfill saw it attached,
+   * util/shadow-roots.js) is observed once.
+   * @param {ParentNode} from
+   */
   function observeShadows(from) {
     for (const el of Array.from(from.querySelectorAll('*'))) {
-      const sr = el.shadowRoot;
-      if (!sr || shadows.has(sr)) continue;
-      shadows.add(sr);
-      mo.observe(sr, OPTIONS);
-      // `load` and `toggle` are not composed: they never leave the shadow tree they fire in
-      sr.addEventListener('load', onLoad, true);
-      sr.addEventListener('toggle', onToggle, true);
-      observeShadows(sr);
+      const sr = shadowRootOf(el);
+      if (sr) observeShadow(sr);
     }
+  }
+
+  /** @param {ShadowRoot} sr */
+  function observeShadow(sr) {
+    if (shadows.has(sr)) return;
+    shadows.add(sr);
+    mo.observe(sr, OPTIONS);
+    // `load` and `toggle` are not composed: they never leave the shadow tree they fire in
+    sr.addEventListener('load', onLoad, true);
+    sr.addEventListener('toggle', onToggle, true);
+    observeShadows(sr);
   }
 
   /**
@@ -267,6 +277,16 @@ export function observeMutations(env, record) {
   observeSlotted();
   const offDrawables = env.bus.on(BUS.DRAWABLES_CHANGED, (/** @type {{record: CanvasRecord}} */ e) => { if (e.record === record) observeSlotted(); });
   observeShadows(root);
+  // A shadow root attached inside the layer after this point mutates nothing that is observed (attachShadow is no DOM mutation): it is observed from now on, and the
+  // drawable it renders in repaints, since the host now renders its shadow tree instead of its light children.
+  const offRoots = env.bus.on(BUS.ROOT_ADDED, (/** @type {{root: ShadowRoot}} */ { root: sr }) => {
+    if (stopped) return;
+    const element = lightHost(sr.host);
+    if (!root.contains(element) && !layer.drawableElements().some((d) => d.contains(element))) return;
+    observeShadow(sr);
+    const drawable = layer.nearestDrawable(element);
+    if (drawable) env.scheduler.damage(record, 'mutation', drawable, null);
+  });
   watchFrames();
   root.addEventListener('load', onLoad, true);
   root.addEventListener('toggle', onToggle, true);
@@ -276,6 +296,7 @@ export function observeMutations(env, record) {
     stopped = true;
     mo.disconnect();
     offDrawables();
+    offRoots();
     stopAncestors();
     root.removeEventListener('load', onLoad, true);
     root.removeEventListener('toggle', onToggle, true);

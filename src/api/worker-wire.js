@@ -17,7 +17,8 @@ export const BRAND = '__hicElementImage';
  * @property {number} element  token of the drawable (geometry updates name it)
  * @property {ImageBitmap} bitmap  border box + ink at `scale` bitmap px per css px
  * @property {number} width @property {number} height  border box, css px
- * @property {number} canvasWidth @property {number} canvasHeight  canvas content box at snapshot time, css px
+ * @property {number} canvasWidth @property {number} canvasHeight  the rectangle that shows the bitmap in the canvas content box (object-fit) at snapshot time, css px
+ * @property {number} [objectX] @property {number} [objectY]  its origin in the content box, css px: a draw stores it in its matrix (draw-math.js storedTransformValues)
  * @property {number} scale  bitmap px per css px
  * @property {{left: number, top: number, right: number, bottom: number}} ink
  * @property {string} blend  the drawable's mix-blend-mode

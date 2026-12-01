@@ -5,6 +5,7 @@
 
 import { BUS } from '../contracts/events.js';
 import { installLayerStyle } from './layer-style.js';
+import { rememberShadowRoot } from '../util/shadow-roots.js';
 
 /** @typedef {import('../contracts/types.js').HicEnv} HicEnv */
 /** @typedef {import('../contracts/types.js').LayerStyleHandle} LayerStyleHandle */
@@ -36,6 +37,7 @@ export function createRootScope(env, ledger) {
   function record(root) {
     if (!live || seen.has(root)) return;
     seen.add(root);
+    rememberShadowRoot(root);
     known.add(new WeakRef(root));
     env.bus.emit(BUS.ROOT_ADDED, { root });
     for (const cb of [...listeners]) {

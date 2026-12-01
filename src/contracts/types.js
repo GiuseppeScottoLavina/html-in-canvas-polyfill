@@ -39,7 +39,7 @@ export {};
  * @property {number}  [coherenceMaxWaitMs]  `@experimental` (a budget or timing of the polyfill's renderer: native has none, and the default follows measurements). upper bound of that hold (default 50)
  * @property {number}  [paintGateMaxWaitMs]  `@experimental` (a budget or timing of the polyfill's renderer: native has none, and the default follows measurements). upper bound of the first-paint gate: paint fires only when every eligible drawable with a CSS box has a committed version (or a placeholder); after this wait it fires anyway and a report entry is made (default 400)
  * @property {boolean} [parentFacade]  `@experimental` (a switch of polyfill-only behaviour). own-property facade on the PARENT of a managed canvas that hides the layer from children/childNodes/childElementCount/firstElementChild/lastElementChild/lastChild/nextElementSibling of the canvas (default true)
- * @property {'report'|'off'} [stackingAudit]  `@experimental` (a switch of polyfill-only behaviour). detect page content that natively paints above the canvas but is covered by the layer's drawn drawables (default 'report')
+ * @property {'report'|'off'} [stackingAudit]  `@experimental` (a switch of polyfill-only behaviour). detect page content that paints above the canvas but is covered by the layer's drawn drawables (default 'report'; a canvas with content="drawable" is a stacking context, so this needs a canvas forced out of it or a clipping ancestor)
  * @property {number}  [maxTotalSurfaceBytes]  `@experimental` (a budget or timing of the polyfill's renderer: native has none, and the default follows measurements). total bytes of the retained surfaces of an install: drawable surfaces, surfaces that ElementImages not yet closed keep alive, the scroll compositor's pages and tiles, and the backdrops of the text overlay. What does not fit is degraded and reported (`surface-size`): a new surface is rasterised at a reduced scale or refused (the drawable keeps its last picture), a caret blink or text overlay that would copy a pinned surface is skipped, fewer scroll pages are kept. Polyfill only: native has no such limit (default 536870912)
  * @property {Partial<NodeBudget>} [nodeBudget]  `@experimental` (a budget or timing of the polyfill's renderer: native has none, and the default follows measurements)
  * @property {'off'|'queries'|'css'|'both'} [selectorBridge]  `@experimental` (a switch of polyfill-only behaviour). canvas-ancestor selector emulation (default 'both')
@@ -270,8 +270,10 @@ export {};
  * @typedef {Object} ContentBox  Canvas CONTENT box (excludes border and padding), css px, sampled at one instant.
  * @property {number} width
  * @property {number} height
- * @property {number} gridScaleX  canvas.width  / width   (spec: scaleX)
- * @property {number} gridScaleY  canvas.height / height  (spec: scaleY)
+ * @property {number} objectX @property {number} objectY  origin of the rectangle that shows the bitmap (object-fit, object-position), relative to the content box
+ * @property {number} objectWidth @property {number} objectHeight  its size: the content box under the default object-fit:fill (live/object-rect.js)
+ * @property {number} gridScaleX  canvas.width  / objectWidth   (spec: scaleX; Chrome measures it on the object rectangle)
+ * @property {number} gridScaleY  canvas.height / objectHeight  (spec: scaleY)
  */
 
 /**
@@ -355,8 +357,9 @@ export {};
  * @property {number} canvasId
  * @property {number} width         border box width, css px (fractional allowed)   [spec: snapshot width]
  * @property {number} height        border box height, css px
- * @property {number} canvasWidth   canvas content box width at snapshot time, css px   [spec: canvas width]
- * @property {number} canvasHeight  canvas content box height at snapshot time, css px
+ * @property {number} canvasWidth   width at snapshot time, css px, of the rectangle that shows the bitmap in the canvas content box (object-fit; the content box under
+ *   the default fill)   [spec: canvas width, which the spec defines as the content box; Chrome and WPT css-object-fit-* measure the object rectangle]
+ * @property {number} canvasHeight  its height
  * @property {DOMMatrixReadOnly} translation  translation matrix of the computed transform-origin   [spec: translation matrix]
  * @property {string} [blend]     computed mix-blend-mode of the drawable: a draw composites the snapshot with it against the canvas content ('normal' when absent)
  * @property {string} [backdrop]  computed backdrop-filter of the drawable: a draw filters the canvas content under its border box first ('none' when absent)

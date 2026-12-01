@@ -102,6 +102,7 @@ export function createWorkerTransfer(env, geometry) {
     /** @type {ImageRecord} */
     const record = {
       [BRAND]: 1, seq: st.seq, canvas: info.record.id, element: tokenOf(el), bitmap, width: v.width, height: v.height, canvasWidth: v.canvasWidth, canvasHeight: v.canvasHeight,
+      objectX: info.record.contentBox.objectX ?? 0, objectY: info.record.contentBox.objectY ?? 0,
       scale: w / (v.width + ink.left + ink.right), ink: { ...ink }, blend: v.blend ?? 'normal', log: st.log.slice(st.sent),
     };
     st.sent = st.log.length;

@@ -1,38 +1,35 @@
 {
   "source": "https://github.com/web-platform-tests/wpt",
-  "sha": "5ccef26dd9f159b58cffd6e89aa786a6f1e47305",
-  "commit": "Add WEB_FEATURES.yml for HTML-in-Canvas draw-element-image tests (#64256) (2026-10-28T02:44:47Z)",
-  "newestTestCommit": "the newest WPT commit that touches html/canvas/{element,offscreen}/manual/draw-element-image (verified 2026-10-29 against WPT master d574da8afa2976320d80119074d7ce20c264a1c5, where both directories have the same tree ids as at this commit). It adds only WEB_FEATURES.yml metadata; the newest commit that changes a test is 4d0cdba6d4 (2026-10-27).",
+  "sha": "21f0e6f95c5d72d6ecac6f8d2bbb99b6be96b2d4",
+  "commit": "[svg] Use the replaced content rect for out-of-process SVG documents (2026-12-01T09:28:23Z): WPT master when fetched",
+  "newestTestCommit": "the newest WPT commit that touches html/canvas/{element,offscreen}/manual/draw-element-image is 8c750d08e9 (2026-11-25); offscreen is unchanged since the previous pin.",
   "trees": {
-    "html/canvas/element/manual/draw-element-image": "45362c9c9e4cda05f8e68ae4ebca03d433e5461e",
+    "html/canvas/element/manual/draw-element-image": "9566e959b18ac5f68bb278c40e604445ef7c5767",
     "html/canvas/offscreen/manual/draw-element-image": "2fd3e4477b69f5fbe2b94bc9b19080fa8e3441b6"
   },
   "previous": {
-    "sha": "850b36a56cfc15b9117a9d222d32a63104662f49",
-    "date": "2026-10-18T02:51:31Z",
-    "chromium": "158.0.8112.1",
+    "sha": "5ccef26dd9f159b58cffd6e89aa786a6f1e47305",
+    "date": "2026-10-28T02:44:47Z",
+    "chromium": "159.0.8128.2",
     "commitsSince": [
-      "8336f81eac 2026-10-22 [HiC] Suppress snapshot generation for drawables in top layer (Chromium export 63444: error-conditions)",
-      "143d46141d 2026-10-22 [html-in-canvas] Sync CanvasPaintEvent&ElementGeometryUpdateEvent IDL (Chromium export 63519: onpaint-changedElements, canvas-transform-update-element-image)",
-      "5caead786a 2026-10-22 [HiC] Additional test for mix-blend-mode and a backdrop-filter (new: css-backdrop-filter-with-blend-mode-over-content)",
-      "f3af6a89e7 2026-10-22 [html-in-canvas] Fully update property nodes on drawable changes (new: privacy/filtered-div-drawable-added-ignored)",
-      "91c843b8c9 2026-10-22 [html-in-canvas] Fix nested drawable under filter (new: nested-drawable-filter)",
-      "fe2bd4102f 2026-10-22 [html-in-canvas] Fix nested canvas drawable in filter (new: nested-canvas-filter)",
-      "55d460664b 2026-10-24 [HiC] Fix CSS object-fit for nested canvas (new: css-object-fit-nested-canvas)",
-      "7bec10997c 2026-10-24 [html-in-canvas] Add test that content is not culled (new: content-not-culled)",
-      "98fef2dabe 2026-10-24 [html-in-canvas] Disallow canvas-external SVG filters (new: privacy/filtered-outside-subtree-ignored; 10 filter tests move their SVG filter definitions inside the canvas)",
-      "ac7939c9e8 2026-10-26 [html-in-canvas] Fix filter dirty bit clearing (new: privacy/box-reflect-images-in-iframe-multicol-moved-ignored)",
-      "5d13573aea 2026-10-27 [html-in-canvas] Strip tainted filters when painting box contents (new: privacy/svg/svg-pattern-filter-transformed-text)",
-      "1b91f9cc9e 2026-10-27 [html-in-canvas] Keep drawable subtree flag in SVG hidden containers (new: privacy/svg/svg-pattern-with-feImage-transformed-text)",
-      "4d0cdba6d4 2026-10-27 [html-in-canvas] Fully update when clearing origin-tainted filters (new: privacy/filtered-div-removed-contain-paint)",
-      "5ccef26dd9 2026-10-28 Add WEB_FEATURES.yml for HTML-in-Canvas draw-element-image tests (metadata only)",
-      "helpers: 6517c819b1, 5af3c135c9 dom/events/scrolling/scroll_support.js (ensureOverlayScrollbarVisible, waitForScrollReset in a frame; neither used by these tests); c555a98a4d resources/testdriver.js (one BiDi emulation command, unused)"
+      "fa98b2572d 2026-10-30 [HiC] Fix CanvasTransform with CSS object-fit (new: hit-test/elementsFromPoint-object-fit-{contain,cover,fill,none}-{tall,wide})",
+      "b05966edb5 2026-10-30 [HiC] Add rendering tests for canvases with CSS object-fit (new: css-object-fit-{contain,cover,fill,none}-{tall,wide} and their references)",
+      "8b64f146d9 2026-11-01 [HTML-in-Canvas] Make a canvas with drawable content a stacking context (new: canvas-content-drawable-stacking-context)",
+      "08c50c4958, 58db7d2234 2026-11-03 Avoid timeouts from HTML-in-Canvas tests (about 80 tests wait through waitForCanvasPaint; resources/CanvasWidget.js)",
+      "668c67ea96 2026-11-05 Fix regression from HTML-in-Canvas timeouts (animated-gif-pinned-to-element-image)",
+      "c8b72a11a9 2026-11-09 [html-in-canvas] Fix unbalanced backdrop-filter blend layer (new: css-backdrop-filter-with-mix-blend-mode-and-sibling)",
+      "f5469aeaa4 2026-11-09 [HiC] Error checking for updateElementGeometry/clearElementGeometry (InvalidStateError for an ElementImage of another canvas or a standalone OffscreenCanvas)",
+      "a6b1f31539 2026-11-12 Postpone layout detach of moved elements until slot assignment is clean (privacy/box-reflect-images-ignored)",
+      "3d99311e80 2026-11-19 [html-in-canvas] Fire paint events for nested OffscreenCanvas commits (new: onpaint-offscreen-canvas-invalidation)",
+      "221a7fea44 2026-11-20 [html-in-canvas] Defer animation detachment during WillCommit (new: onpaint-remove-iframe, onpaint-remove-iframe-crash)",
+      "8c750d08e9 2026-11-25 [HTML-in-Canvas] drawElementImage() renders content upside down when the drawable has transformed descendants (new: css-transform-on-siblings)",
+      "helpers changed meanwhile: html/canvas/resources/wait-for-canvas-paint.js (failOnError, assert_implements requestPaint), common/reftest-wait.js, resources/testdriver.js, dom/events/scrolling/scroll_support.js"
     ]
   },
   "chromium": {
-    "tag": "159.0.8128.2",
+    "tag": "160.0.8195.0",
     "match": "exact for every test file",
-    "note": "From 159.0.8128.0 to 159.0.8129.0 third_party/blink/web_tests/external/wpt/html/canvas/element/manual/draw-element-image is tree 617f21f47704c0ad6b4a9ad65ab7bd91e0677b4e, the tree of WPT 4d0cdba6d4 (the newest commit that changes a test): all 325 files byte-identical. The pinned commit adds only WEB_FEATURES.yml (metadata, not imported by these builds). The offscreen directory is identical too (tree 6e1f5371c9e73cff7ec3d6be533de50fd33dc566 without WEB_FEATURES.yml), and so are draw-element-image-utils.js, wait-for-canvas-paint.js, draw-element-image-styles.css, color-grid-component.js, testharness.js, reftest-wait.js and scroll_support.js. The two Chromium changes that were unexported at the previous pin (63444, 63519) are now in WPT (8336f81eac, 143d46141d). 158.0.8126.0 to 158.0.8127.1 import an older tree (0808feeb); 159.0.8130.0 and later add exported-pending tests (hit-test/elementsFromPoint-object-fit-{contain,cover,fill,none}-{tall,wide}). 159.0.8128.2 is the installed Chrome Canary and is inside the matching range."
+    "note": "At 160.0.8195.0 third_party/blink/web_tests/external/wpt/html/canvas/element/manual/draw-element-image differs from the pinned tree only by Chromium's own baseline moved-webgl-canvas.tentative-expected.txt (the test is expected to fail there too); every test and reference file is byte-identical. The offscreen directory is tree 2fd3e4477b69 in both."
   },
   "paths": [
     "html/canvas/element/manual/draw-element-image/**",
@@ -49,5 +46,5 @@
     "resources/testharnessreport.js is served as the upstream stub plus test/wpt/lib/report.js",
     "resources/testdriver-vendor.js is served as test/wpt/lib/testdriver-vendor.js (CDP input)"
   ],
-  "fetchedOn": "2026-10-29"
+  "fetchedOn": "2026-12-01"
 }

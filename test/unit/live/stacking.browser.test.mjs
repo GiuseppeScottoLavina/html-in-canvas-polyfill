@@ -5,6 +5,12 @@ import { auditStacking } from '/src/live/stacking-audit.js';
 
 const DRAWABLE = '<div id="d" drawable style="width:100%;height:100%;background:#369"></div>';
 const CANVAS = 'display:block;width:400px;height:200px';
+/**
+ * A canvas with content="drawable" is a stacking context (Chrome 158, WPT canvas-content-drawable-stacking-context; live/layer-style.js anchorRule), so page content
+ * positioned before it paints under it and the layer alike: nothing to report. Forced out of it (`isolation:auto !important`, the canvas of an older native build), such
+ * content paints above the canvas and under the layer: the mismatch the audit exists to find, used here as its positive control.
+ */
+const UNISOLATED = `${CANVAS};isolation:auto !important`;
 
 function drawAll(r) {
   const d = r.canvas.querySelector('#d');
@@ -14,9 +20,22 @@ function drawAll(r) {
   return d;
 }
 
-test('a positioned overlay before a non-positioned canvas is found even when it is smaller than the sample grid', async (t) => {
-  const { managed, reports } = setup({ t });
+test('a positioned overlay before the canvas paints under it (the canvas is a stacking context): nothing is reported', async (t) => {
+  const { managed } = setup({ t });
   const { canvas } = page(DRAWABLE, CANVAS, '<div id="ov" style="position:absolute;left:150px;top:50px;width:20px;height:10px;background:red"></div>', '', { position: 'relative' });
+  const r = managed(canvas);
+  r.canvas = canvas;
+  drawAll(r);
+  await frames(1);
+  const b = canvas.getBoundingClientRect();
+  const list = document.elementsFromPoint(b.left + 160, b.top + 55);
+  assert.ok(list.indexOf(canvas) >= 0 && list.indexOf(canvas) < list.indexOf(/** @type {Element} */ (document.getElementById('ov'))), 'the canvas is above the overlay');
+  assert.deepEqual(r.layer.stackingAudit(), []);
+});
+
+test('a positioned overlay above a canvas that is no stacking context is found even when it is smaller than the sample grid', async (t) => {
+  const { managed, reports } = setup({ t });
+  const { canvas } = page(DRAWABLE, UNISOLATED, '<div id="ov" style="position:absolute;left:150px;top:50px;width:20px;height:10px;background:red"></div>', '', { position: 'relative' });
   const r = managed(canvas);
   r.canvas = canvas;
   drawAll(r);
@@ -50,14 +69,20 @@ test('silent on a clean page, on a positioned stacking context canvas, and for o
   assert.deepEqual(c.layer.stackingAudit(), [], 'overlay after the canvas is above the layer too: they agree');
 });
 
-test('a float/in-flow element is not reported, a sticky header is', async (t) => {
+test('a float/in-flow element is not reported, a sticky header is when the canvas is no stacking context, and is not when it is one', async (t) => {
   const { managed } = setup({ t });
-  const { canvas } = page(DRAWABLE, CANVAS, '<div id="hd" style="position:sticky;top:0;height:30px;margin-bottom:-30px;background:#999"></div>', '');
-  const r = managed(canvas);
+  const HEADER = '<div id="hd" style="position:sticky;top:0;height:30px;margin-bottom:-30px;background:#999"></div>';
+  const forced = page(DRAWABLE, UNISOLATED, HEADER, '');
+  const r = managed(forced.canvas);
   drawAll(r);
   await frames(1);
-  const f = r.layer.stackingAudit();
-  assert.deepEqual(f.map((x) => x.covered.id), ['hd']);
+  assert.deepEqual(r.layer.stackingAudit().map((x) => x.covered.id), ['hd']);
+  forced.root.remove();
+  const native = page(DRAWABLE, CANVAS, HEADER, '');
+  const n = managed(native.canvas);
+  drawAll(n);
+  await frames(1);
+  assert.deepEqual(n.layer.stackingAudit(), [], 'the header paints under the canvas: it is a stacking context');
 });
 
 test('canvas missing from the hit list (an unclipped scroller) is a finding naming the canvas', async (t) => {
@@ -77,7 +102,7 @@ test('stackingAudit is rate limited, and option off disables it', async (t) => {
   const s = setup({ t });
   let now = 1000;
   s.env.now = () => now;
-  const { canvas } = page(DRAWABLE, CANVAS, '<div id="ov" style="position:absolute;left:150px;top:50px;width:20px;height:10px"></div>', '', { position: 'relative' });
+  const { canvas } = page(DRAWABLE, UNISOLATED, '<div id="ov" style="position:absolute;left:150px;top:50px;width:20px;height:10px"></div>', '', { position: 'relative' });
   const r = s.managed(canvas);
   drawAll(r);
   const first = r.layer.stackingAudit();

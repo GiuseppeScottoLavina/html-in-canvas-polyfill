@@ -32,7 +32,7 @@ Yes, and this is the main structural difference from native. The children of the
 
 ## Why is the core about 381 KB minified (130 KB gzipped)?
 
-In the current build, 381,445 bytes minified and 130,299 gzipped ([BUNDLES.md](../BUNDLES.md)). That is large for a polyfill. The two other packages on npm are smaller and pass fewer of the WPT tests: `@underglass/html-in-canvas-polyfill` 0.5.0 is about 65 KB minified (93 of 248 files), `html-in-canvas-polyfill` 1.0.1 about 33 KB (77 of 248 files; [README](../../README.md#compared-with-the-alternatives)).
+In the current build, 381,445 bytes minified and 130,299 gzipped ([BUNDLES.md](../BUNDLES.md)). That is large for a polyfill. The two other packages on npm are smaller and pass fewer of the WPT tests: `@underglass/html-in-canvas-polyfill` 0.5.0 is about 65 KB minified (99 of 270 files), `html-in-canvas-polyfill` 1.0.1 about 33 KB (83 of 270 files; [README](../../README.md#compared-with-the-alternatives)).
 
 Where the bytes go: the bytes esbuild attributes to each source module of the minified core (`node scripts/build.mjs --analyze`), grouped by function. The shares were measured on 0.1.0-preview.15 (341,671 bytes); the kilobytes apply each share to the current 381 KB, so they are approximate.
 
@@ -92,7 +92,7 @@ Row-by-row evidence: [SUPPORT-MATRIX.md](../SUPPORT-MATRIX.md) and [MOBILE.md](M
 
 ## How close is it to native?
 
-On the official web-platform-tests for HTML-in-Canvas (248 files at the WPT commit of 2026-10-28), the polyfill passes 221 files and 340 of 381 subtests. Chrome Canary 159 passes 236 files and 369 subtests. Without the polyfill, 11 files pass, all of them vacuously. Every difference is triaged with a written reason, and no polyfill bug is open ([CONFORMANCE.md](../CONFORMANCE.md#triage-of-every-subtest)).
+On the official web-platform-tests for HTML-in-Canvas (270 files at the WPT commit of 2026-12-01), the polyfill passes 242 files and 367 of 408 subtests. Chrome Canary 160 passes 255 files and 394 subtests. Without the polyfill, 14 files pass, all of them vacuously. Every difference is triaged with a written reason, and no polyfill bug is open ([CONFORMANCE.md](../CONFORMANCE.md#triage-of-every-subtest)).
 
 What cannot be done in userland, by the tests' own categories:
 
