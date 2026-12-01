@@ -11,9 +11,14 @@ import { currentEngine } from '../util/engine.js';
 /** @typedef {import('../contracts/types.js').LayerStyleHandle} LayerStyleHandle */
 /** @typedef {import('../contracts/types.js').GeometryRules} GeometryRules */
 
-/** @param {number} id @returns {string} the per-canvas rule */
+/**
+ * The per-canvas rule: the layer's anchor, and the stacking context that a canvas with content="drawable" is natively (WPT
+ * canvas-content-drawable-stacking-context, whose reference puts isolation:isolate on the canvas). The rule goes with the canvas, so a canvas that stops
+ * being drawable stops being one.
+ * @param {number} id @returns {string}
+ */
 export function anchorRule(id) {
-  return `canvas[data-hic-canvas="${id}"]{anchor-name:--hic-${id} !important}`;
+  return `canvas[data-hic-canvas="${id}"]{anchor-name:--hic-${id} !important;isolation:isolate !important}`;
 }
 
 /** Static rules (ADR-A / ADR-F / ADR-L). The anchor() fallbacks (0px) matter on WebKit: a layout forced while the anchor is momentarily unresolved (a style write in a ResizeObserver
