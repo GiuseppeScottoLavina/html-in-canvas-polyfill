@@ -32,7 +32,7 @@ Yes, and this is the main structural difference from native. The children of the
 
 ## Why is the core about 385 KB minified (132 KB gzipped)?
 
-In the current build, 384,826 bytes minified and 131,828 gzipped ([BUNDLES.md](../BUNDLES.md)). That is large for a polyfill. The two other packages on npm are smaller and pass fewer of the WPT tests: `@underglass/html-in-canvas-polyfill` 0.5.0 is about 65 KB minified (99 of 270 files), `html-in-canvas-polyfill` 1.0.1 about 33 KB (83 of 270 files; [README](../../README.md#compared-with-the-alternatives)).
+In the current build, 385,227 bytes minified and 132,026 gzipped ([BUNDLES.md](../BUNDLES.md)). That is large for a polyfill. The two other packages on npm are smaller and pass fewer of the WPT tests: `@underglass/html-in-canvas-polyfill` 0.5.0 is about 65 KB minified (99 of 270 files), `html-in-canvas-polyfill` 1.0.1 about 33 KB (83 of 270 files; [README](../../README.md#compared-with-the-alternatives)).
 
 Where the bytes go: the bytes esbuild attributes to each source module of the minified core (`node scripts/build.mjs --analyze`), grouped by function. The shares were measured on 0.1.0-preview.15 (341,671 bytes); the kilobytes apply each share to the current 385 KB, so they are approximate.
 
@@ -77,7 +77,7 @@ Two caveats:
 
 ## Does Chrome 157 download the polyfill?
 
-With the core's script tag, yes: 384,826 bytes (131,828 gzipped), and then the core steps aside. With the loader, no: `hic-live-loader.iife.min.js` (17,454 bytes, 6,320 gzipped) makes the same decision as `install()` and, on Chrome 157, settles `status: 'native'` without requesting the core, the engines bundle or the bridge (measured on Chrome 157.0.8103.39, `test/native-effects/g-native-loader.mjs`). Where the polyfill runs, the loader then fetches the core, which costs one extra request before it (+10 ms to the first paint from a local server, +45 ms with 40 ms of latency per request, measured headless). The page's own code waits for `await HicLiveLoader.load()` (or `load()` from `.../loader` with a bundler). On Chrome 157 there is no `HicInstalled`, so `whenPainted` is not available: draw from the `paint` event of the browser's own API ([GETTING-STARTED](GETTING-STARTED.md#loading-the-polyfill-only-where-it-runs), [API-CONTRACT section 2.4](../API-CONTRACT.md#24-the-loader-loadoptions---promiseloadresult)).
+With the core's script tag, yes: 385,227 bytes (132,026 gzipped), and then the core steps aside. With the loader, no: `hic-live-loader.iife.min.js` (17,454 bytes, 6,320 gzipped) makes the same decision as `install()` and, on Chrome 157, settles `status: 'native'` without requesting the core, the engines bundle or the bridge (measured on Chrome 157.0.8103.39, `test/native-effects/g-native-loader.mjs`). Where the polyfill runs, the loader then fetches the core, which costs one extra request before it (+10 ms to the first paint from a local server, +45 ms with 40 ms of latency per request, measured headless). The page's own code waits for `await HicLiveLoader.load()` (or `load()` from `.../loader` with a bundler). On Chrome 157 there is no `HicInstalled`, so `whenPainted` is not available: draw from the `paint` event of the browser's own API ([GETTING-STARTED](GETTING-STARTED.md#loading-the-polyfill-only-where-it-runs), [API-CONTRACT section 2.4](../API-CONTRACT.md#24-the-loader-loadoptions---promiseloadresult)).
 
 ## Which browsers and devices are verified, and how?
 
