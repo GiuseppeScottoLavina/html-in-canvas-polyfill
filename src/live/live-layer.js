@@ -7,7 +7,7 @@ import { BUS, MARK } from '../contracts/events.js';
 import { onCanvasSuspension } from '../util/suspension.js';
 import { createA11yLink } from './a11y-link.js';
 import { createAncestorClip } from './ancestor-clip.js';
-import { collectDrawables, cssPath, nativeDom, nearestDrawableOf } from './drawables.js';
+import { collectDrawables, cssPath, nativeDom, nearestDrawableOf, rendersIn } from './drawables.js';
 import { installEventBridge, releaseCanvasListeners } from './event-bridge.js';
 import { installCanvasSelection } from './canvas-selection.js';
 import {
@@ -117,6 +117,20 @@ export function createLiveLayer(env, record) {
   const reportedCovers = new WeakSet();
 
   const rules = () => /** @type {LayerStyleHandle} */ (style).geometry;
+  /** @type {Map<ShadowRoot, LayerStyleHandle>} the polyfill sheets installed in the shadow roots that hold drawables of this layer (drawables.js shadowDrawables) */
+  const shadowStyles = new Map();
+  /**
+   * The geometry sheet of `el`'s own tree scope: a drawable inside a shadow root is matched only by a sheet of that root (`[data-hic-hit]` rules do not cross the boundary).
+   * @param {Element} el @returns {import('../contracts/types.js').GeometryRules}
+   */
+  const rulesFor = (el) => {
+    const root = el.getRootNode();
+    if (root === styleRoot || root.nodeType !== 11) return rules();
+    let handle = shadowStyles.get(/** @type {ShadowRoot} */ (root));
+    if (!handle) shadowStyles.set(/** @type {ShadowRoot} */ (root), (handle = env.roots.style(/** @type {ShadowRoot} */ (root))));
+    return handle.geometry;
+  };
+  const disposeShadowStyles = () => { for (const h of shadowStyles.values()) h.dispose(); shadowStyles.clear(); };
   /** @type {ReturnType<typeof createScrollSync>|null} */
   let scrollSync = null;
 
@@ -164,7 +178,7 @@ export function createLiveLayer(env, record) {
 
   /** @param {boolean} emit */
   function refreshDrawables(emit) {
-    const next = collectDrawables(logical(), record.legacy);
+    const next = collectDrawables(logical(), record.legacy, layerEl, env.roots.roots());
     const nextSet = new Set(next);
     const added = next.filter((el) => !drawableSet.has(el));
     const removed = drawables.filter((el) => !nextSet.has(el));
@@ -174,7 +188,7 @@ export function createLiveLayer(env, record) {
     for (const el of removed) {
       desired.delete(el);
       drawnSet.delete(el);
-      if (style) applyGeometryToElement(env, rules(), layerEl, el, null, false, null);
+      if (style) applyGeometryToElement(env, rulesFor(el), layerEl, el, null, false, null);
     }
     if (emit && (added.length || removed.length || reordered)) env.bus.emit(BUS.DRAWABLES_CHANGED, { record, added, removed });
   }
@@ -223,13 +237,36 @@ export function createLiveLayer(env, record) {
     // slotted drawables (drawables.js collectDrawables) come and go with the assignment of the layer's slots
     const onSlotChange = () => refreshDrawables(true);
     layerEl.addEventListener('slotchange', onSlotChange);
-    teardown.push(offChildren, offTree, () => layerEl.removeEventListener('slotchange', onSlotChange));
+    teardown.push(offChildren, offTree, () => layerEl.removeEventListener('slotchange', onSlotChange), watchShadowRoots());
     presentation();
     a11y.update(topLevelElements());
     refreshDrawables(true);
     teardown.push(watchCanvas());
     scrollSync = createScrollSync(styleRoot, () => style?.scroll ?? null);
     revealSelectedOptions(layerEl);
+  }
+
+  /**
+   * Drawables inside the open shadow roots that render in this layer (drawables.js shadowDrawables) come and go with changes the tree facade does not see: each such root
+   * is observed for its structure and its `drawable` attributes, and a root attached later (attachShadow mutates nothing) refreshes the list when it appears.
+   * @returns {() => void}
+   */
+  function watchShadowRoots() {
+    const mo = new /** @type {any} */ (env.window).MutationObserver(() => { observe(); refreshDrawables(true); });
+    /** @type {WeakSet<ShadowRoot>} */
+    const seen = new WeakSet();
+    const observe = () => {
+      for (const root of env.roots.roots()) {
+        if (root.nodeType !== 11 || /** @type {ShadowRoot} */ (root).mode !== 'open' || seen.has(/** @type {ShadowRoot} */ (root))) continue;
+        if (!rendersIn(/** @type {ShadowRoot} */ (root).host, layerEl)) continue;
+        seen.add(/** @type {ShadowRoot} */ (root));
+        mo.observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: ['drawable'] });
+      }
+    };
+    observe();
+    const offTree = facade?.onTreeChanged(observe) ?? (() => {});
+    const offRoots = env.bus.on(BUS.ROOT_ADDED, () => { if (!mounted) return; observe(); refreshDrawables(true); });
+    return () => { mo.disconnect(); offTree(); offRoots(); };
   }
 
   function installParentFacadeIfWanted() {
@@ -250,7 +287,7 @@ export function createLiveLayer(env, record) {
       styleRoot = record.root;
       style = env.roots.style(styleRoot);
       style.add(record.id);
-      for (const [el, d] of desired) applyGeometryToElement(env, rules(), layerEl, el, d.geometry, drawnSet.has(el), d.offset);
+      for (const [el, d] of desired) applyGeometryToElement(env, rulesFor(el), layerEl, el, d.geometry, drawnSet.has(el), d.offset);
     }
     place();
     if (parentFacadeFor !== nat.parentNode.call(canvas)) installParentFacadeIfWanted();
@@ -267,6 +304,7 @@ export function createLiveLayer(env, record) {
     for (const off of teardown.reverse()) off();
     teardown = [];
     if (style) clearGeometry(rules(), layerEl);
+    disposeShadowStyles();
     clip?.dispose();
     a11y?.dispose();
     parentFacadeRemover?.();
@@ -331,7 +369,7 @@ export function createLiveLayer(env, record) {
     applyGeometry(el, geometry, layoutOffset) {
       if (!mounted || !style) return;
       if (geometry) desired.set(el, { geometry, offset: layoutOffset ?? null }); else desired.delete(el);
-      applyGeometryToElement(env, rules(), layerEl, el, geometry, drawnSet.has(el), layoutOffset ?? null);
+      applyGeometryToElement(env, rulesFor(el), layerEl, el, geometry, drawnSet.has(el), layoutOffset ?? null);
       // Synchronous: getBoundingClientRect() / elementsFromPoint() right after updateElementGeometry() or drawElementImage() must already see the canvas transform (WPT canvas-transform-*).
       flushGeometryWrites();
       syncScrollWatch();
@@ -365,7 +403,7 @@ export function createLiveLayer(env, record) {
     setHitTestOrder(order) {
       if (!mounted || !style) return;
       drawnSet = new Set(order);
-      for (const [el, d] of desired) applyGeometryToElement(env, rules(), layerEl, el, d.geometry, drawnSet.has(el), d.offset);
+      for (const [el, d] of desired) applyGeometryToElement(env, rulesFor(el), layerEl, el, d.geometry, drawnSet.has(el), d.offset);
       applyHitTestOrder(rules(), layerEl, order);
       flushGeometryWrites();
       syncScrollWatch();

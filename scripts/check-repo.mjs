@@ -246,7 +246,9 @@ if (!docsOnly) {
   //   a library built on the polyfill) and the page root's font on the snapshot's <svg> root (src/snapshot/capture/svg-builder.js rootFontStyle)
   // 18195 -> 18290 (2026-12-01, measured 18,290, +95): the WPT update of 2026-12-01 (src/live/object-rect.js, the object rectangle in the content box and the draw matrix,
   //   OffscreenCanvas commits in canvas-child-observer.js) and the shadow trees of drawables (src/util/shadow-roots.js, late roots in mutation-observer.js)
-  if (total > 18290) problems.push(`G-size: core is ${total} code lines (> 18290)`);
+  // 18290 -> 18340 (2026-12-01, measured 18,340, +50): drawables inside the open shadow roots of canvas children (live/drawables.js, live-layer.js rulesFor and
+  //   watchShadowRoots)
+  if (total > 18340) problems.push(`G-size: core is ${total} code lines (> 18340)`);
   console.log(`checked ${files.length} files, ${total} code lines (comments and blanks not counted)`);
 
   // G-plugins: every folder of plugins/ (the template included, the shared test kit excluded) satisfies the folder contract of plugins/README.md

@@ -4,7 +4,7 @@
  */
 
 import { MARK } from '../contracts/events.js';
-import { cssPath, nativeDom } from './drawables.js';
+import { cssPath, nativeDom, upFrom } from './drawables.js';
 import { borderBoxSize, rectInLayer, styleOf } from './measure.js';
 
 /** @typedef {import('../contracts/types.js').ElementGeometry} ElementGeometry */
@@ -29,6 +29,7 @@ export function correctionTransform(m, offset, zoom = 1) {
 /**
  * @typedef {Object} HitState  what the polyfill applied to one element
  * @property {string} key  geometry rule key
+ * @property {GeometryRules} rules  the geometry sheet of the element's own tree scope (the layer's, or the shadow root's for a drawable inside a shadow root), set at the first application
  * @property {boolean} attached  data-hic-hit is set (or queued to be)
  * @property {string} signature  last queued rule contents; equal = no-op
  * @property {Record<string, string>} place  last placement declarations: `transform` (+ origin 0 0) for a general matrix, or `position:relative` + `left/top` for a translation (shift scheme)
@@ -106,8 +107,7 @@ const clips = (cs) => cs.overflowX !== 'visible' || cs.overflowY !== 'visible' |
  * @returns {{parent: Element|null, blocked: boolean}}
  */
 function ancestorPath(el, layerEl) {
-  const parentOf = nativeDom().parentNode;
-  for (let cur = parentOf.call(el); cur && cur !== layerEl && cur.nodeType === 1; cur = parentOf.call(cur)) {
+  for (let cur = upFrom(el); cur && cur !== layerEl && cur.nodeType === 1; cur = upFrom(cur)) {
     const node = /** @type {Element} */ (cur);
     const applied = states.get(node);
     if (applied?.matrix) return { parent: node, blocked: applied.shifted && transformed(styleOf(node)) };
@@ -175,7 +175,7 @@ function detach(layerEl, rules, el) {
   registry(layerEl).delete(el);
   if (st.parentDrawable) states.get(st.parentDrawable)?.nested.delete(el);
   enqueue(el, () => {
-    rules.remove(st.key);
+    st.rules.remove(st.key);
     el.removeAttribute(MARK.HIT_ATTR);
   });
 }
@@ -197,9 +197,8 @@ const movesWithScroll = (cs) => cs.position === 'sticky' || cs.position === 'fix
 
 /** @param {Element} el @param {HTMLElement} layerEl @param {CSSStyleDeclaration} cs @returns {number} product of the `zoom` of el and its ancestors below the layer */
 function zoomInLayer(el, layerEl, cs) {
-  const parentOf = nativeDom().parentNode;
   let z = parseFloat(cs.zoom) || 1;
-  for (let cur = parentOf.call(el); cur && cur !== layerEl && cur.nodeType === 1; cur = parentOf.call(cur)) z *= parseFloat(styleOf(/** @type {Element} */ (cur)).zoom) || 1;
+  for (let cur = upFrom(el); cur && cur !== layerEl && cur.nodeType === 1; cur = upFrom(cur)) z *= parseFloat(styleOf(/** @type {Element} */ (cur)).zoom) || 1;
   return z;
 }
 
@@ -224,10 +223,11 @@ export function applyGeometryToElement(env, rules, layerEl, el, geometry, inDraw
   if (!st) {
     checks = firstChecks(env, layerEl, el, geometry.transform ?? new DOMMatrix());
     if (!checks) return;
-    st = { key: `g${++keyCounter}`, attached: false, signature: '', place: {}, shifted: false, clip: null, authorClip: checks.clipped, matrix: null, offset: null, size: null, relative: checks.relative, zoom: checks.zoom, scrolls: checks.scrolls, nested: new Set(), parentDrawable: null, last: { geometry, inDrawnList, offset: layoutOffset } };
+    st = { key: `g${++keyCounter}`, rules, attached: false, signature: '', place: {}, shifted: false, clip: null, authorClip: checks.clipped, matrix: null, offset: null, size: null, relative: checks.relative, zoom: checks.zoom, scrolls: checks.scrolls, nested: new Set(), parentDrawable: null, last: { geometry, inDrawnList, offset: layoutOffset } };
     states.set(el, st);
   }
   st.last = { geometry, inDrawnList, offset: layoutOffset };
+  const own = st.rules; // the sheet of the element's own scope (a caller that loops over a layer passes the layer's)
   // a sticky / fixed element: the offset the layer measured after the last scroll is newer than the one the snapshot cached when it was built
   const offset = (st.scrolls && st.offset) || layoutOffset || st.offset || (st.matrix ? null : measureLayoutOffset(layerEl, el));
   if (!offset) { detach(layerEl, rules, el); return; }
@@ -263,7 +263,7 @@ export function applyGeometryToElement(env, rules, layerEl, el, geometry, inDraw
     st.size = borderBoxSize(el, null); // measured at every application that carries a clip: a cached size outlives a resize and turns a full-box clip into a clip of the whole element
     clip = clipInset(geometry.clip, st.size);
   }
-  queueWrite(layerEl, el, st, rules, transform === null ? shiftPlacement(m, offset, st.zoom) : { transform, 'transform-origin': '0 0' }, clip);
+  queueWrite(layerEl, el, st, own, transform === null ? shiftPlacement(m, offset, st.zoom) : { transform, 'transform-origin': '0 0' }, clip);
 }
 
 /**
@@ -284,10 +284,9 @@ function shiftPlacement(m, offset, zoom) {
  * @param {HTMLElement} layerEl @param {Element} el @returns {{x: number, y: number}|null}
  */
 function measureLayoutOffset(layerEl, el) {
-  const parentOf = nativeDom().parentNode;
   /** @type {Array<[Element, string]>} */
   const lifted = [];
-  for (let cur = /** @type {Node|null} */ (el); cur && cur !== layerEl && cur.nodeType === 1; cur = parentOf.call(cur)) {
+  for (let cur = /** @type {Node|null} */ (el); cur && cur !== layerEl && cur.nodeType === 1; cur = upFrom(cur)) {
     const key = /** @type {Element} */ (cur).getAttribute(MARK.HIT_ATTR);
     if (key !== null) lifted.push([/** @type {Element} */ (cur), key]);
   }
@@ -315,7 +314,7 @@ export function applyHitTestOrder(rules, layerEl, order) {
   order.forEach((el, i) => {
     ranks.set(el, i + 1);
     const st = states.get(el);
-    if (st) queueWrite(layerEl, el, st, rules, st.place, st.clip);
+    if (st) queueWrite(layerEl, el, st, st.rules, st.place, st.clip);
   });
 }
 
@@ -387,8 +386,7 @@ export function revalidateScrolled(env, rules, layerEl) {
  */
 export function appliedMatrixOf(el, layerEl) {
   if (queue.size) flushGeometryWrites();
-  const parentOf = nativeDom().parentNode;
-  for (let cur = /** @type {Node|null} */ (el); cur && cur !== layerEl && cur.nodeType === 1; cur = parentOf.call(cur)) {
+  for (let cur = /** @type {Node|null} */ (el); cur && cur !== layerEl && cur.nodeType === 1; cur = upFrom(cur)) {
     const st = states.get(/** @type {Element} */ (cur));
     // A shifted element is only displaced (no scale): its bounding box carries the author's own transform, which the caller detects itself.
     if (st?.matrix) return st.shifted ? null : st.matrix;
@@ -406,7 +404,7 @@ export function appliedOffsetOf(el) {
 export function clearGeometry(/** @type {GeometryRules} */ rules, /** @type {HTMLElement} */ layerEl) {
   for (const el of [...registry(layerEl)]) {
     const st = states.get(el);
-    if (st) { rules.remove(st.key); el.removeAttribute(MARK.HIT_ATTR); states.delete(el); }
+    if (st) { st.rules.remove(st.key); el.removeAttribute(MARK.HIT_ATTR); states.delete(el); }
     queue.delete(el);
   }
   registry(layerEl).clear();

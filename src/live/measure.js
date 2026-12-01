@@ -7,7 +7,7 @@
  * matrix. Rotated or 3D applied matrices cannot be inverted from a bounding box: those fall back to the computed used size.
  */
 
-import { isLayerElement, nativeDom } from './drawables.js';
+import { isLayerElement, nativeDom, upFrom } from './drawables.js';
 import { layoutSize } from '../util/box-scale.js';
 
 export { layoutSize };
@@ -38,8 +38,7 @@ export function styleOf(el) {
 
 /** @param {Element} el @returns {HTMLElement|null} nearest polyfill layer above el (not el itself); reads the native parent chain, which the tree facade shadows */
 function layerOf(el) {
-  const parentOf = nativeDom().parentNode;
-  for (let cur = parentOf.call(el); cur && cur.nodeType === 1; cur = parentOf.call(cur)) {
+  for (let cur = upFrom(el); cur && cur.nodeType === 1; cur = upFrom(cur)) {
     if (isLayerElement(/** @type {Element} */ (cur))) return /** @type {HTMLElement} */ (cur);
   }
   return null;
