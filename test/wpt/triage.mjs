@@ -145,7 +145,8 @@ export function subjectRunRefusal(B, { inventory, bundleSha256 }) {
 
 /**
  * The `pass`, `partial` and `stable` lists of expectations.json from a subject run (`gate.mjs --update-expectations`). A test whose entry declares
- * `unstableByDesign` (a race the polyfill cannot win every time, said in its note) is never listed as stable, whatever this run did.
+ * `unstableByDesign` (a race the polyfill cannot win every time, said in its note) is listed in none of them, whatever this run did: a run that won
+ * the race would otherwise require the next run to win it too (as pass, or as a minimum of passing subtests), and fail the gate when it lost.
  * The run is refused when `subjectRunRefusal` gives a reason: a subset (`--only`, `--filter`, `--no-privacy`, also when it is reused), a run
  * saved without its selection, one that does not cover the inventory, or one of another bundle.
  * @param {any} exp @param {any} B @param {{inventory: string[], bundleSha256: string|null}} current @returns {any}
@@ -155,9 +156,10 @@ export function updateExpectations(exp, B, current) {
   if (refusal) throw new Error(`--update-expectations needs a full run of the subject on this build: ${refusal}`);
   const pass = []; const partial = {}; const stable = [];
   for (const [id, t] of Object.entries(B.tests)) {
+    if (exp.tests?.[id]?.unstableByDesign) continue;
     const np = t.result.subtests.filter((/** @type {any} */ s) => s.status === 'PASS').length;
     if (t.pass) pass.push(id); else if (np) partial[id] = np;
-    if (t.stable && !exp.tests?.[id]?.unstableByDesign) stable.push(id);
+    if (t.stable) stable.push(id);
   }
   return { ...exp, pass: pass.sort(), partial, stable: stable.sort() };
 }

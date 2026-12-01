@@ -5,6 +5,7 @@
 
 import { MARK } from '../../contracts/events.js';
 import { inTopLayer } from '../../util/top-layer.js';
+import { offscreenDataUrl } from '../../util/offscreen-sources.js';
 import { inlineCssUrls, resolveResource } from './inline-resources.js';
 import { appendInlineStyle, setInlineStyle } from './inline-style.js';
 import { scaleMode } from './svg-builder.js';
@@ -258,7 +259,7 @@ function syncCanvas(src, clone, unsupported) {
   if (c.width * c.height > MAX_CANVAS_PIXELS) return refuse(unsupported, src, 'canvas-child', `canvas of ${c.width}x${c.height} exceeds the size budget`, 'Draw large canvases outside the drawable or reduce their size.');
   let url;
   try {
-    url = c.width && c.height ? c.toDataURL('image/png') : '';
+    url = offscreenDataUrl(c) ?? (c.width && c.height ? c.toDataURL('image/png') : ''); // a main-thread OffscreenCanvas holds its frame before the placeholder shows it
   } catch {
     return refuse(unsupported, src, 'canvas-child', 'tainted canvas cannot be read', 'Load the images drawn into it with CORS (crossorigin="anonymous").');
   }

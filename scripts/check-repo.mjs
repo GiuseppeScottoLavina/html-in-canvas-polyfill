@@ -248,7 +248,8 @@ if (!docsOnly) {
   //   OffscreenCanvas commits in canvas-child-observer.js) and the shadow trees of drawables (src/util/shadow-roots.js, late roots in mutation-observer.js)
   // 18290 -> 18340 (2026-12-01, measured 18,340, +50): drawables inside the open shadow roots of canvas children (live/drawables.js, live-layer.js rulesFor and
   //   watchShadowRoots)
-  if (total > 18340) problems.push(`G-size: core is ${total} code lines (> 18340)`);
+  // 18340 -> 18359 (2026-12-01, measured 18,359, +19): the snapshot reads a main-thread 2D OffscreenCanvas itself (src/util/offscreen-sources.js)
+  if (total > 18359) problems.push(`G-size: core is ${total} code lines (> 18359)`);
   console.log(`checked ${files.length} files, ${total} code lines (comments and blanks not counted)`);
 
   // G-plugins: every folder of plugins/ (the template included, the shared test kit excluded) satisfies the folder contract of plugins/README.md

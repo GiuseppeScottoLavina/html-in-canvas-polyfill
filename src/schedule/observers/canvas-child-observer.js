@@ -7,6 +7,7 @@
 
 import { BUS, MARK } from '../../contracts/events.js';
 import { offscreenPlaceholder } from '../../api/offscreen-patch.js';
+import { rememberOffscreen2d } from '../../util/offscreen-sources.js';
 
 /** @typedef {import('../../contracts/types.js').CanvasRecord} CanvasRecord */
 /** @typedef {import('../../contracts/types.js').HicEnv} HicEnv */
@@ -51,29 +52,31 @@ export function observeChildCanvases(env, ledger) {
   const committing = new Set();
 
   /**
-   * A main-thread OffscreenCanvas transferred from a canvas in a drawable (WPT onpaint-offscreen-canvas-invalidation): its frame reaches that placeholder canvas only at the end
-   * of a rendering update, and nothing announces it, so a snapshot taken at the draw shows the previous frame. The placeholder is touched three frames later: the commit has
-   * landed by then whether the draw ran inside an animation frame callback or in a task between frames (two frames were not always enough on a loaded machine: headless
-   * Chrome 158, 1 run in 7 still showed the previous frame); draws of one frame coalesce into one touch.
-   * @param {OffscreenCanvas} oc
+   * A main-thread OffscreenCanvas transferred from a canvas in a drawable (WPT onpaint-offscreen-canvas-invalidation): its frame reaches that placeholder canvas
+   * asynchronously, at a later rendering update, and nothing announces it. A 2D one is recorded for the snapshot, which reads its pixels directly
+   * (util/offscreen-sources.js), and its placeholder is touched at once. A WebGL one is read through the placeholder, touched three frames later: by then the
+   * commit has landed on an idle machine whether the draw ran inside an animation frame callback or in a task between frames; draws of one frame coalesce.
+   * @param {OffscreenCanvas} oc @param {boolean} is2d
    */
-  function offscreenTouched(oc) {
+  function offscreenTouched(oc, is2d) {
     const placeholder = offscreenPlaceholder(oc);
-    if (!placeholder || committing.has(placeholder)) return;
+    if (!placeholder) return;
+    if (is2d) { rememberOffscreen2d(placeholder, oc); touched(placeholder, true); return; }
+    if (committing.has(placeholder)) return;
     if (!committing.size) {
       win.requestAnimationFrame(() => win.requestAnimationFrame(() => win.requestAnimationFrame(() => {
         const list = [...committing];
         committing.clear();
-        for (const canvas of list) touched(canvas);
+        for (const canvas of list) touched(canvas, false);
       })));
     }
     committing.add(placeholder);
   }
 
-  /** @param {unknown} canvas */
-  function touched(canvas) {
+  /** @param {unknown} canvas @param {boolean} is2d  drawn by a 2D context */
+  function touched(canvas, is2d) {
     if (!live || !canvas) return;
-    if (typeof win.OffscreenCanvas === 'function' && canvas instanceof win.OffscreenCanvas) { offscreenTouched(/** @type {OffscreenCanvas} */ (canvas)); return; }
+    if (typeof win.OffscreenCanvas === 'function' && canvas instanceof win.OffscreenCanvas) { offscreenTouched(/** @type {OffscreenCanvas} */ (canvas), is2d); return; }
     const now = env.now();
     let entry = cache.get(/** @type {object} */ (canvas));
     if (!entry || now - entry.at > CACHE_MS) {
@@ -94,22 +97,22 @@ export function observeChildCanvases(env, ledger) {
     }
   }
 
-  /** @param {object|undefined} proto @param {string[]} names */
-  function wrapAll(proto, names) {
+  /** @param {object|undefined} proto @param {string[]} names @param {boolean} is2d */
+  function wrapAll(proto, names, is2d) {
     if (!proto) return;
     for (const name of names) {
       if (typeof Object.getOwnPropertyDescriptor(proto, name)?.value !== 'function') continue;
       ledger.wrap(proto, name, (original) => /** @this {{canvas?: unknown}} */ function (/** @type {unknown[]} */ ...args) {
         const result = Reflect.apply(original, this, args);
-        touched(this.canvas);
+        touched(this.canvas, is2d);
         return result;
       });
     }
   }
 
-  wrapAll(win.CanvasRenderingContext2D?.prototype, METHODS_2D);
-  wrapAll(win.OffscreenCanvasRenderingContext2D?.prototype, METHODS_2D);
-  wrapAll(win.WebGLRenderingContext?.prototype, METHODS_GL);
-  wrapAll(win.WebGL2RenderingContext?.prototype, METHODS_GL);
+  wrapAll(win.CanvasRenderingContext2D?.prototype, METHODS_2D, true);
+  wrapAll(win.OffscreenCanvasRenderingContext2D?.prototype, METHODS_2D, true);
+  wrapAll(win.WebGLRenderingContext?.prototype, METHODS_GL, false);
+  wrapAll(win.WebGL2RenderingContext?.prototype, METHODS_GL, false);
   return () => { live = false; pending.clear(); committing.clear(); offDrawables(); };
 }

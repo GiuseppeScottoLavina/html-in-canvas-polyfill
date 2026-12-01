@@ -51,6 +51,17 @@ test('--update-expectations never lists a test that declares unstableByDesign as
   assert.ok(updateExpectations({ tests: {} }, subject(B), current(B)).stable.includes('ref.html'), 'control: without the declaration the same run lists it');
 });
 
+test('--update-expectations requires nothing of a test that declares unstableByDesign: a run that won the race lists it neither as passing nor with a minimum of passing subtests', () => {
+  const race = { tests: { 'ok.html': { unstableByDesign: true }, 'th.html': { unstableByDesign: true } } };
+  const run = subject(doc('Chrome/157', { ...B.tests, 'th.html': file('testharness', 'OK', [sub('a', 'PASS'), sub('b', 'FAIL')]) }));
+  const out = updateExpectations(race, run, current(run));
+  assert.ok(!out.pass.includes('ok.html'), 'a declared race that passed every repetition is not required to pass');
+  assert.ok(!('th.html' in out.partial), 'a declared race that passed one of two subtests gets no minimum');
+  const plain = updateExpectations({ tests: {} }, run, current(run));
+  assert.ok(plain.pass.includes('ok.html'), 'control: without the declaration the same run lists it as passing');
+  assert.equal(plain.partial['th.html'], 1, 'control: without the declaration the same run requires one subtest');
+});
+
 test('--update-expectations refuses a subset run (--only, --filter, also reused), which would drop every test it did not run from the lists', () => {
   const exp = { tests: {}, pass: ['ref.html', 'th.html'], partial: {}, stable: ['ref.html', 'th.html'] };
   const B = { ...subject(doc('Chrome/157', { 'ref.html': { type: 'reftest', pass: true, stable: true, result: { status: 'PASS', subtests: [sub('', 'PASS')] } } })), selection: 'subset' };

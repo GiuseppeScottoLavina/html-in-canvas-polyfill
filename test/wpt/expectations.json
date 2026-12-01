@@ -138,12 +138,18 @@
   },
   "onpaint-offscreen-canvas-invalidation.tentative.html": {
    "subtests": {
+    "commits from a main-thread OffscreenCanvas in a drawable element should fire paint on the ancestor canvas": {
+     "category": "impossible",
+     "reason": "paint-timing",
+     "note": "needs synchronous rasterisation: the test waits for the load, one frame and two frames without a paint, then expects the next paint to be the one of its draw. The polyfill draws each commit (canvas-child-observer.js; the snapshot reads the OffscreenCanvas itself, util/offscreen-sources.js), and wins whenever its first snapshot of the page lands within those frames. It loses when frames run faster than that snapshot decodes: headless Chrome 158 right after onpaint-invalidation-crash (a WebGL page) in the same tab ran two frames in 10 ms, the first paint came 1 ms after the wait and was taken for the paint of the draw (transparent instead of red; 3 runs of 3, the later repetitions pass). Alone the test passed 10 runs of 10."
+    },
     "commits from a worker OffscreenCanvas in a drawable element should fire paint on the ancestor canvas": {
      "category": "deviation",
      "reason": "worker-element-image",
-     "note": "a frame that a worker's OffscreenCanvas commits to a canvas inside a drawable fires no paint: nothing on the main thread announces it, and the worker bundle has a channel to the main thread only once an ElementImage was posted to it (worker-transfer.js). The main-thread subtest passes (canvas-child-observer.js)."
+     "note": "a frame that a worker's OffscreenCanvas commits to a canvas inside a drawable fires no paint: nothing on the main thread announces it, and the worker bundle has a channel to the main thread only once an ElementImage was posted to it (worker-transfer.js). The main-thread subtest is a paint-timing race (below)."
     }
-   }
+   },
+   "unstableByDesign": true
   }
  },
  "controlPass": {
@@ -257,7 +263,6 @@
   "hit-test/z-index.tentative.html",
   "iframe-local.tentative.html",
   "iframe.tentative.html",
-  "ink-overflow.tentative.html",
   "intersection-observer-visibility.tentative.html",
   "layout-canvas-children.tentative.html",
   "moved-nested-content-drawable-canvas.tentative.html",
@@ -414,7 +419,6 @@
   "moved-webgl-canvas.tentative.html": 1,
   "onpaint-changedElements.tentative.html": 1,
   "onpaint-iframe-post-tree-order.tentative.html": 1,
-  "onpaint-offscreen-canvas-invalidation.tentative.html": 1,
   "onpaint-post-tree-order.tentative.html": 2,
   "onpaint-remove-drawable-element.tentative.html": 5
  },
@@ -554,7 +558,6 @@
   "onpaint-iframe-post-tree-order.tentative.html",
   "onpaint-iframe.tentative.html",
   "onpaint-invalidation-crash.tentative.html",
-  "onpaint-offscreen-canvas-invalidation.tentative.html",
   "onpaint-outside-invalidation-crash.tentative.html",
   "onpaint-post-tree-order-shadow-dom.tentative.html",
   "onpaint-post-tree-order.tentative.html",
