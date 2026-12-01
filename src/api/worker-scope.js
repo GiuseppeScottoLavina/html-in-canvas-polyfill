@@ -146,7 +146,7 @@ export function installWorkerScope(scope) {
     }
     if (parsed.preserveElementGeometry || rects.degenerate) return undefined;
     const ctm = this.getTransform();
-    const values = canvasTransformValues(matrixValues(ctm), { ...rects.src, dx: rects.dx, dy: rects.dy, dw: rects.dw, dh: rects.dh, kx: rects.kx, ky: rects.ky }, rects.scaleX, rects.scaleY, IDENTITY16);
+    const values = canvasTransformValues(matrixValues(ctm), { ...rects.src, dx: rects.dx, dy: rects.dy, dw: rects.dw, dh: rects.dh, kx: rects.kx, ky: rects.ky }, rects.scaleX, rects.scaleY, IDENTITY16, { x: r.objectX ?? 0, y: r.objectY ?? 0 });
     send({ kind: 'update', canvas: r.canvas, element: r.element, values, is2D: ctm.is2D, clip: { x: rects.src.sx, y: rects.src.sy, width: rects.src.sw, height: rects.src.sh } });
     return undefined;
   }

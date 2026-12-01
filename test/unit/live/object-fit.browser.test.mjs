@@ -34,15 +34,28 @@ test('object-fit:contain: the default size is 1:1 and the drawn element is hit 5
   ctx.drawElementImage(child, 10, 0);
   assert.equal(hit(15, 55), 'of-child', 'drawn at bitmap (10, 0): css (10, 50)');
   assert.notEqual(hit(15, 5), 'of-child', 'not in the band above the bitmap');
+  // Canary 160: the matrix of a draw carries the rectangle's origin (e = 10, f = 50)
+  const m = /** @type {any} */ (canvas).getElementTransform(child);
+  assert.deepEqual([m.e, m.f].map((v) => +v.toFixed(3)), [10, 50]);
 });
 
-test('object-position moves the rectangle, and the hit area with it, without a new draw', async (t) => {
+test('a matrix given to updateElementGeometry is stored and applied as given, without the rectangle\'s origin', async (t) => {
+  const { canvas, child, hit } = await setup(t, 'contain');
+  /** @type {any} */ (canvas).updateElementGeometry(child, { canvasTransform: new DOMMatrix().translate(10, 0) });
+  const m = /** @type {any} */ (canvas).getElementTransform(child);
+  assert.deepEqual([m.e, m.f], [10, 0]);
+  assert.equal(hit(15, 5), 'of-child', 'at css (10, 0), as Canary 160 places it');
+});
+
+test('object-position moves the rectangle: the hit area follows at the next draw, not before (as natively: the draw stored the old origin)', async (t) => {
   const { canvas, child, ctx, hit } = await setup(t, 'contain');
   ctx.drawElementImage(child, 10, 0);
   assert.equal(hit(15, 55), 'of-child');
   canvas.style.objectPosition = '0 0';
-  for (let i = 0; i < 20 && hit(15, 5) !== 'of-child'; i++) await frames(1);
-  assert.equal(hit(15, 5), 'of-child', 'the bitmap is now at the top of the box');
+  await frames(10);
+  assert.equal(hit(15, 55), 'of-child', 'no new draw: the stored matrix keeps the old origin');
+  ctx.drawElementImage(child, 10, 0);
+  assert.equal(hit(15, 5), 'of-child', 'the new draw stores the new origin: the top of the box');
   assert.notEqual(hit(15, 55), 'of-child');
 });
 

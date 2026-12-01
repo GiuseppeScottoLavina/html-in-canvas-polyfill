@@ -181,26 +181,31 @@ export function snapDefaultSize(r, clipped, raster, surfaceScale) {
  * @param {number} scaleX
  * @param {number} scaleY
  * @param {ArrayLike<number>} translation  16 values of the transform-origin translation (pure translation)
+ * @param {{x: number, y: number}|null} [at]  origin of the rectangle that shows the bitmap in the content box (object-fit), css px: see storedTransformValues
  * @returns {number[]}
  */
-export function canvasTransformValues(ctm, r, scaleX, scaleY, translation) {
+export function canvasTransformValues(ctm, r, scaleX, scaleY, translation, at = null) {
   const kx = r.kx ?? r.dw / r.sw;
   const ky = r.ky ?? r.dh / r.sh;
   let draw = multiply16(ctm, translation16(r.dx, r.dy));
   draw = multiply16(draw, scale16(kx, ky));
   draw = multiply16(draw, translation16(-r.sx, -r.sy));
-  return storedTransformValues(draw, scaleX, scaleY, translation);
+  return storedTransformValues(draw, scaleX, scaleY, translation, at);
 }
 
 /**
- * M = T_tr^-1 * S^-1 * T_draw * T_tr for an already composed T_draw: the matrix the spec stores for a draw.
+ * M = T_tr^-1 * T_at * S^-1 * T_draw * T_tr for an already composed T_draw: the matrix the spec stores for a draw. T_at moves bitmap coordinates that S^-1 made css px to
+ * where object-fit shows the bitmap in the content box: Chrome stores it in the matrix of a draw (getElementTransform under object-fit:contain, a 300x300 bitmap in a
+ * 300x400 box: f = 50 on Canary 160), while a matrix given to updateElementGeometry is stored as given. The spec has no T_at (its canvas width is the content box).
  * @param {ArrayLike<number>} draw  16 values of T_draw
  * @param {number} scaleX
  * @param {number} scaleY
  * @param {ArrayLike<number>} translation  16 values of the transform-origin translation (pure translation)
+ * @param {{x: number, y: number}|null} [at]  the object rectangle's origin, css px from the content box (none: 0, 0)
  * @returns {number[]}
  */
-export function storedTransformValues(draw, scaleX, scaleY, translation) {
-  const inner = multiply16(multiply16(scale16(1 / scaleX, 1 / scaleY), draw), translation);
+export function storedTransformValues(draw, scaleX, scaleY, translation, at = null) {
+  let inner = multiply16(multiply16(scale16(1 / scaleX, 1 / scaleY), draw), translation);
+  if (at && (at.x || at.y)) inner = multiply16(translation16(at.x, at.y), inner);
   return multiply16(invertTranslation16(translation), inner);
 }

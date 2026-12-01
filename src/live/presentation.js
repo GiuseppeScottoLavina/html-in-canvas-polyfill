@@ -8,7 +8,6 @@ import { BUS } from '../contracts/events.js';
 import { layoutSize, styleOf } from './measure.js';
 import { layerOpacity } from './layer-style.js';
 import { objectRect } from './object-rect.js';
-import { setObjectOrigin } from './geometry-apply.js';
 
 /** @typedef {import('../contracts/types.js').CanvasRecord} CanvasRecord */
 /** @typedef {import('../contracts/types.js').ContentBox} ContentBox */
@@ -234,7 +233,6 @@ export function syncPresentation(env, record, layerEl) {
     record.contentBox = next;
     if (previous.width > 0 || previous.height > 0) env.bus.emit(BUS.RESIZE, { record, contentBox: next, previous });
   }
-  setObjectOrigin(layerEl, record.contentBox.objectX, record.contentBox.objectY);
   return record.contentBox;
 }
 
