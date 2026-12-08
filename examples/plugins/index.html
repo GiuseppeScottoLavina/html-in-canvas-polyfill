@@ -41,6 +41,10 @@
   #top { max-width: 1100px; margin: 0 auto; }
   .bar { display: flex; align-items: baseline; gap: 6px 14px; flex-wrap: wrap; min-height: 28px; }
   .bar h1 { margin: 0; font-size: 1.05rem; letter-spacing: -.01em; white-space: nowrap; }
+  /* the way from the demo to the project: its name links to the repository (a visitor who lands on this page from a shared link) */
+  .bar h1 a.project { color: inherit; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; text-decoration-color: color-mix(in srgb, currentColor 45%, transparent); }
+  .bar h1 a.project:hover, .bar h1 a.project:focus-visible { text-decoration-color: currentColor; }
+  .bar h1 .sub { color: var(--ink-2); font-weight: 600; }
   #hint { flex: 1 1 12rem; min-width: 0; margin: 0; color: var(--ink-2); font-size: .82rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   #hint.touch { color: #c8fbff; }
   #hint.touch::before { content: ''; display: inline-block; width: .5em; height: .5em; margin-right: .45em; border-radius: 50%; background: var(--accent); vertical-align: .1em; }
@@ -235,6 +239,9 @@
     .bars { height: 40px; margin-top: 0; padding: 5px; gap: 4px; }
     .feed { display: none; }
     .bar h1 { font-size: .95rem; }
+    /* a phone shows "HTML-in-Canvas" alone: the title is as wide as the old "Effect plugins", so the widest HUD (after a demo) still fits beside it.
+       Wider, the HUD wrapped to a second row and back as its numbers changed, moving the stage, and each move made an effect frame */
+    .bar h1 .sub, .bar h1 .long { display: none; }
     .card h2 { margin-bottom: 8px; font-size: 18px; }
     .fields { gap: 8px; }
     .row { gap: 8px; }
@@ -270,7 +277,7 @@
 <body>
 <div id="top">
   <header class="bar">
-    <h1>Effect plugins</h1>
+    <h1><a class="project" href="https://github.com/GiuseppeScottoLavina/html-in-canvas-polyfill" title="Source, documentation and install: the repository on GitHub">HTML-in-Canvas<span class="long"> polyfill</span></a><span class="sub"> · Effect plugins</span></h1>
     <p id="hint">Live HTML drawn through a GPU effect: the form below stays usable.</p>
     <button id="map-toggle" type="button" aria-pressed="false" title="Show where the pointer is sent: the element of the page under it as you see it, at its real place in the page">Input map</button>
     <p id="hud" aria-label="Frame readout" title="effect frames in the last second; frame interval median / 95th percentile; the frame cap; the mode of the polyfill"><span><b id="m-fps">-</b> fx/s</span><span><b id="m-iv">-</b> ms<span class="q"> p50/p95</span></span><span>cap <b id="m-cap">-</b></span><span class="mode"><b id="m-mode">starting</b></span></p>
