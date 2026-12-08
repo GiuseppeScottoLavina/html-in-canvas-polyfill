@@ -84,9 +84,9 @@ Sizes of the last build. This block is rewritten by `npm run build` from `dist/s
 | `esm/native-bridge.js` | 23,215 | 6,078 |
 | `esm/worker.js` | 7,056 | 2,436 |
 | `esm/loader.js` | 4,976 | 1,830 |
-| `plugins/cloth.iife.js` | 86,417 | 24,707 |
-| `plugins/cloth.iife.min.js` | 47,332 | 19,063 |
-| `plugins/cloth.esm.js` | 81,649 | 24,097 |
+| `plugins/cloth.iife.js` | 86,449 | 24,730 |
+| `plugins/cloth.iife.min.js` | 47,364 | 19,084 |
+| `plugins/cloth.esm.js` | 81,681 | 24,117 |
 | `plugins/crt.iife.js` | 17,940 | 6,583 |
 | `plugins/crt.iife.min.js` | 11,577 | 5,210 |
 | `plugins/crt.esm.js` | 16,626 | 6,331 |

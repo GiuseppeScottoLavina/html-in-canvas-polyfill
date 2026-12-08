@@ -4,6 +4,11 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Fixed
+
+- Gallery, cloth: the hint above the stage says how to bring the cloth back after Drop (click, or tap, the bare wall). The cloth's own Hang button falls with the cloth, so a visitor who pressed Drop saw an empty grey stage and no way back on it; the press on the wall already hung the cloth again, but nothing said so. The plugin's touch hint (`meta.touch`) says it too.
+- Gallery: the notice shown when the effects host cannot start no longer repeats the library's `[hic-live-polyfill]` prefix inside its sentence (seen where WebGPU is present but returns no adapter: the iOS Simulator, the Android Emulator).
+
 ## [1.0.5] - 2026-12-01
 
 A release of the official WPT tests of 2026-12-01 and the fixes they asked for: a drawable canvas is a stacking context, `object-fit` maps drawing and hit testing through the rectangle where the canvas shows its bitmap, a canvas inside a drawable that a main-thread `OffscreenCanvas` draws repaints at each frame, and shadow roots are drawn as in Chrome (closed roots, roots attached late, drawables inside an open root). The polyfill passes 242 of the 270 test files and 367 of the 408 subtests; Canary 160 passes 255 and 394. The core bundle is 385,227 bytes minified (132,026 gzip), 3,782 and 1,727 bytes more than 1.0.4's; the worker bundle is 9,181 (3,689), 83 and 43 more; the effects are unchanged. `npm run test:local` on this candidate (2026-12-01, without the mutant stage), before the last change below (the direct read of a 2D `OffscreenCanvas`):
