@@ -394,7 +394,7 @@
     shatter: { touch: 'Submit with a broken email to crack the glass.', mouse: 'Submit with a broken email to crack the glass, twice to shatter it.' },
     disintegrate: { touch: 'Submit to turn the form to dust and back.', mouse: 'Submit to turn the form to dust and back.' },
     glitch: { touch: 'Submit with an empty name for a burst.', mouse: 'Submit with an empty name for a burst.' },
-    cloth: { touch: 'Drag the lower edge of the cloth with a finger; elsewhere a finger scrolls the page.', mouse: 'Move over the cloth to push it; press and drag to pull it.' },
+    cloth: { touch: 'Drag the lower edge of the cloth with a finger; elsewhere a finger scrolls the page. After Drop, tap the bare wall to hang it again.', mouse: 'Move over the cloth to push it; press and drag to pull it. After Drop, click the bare wall to hang it again.' },
     ink: { touch: 'Drag a finger sideways to stir the ink, tap for a drop; a vertical drag still scrolls the page.', mouse: 'Move over the page to stir it; press and drag to draw ink.' },
   };
   const DEFAULT_HINT = $('hint').textContent;
@@ -711,7 +711,9 @@
       canvas.addEventListener('effecterror', (event) => console.warn('effect error:', event.detail && event.detail.error));
       canvas.addEventListener('effectframe', onEffectFrame);
     } catch (error) {
-      why = 'The effects host could not start (' + error.message + '), so the effects are off.';
+      // WebGPU present without an adapter: the browser turned it off for this device's GPU (Chrome 158 on a Pixel 7 Pro, Mali-G710: chrome://gpu "WebGPU: Disabled")
+      const message = String(error && error.message).replace(/^\[hic-live-polyfill\] /, '');
+      why = /no adapter/.test(message) ? 'This browser has WebGPU but turned it off on this device (no GPU adapter), so the effects are off.' : 'The effects host could not start (' + message + '), so the effects are off.';
     }
   }
   if (!host) {

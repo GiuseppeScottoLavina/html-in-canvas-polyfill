@@ -41,7 +41,7 @@ export const meta = Object.freeze({
   description: 'The live page printed on a sheet of fabric: it hangs from its top edge, takes a push, a pull or a gust, and settles; input is ray-cast through it.',
   defaults: Object.freeze({ weight: 0.5, wind: 0, pins: 'top', sheen: 0.5 }),
   reducedMotion: 'With reduced motion the cloth hangs flat and still: no push, pull, gust or breeze; drop and in crossfade; demo and gust resolve at once.',
-  touch: 'Drag the cloth sideways with a finger, or its lower edge any way; a vertical drag elsewhere scrolls the page, and a tap taps.',
+  touch: 'Drag the cloth sideways with a finger, or its lower edge any way; a vertical drag elsewhere scrolls the page. After Drop, tap the bare wall to hang it again.',
 });
 
 export { NO_TARGET, isNoTarget, mapClothPoint };
