@@ -711,7 +711,9 @@
       canvas.addEventListener('effecterror', (event) => console.warn('effect error:', event.detail && event.detail.error));
       canvas.addEventListener('effectframe', onEffectFrame);
     } catch (error) {
-      why = 'The effects host could not start (' + String(error && error.message).replace(/^\[hic-live-polyfill\] /, '') + '), so the effects are off.';
+      // WebGPU present without an adapter: the browser turned it off for this device's GPU (Chrome 158 on a Pixel 7 Pro, Mali-G710: chrome://gpu "WebGPU: Disabled")
+      const message = String(error && error.message).replace(/^\[hic-live-polyfill\] /, '');
+      why = /no adapter/.test(message) ? 'This browser has WebGPU but turned it off on this device (no GPU adapter), so the effects are off.' : 'The effects host could not start (' + message + '), so the effects are off.';
     }
   }
   if (!host) {

@@ -7,7 +7,7 @@ All notable changes to this project are documented here. The format follows [Kee
 ### Fixed
 
 - Gallery, cloth: the hint above the stage says how to bring the cloth back after Drop (click, or tap, the bare wall). The cloth's own Hang button falls with the cloth, so a visitor who pressed Drop saw an empty grey stage and no way back on it; the press on the wall already hung the cloth again, but nothing said so. The plugin's touch hint (`meta.touch`) says it too.
-- Gallery: the notice shown when the effects host cannot start no longer repeats the library's `[hic-live-polyfill]` prefix inside its sentence (seen where WebGPU is present but returns no adapter: the iOS Simulator, the Android Emulator).
+- Gallery: where WebGPU is present but returns no adapter, the notice says in plain words that the browser turned WebGPU off on this device, instead of quoting the library's error. Measured on a Pixel 7 Pro (Chrome 158, Mali-G710), where Chrome reports WebGPU disabled, and on the iOS Simulator and the Android Emulator. The notice for any other failure to start no longer repeats the library's `[hic-live-polyfill]` prefix inside its sentence.
 
 ## [1.0.5] - 2026-12-01
 
