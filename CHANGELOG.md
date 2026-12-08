@@ -4,6 +4,11 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Changed
+
+- Gallery: the title links to the repository ("HTML-in-Canvas polyfill · Effect plugins"; a phone shows "HTML-in-Canvas" alone, as wide as the old title, so the frame readout beside it never wraps to a second row and moves the stage), so a visitor who lands on a shared link of the gallery finds the project in one click. The page had no visible way to it.
+- Docs: the test counts in the README, the FAQ, the support matrix and Getting Started are today's: 883 unit tests in Node and 1,368 in headless Chrome (868 and 1,302 before), 97 seeded bugs in the mutation suite (95), 15 of the 21 browser gates in the macOS CI job (13 of 19), 20 gates in real Chrome in the FAQ (17).
+
 ### Fixed
 
 - Gallery, cloth: the hint above the stage says how to bring the cloth back after Drop (click, or tap, the bare wall). The cloth's own Hang button falls with the cloth, so a visitor who pressed Drop saw an empty grey stage and no way back on it; the press on the wall already hung the cloth again, but nothing said so. The plugin's touch hint (`meta.touch`) says it too.
