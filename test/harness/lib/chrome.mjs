@@ -174,7 +174,11 @@ export async function launchChrome(opts = {}) {
   const headless = extraArgs.some((a) => a.startsWith('--headless'));
   // Headless runs allow Chrome's software WebGL (--enable-unsafe-swiftshader): Chrome no longer falls back to it on its own, so a machine without a usable GPU
   // (the Windows CI runner) had no WebGL context at all. The flag only allows the fallback; where a GPU works it changes nothing.
-  const softGl = headless && !extraArgs.includes('--enable-unsafe-swiftshader') ? ['--enable-unsafe-swiftshader'] : [];
+  // On Windows that is not enough from Chrome 159 on: its default there no longer reaches SwiftShader, so getContext('webgl') was null on the CI runner (159.0.8154.59,
+  // 2026-12-09; 24 WebGL unit tests failed). Chrome 158 picked ANGLE on SwiftShader by itself; --use-angle=swiftshader asks for that same renderer (measured on the
+  // runner: 159 without it no context, with it "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device ...))", as 158 by default). A run that names its own ANGLE backend keeps it.
+  const winSoftGl = headless && process.platform === 'win32' && !extraArgs.some((a) => a.startsWith('--use-angle=')) ? ['--use-angle=swiftshader'] : [];
+  const softGl = [...(headless && !extraArgs.includes('--enable-unsafe-swiftshader') ? ['--enable-unsafe-swiftshader'] : []), ...winSoftGl];
   const args = [...mergeFeatureFlags(base, [...scrollbarArgs, ...extraArgs, ...softGl]), ...(macBars ? ['-AppleShowScrollBars', macBars] : []), ...(macBars && headless ? [] : [url])];
   const child = spawn(chromePath, args, { stdio: ['ignore', 'ignore', 'pipe'], detached: false, windowsHide: true });
   liveChildren.add(child);
