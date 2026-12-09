@@ -8,6 +8,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 - Gallery: the title links to the repository ("HTML-in-Canvas polyfill · Effect plugins"; a phone shows "HTML-in-Canvas" alone, as wide as the old title, so the frame readout beside it never wraps to a second row and moves the stage), so a visitor who lands on a shared link of the gallery finds the project in one click. The page had no visible way to it.
 - Docs: the test counts in the README, the FAQ, the support matrix and Getting Started are today's: 883 unit tests in Node and 1,368 in headless Chrome (868 and 1,302 before), 97 seeded bugs in the mutation suite (95), 15 of the 21 browser gates in the macOS CI job (13 of 19), 20 gates in real Chrome in the FAQ (17).
+- Docs, the comparison: `three-html-render`, the library the unscoped `html-in-canvas-polyfill` wraps, added the current API in 0.2 (2026-12-01), while `html-in-canvas-polyfill` 1.0.1 still installs 0.1.x. Measured on WPT on 2026-12-09 (the tests of 2026-12-01, Chrome 158.0.8127.108): `three-html-render` 0.2.1 passes 75 of the 270 files, `html-in-canvas-polyfill` 1.0.1 83, as on 2026-12-01. The README and docs/COMPARISON.md say so; `test/bench/compare/three-html-render/` builds and runs it.
 
 ### Fixed
 
