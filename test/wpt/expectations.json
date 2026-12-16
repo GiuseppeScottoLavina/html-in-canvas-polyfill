@@ -1,6 +1,9 @@
 {
  "note": "Reasons for every subtest that passes natively and fails in the polyfill (category: deviation | impossible | flaky | bug; reason: the feature id of docs/SUPPORT-MATRIX.md or a bug id). `pass`, `partial` and `stable` are rewritten by `npm run test:wpt -- --update-expectations`.",
  "tests": {
+  "backdrop-filter-rounded-bounds.tentative.html": {
+   "note": "a native issue, not listed as passing since 2026-12-16: from Chrome 159 the browser itself draws the edge of a rounded backdrop-filter unlike the reference's filled circle (772 px differ, at most by 36; the test allows 500 px and 10). The same two boxes in a plain page, with no canvas and no polyfill, differ by the same 772 px and 36 on Chrome 159.0.8154.60, 160.0.8195.19 and 161.0.8219.4 (Apple M1 Max, GPU raster; 286 px and 8 with --disable-gpu). The native implementation fails the test with the same numbers on Canary 161.0.8219.4, and failed it on Canary 160.0.8195.0. The polyfill draws what the browser draws; it passed on Chrome 158. List it again when Chrome passes it"
+  },
   "canvas-transform-get-bounding-client-rect.tentative.html": {
    "subtests": {
     "updateElementGeometry() affects getBoundingClientRect() on an inline": {
@@ -176,7 +179,6 @@
   "animated-gif.tentative.html",
   "backdrop-filter-bounds-expansion.tentative.html",
   "backdrop-filter-nested.tentative.html",
-  "backdrop-filter-rounded-bounds.tentative.html",
   "basic-rect-zoom.tentative.html",
   "basic-rect.tentative.html",
   "broken-image.tentative.html",
