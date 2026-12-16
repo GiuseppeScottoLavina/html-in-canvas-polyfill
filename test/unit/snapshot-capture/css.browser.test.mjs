@@ -86,6 +86,33 @@ test('a canvas record that is disposed or detached lets its bundle go: 40 canvas
   assert.equal(c.size(), 2);
 });
 
+test('a new canvas on the same sheets gets the bundle a collector of its own would make: its own rules, a rule edited where nothing reports it, the size of the window', () => {
+  const m = mount('<div class="d" drawable>x</div>', { css: '#first .d{color:rgb(1,0,0)}#second .d{color:rgb(2,0,0)}.w:hover{width:50vw}' });
+  m.record.canvas.id = 'first';
+  const c = createCssCollector(m.env);
+  const another = (/** @type {number} */ id) => {
+    const canvas = document.createElement('canvas');
+    canvas.id = 'second';
+    m.host.append(canvas);
+    return { ...m.record, id, canvas, state: 'active' };
+  };
+  const fresh = (/** @type {any} */ record) => createCssCollector(m.env).bundle(record, m.resources);
+  const same = (/** @type {any} */ record, /** @type {string} */ when) => {
+    const got = c.bundle(record, m.resources);
+    const want = fresh(record);
+    assert.equal(got.css, want.css, when);
+    assert.deepEqual(got.pseudo, want.pseudo, when);
+    return got.css;
+  };
+  const first = same(m.record, 'the first canvas');
+  const second = same(another(2), 'the second canvas');
+  assert.ok(/\[data-hic-root\][^{]* \.d\s*\{\s*color: rgb\(1, 0, 0\)/.test(first) && !/\[data-hic-root\][^{]* \.d\s*\{\s*color: rgb\(1, 0, 0\)/.test(second), 'each canvas has its own rules');
+  const sheet = /** @type {CSSStyleSheet} */ ([...document.styleSheets].find((x) => /#first/.test(x.cssRules[0]?.cssText ?? '')));
+  /** @type {CSSStyleRule} */ (sheet.cssRules[0]).selectorText = '.edited:active .d';
+  const edited = same(another(3), 'after an edit that no observer reports');
+  assert.ok(edited.includes('.edited.hic-active .d'), 'control: the edit is in the text');
+});
+
 test('a canvas inside a shadow root: :host rules style the canvas shell, root sheets are included', () => {
   const m = mount('<div class="d" drawable>x</div>');
   const host = document.createElement('div');

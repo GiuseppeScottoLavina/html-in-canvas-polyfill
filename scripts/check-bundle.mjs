@@ -257,7 +257,9 @@ const LIMITS = {
   // (live/drawables.js shadowDrawables and upFrom, a geometry sheet per shadow root in live-layer.js rulesFor)
   // 385 -> 385.25 KB, gzip 132 -> 132.25 KB (2026-12-01, measured 385,227 / 132,026, +401 / +198): the snapshot reads a main-thread 2D OffscreenCanvas
   // itself instead of its placeholder (util/offscreen-sources.js)
-  'hic-live-polyfill.iife.min.js': { target: 150 * KB, ceiling: 385.25 * KB, gzip: 132.25 * KB },
+  // 385.25 -> 386.25 KB, gzip 132.25 -> 132.5 KB (2026-12-16, measured 386,120 / 132,381, +893 / +355): no mirrored stylesheet rebuilt for a resize, the style text of a snapshot
+  // rewritten once for the canvases that share it
+  'hic-live-polyfill.iife.min.js': { target: 150 * KB, ceiling: 386.25 * KB, gzip: 132.5 * KB },
   // 27 -> 27.5 KB (+432 bytes, 2026-10-14): NO_TARGET of the effects ABI (mapper chain and interposer); 27.5 -> 27.25 KB (-347 bytes): plugin ABI 1 removed (measured 27,037 / 10,540)
   // 27.25 -> 30.25 KB, gzip 10.75 -> 11.75 KB (+3,054 / +985 bytes, 2026-10-16, measured 30,091 / 11,525): plugin actions (the declared `actions` of ABI v2, handle.trigger and
   //   handle.settled with their validation messages, superseding, and the pending promises across removal, disable, failure and device loss)
@@ -524,7 +526,8 @@ if (moduleParses || !dynamicImport("const m = import('./x.js');") || dynamicImpo
   // chromium 142.25 -> 143 KB, geckoWebkit 159 -> 160 KB (2026-12-01, measured 142,931 / 159,772): the core it loads grew by the changes of the core ceiling above
   // chromium 143 -> 143.5 KB, geckoWebkit 160 -> 160.25 KB (2026-12-01, measured 143,368 / 160,209): drawables in open shadow roots, as above
   // geckoWebkit 160.25 -> 160.5 KB (2026-12-01, measured 143,482 / 160,323): the direct read of a main-thread OffscreenCanvas, as above
-  const LOADER_APP = { start: 8.1 * KB, chromium: 143.5 * KB, geckoWebkit: 160.5 * KB };
+  // chromium 143.5 -> 144 KB, geckoWebkit 160.5 -> 161 KB (2026-12-16, measured 143,903 / 160,744): the core it loads grew by the change of the core ceiling above
+  const LOADER_APP = { start: 8.1 * KB, chromium: 144 * KB, geckoWebkit: 161 * KB };
   const bundlesDoc = readFileSync(join(root, 'docs/BUNDLES.md'), 'utf8');
   for (const d of budgetDrift(bundlesDoc, LIMITS, PLUGIN_LIMITS, LOADER_APP)) problems.push(`G-bundle: docs/BUNDLES.md does not state the enforced ceiling ${d}`);
   if (!budgetDrift(bundlesDoc.replace(/gzip level 9: core [0-9.]+ KB/, 'gzip level 9: core 1 KB'), LIMITS, PLUGIN_LIMITS, LOADER_APP).length) problems.push('G-bundle: the ceiling check of docs/BUNDLES.md failed its control (a changed gzip ceiling of the core passed)');

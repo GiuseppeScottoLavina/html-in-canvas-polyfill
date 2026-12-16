@@ -1,0 +1,40 @@
+<!doctype html><html><head><meta charset="utf-8"><title>regress: rules that name the canvas, a resize and a canvas that arrives later</title>
+<script>var q = new URLSearchParams(location.search); if (q.get("bundle")) document.write("<scr" + "ipt src=\"" + q.get("bundle") + "\"></scr" + "ipt>");</script>
+<style id="author">
+canvas .q{background:rgb(200,0,0)}
+canvas[height="210"] .q{background:rgb(0,150,0)}
+canvas.late .q{background:rgb(200,0,0)}
+body{margin:8px;background:#fff} canvas{display:block;width:300px;height:100px;margin-bottom:8px} .q{display:block;width:120px;height:60px}
+</style></head><body>
+<canvas id="a" width="300" height="100" content="drawable"><div drawable><i class="q"></i></div></canvas>
+<script>
+  window.__paints = 0; window.__errors = [];
+  const paint = (canvas) => { const ctx = canvas.getContext('2d'); canvas.onpaint = () => { if (canvas.id === 'a') window.__paints++; ctx.reset(); try { ctx.drawElementImage(canvas.firstElementChild, 0, 0); } catch (e) { window.__errors.push(canvas.id + ':' + e.name); } }; };
+  const a = document.getElementById('a');
+  paint(a);
+  const sheet = document.getElementById('author').sheet;
+  const turn = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+  window.__live = (id) => getComputedStyle(document.getElementById(id).querySelector('.q')).backgroundColor;
+  window.__drawn = (id) => 'rgb(' + [...document.getElementById(id).getContext('2d').getImageData(20, 20, 1, 1).data].slice(0, 3).join(', ') + ')';
+  // how often the rules of the author's sheet are read while the canvas is resized in width (no selector names `width` or `style`)
+  window.__resizeReads = async () => {
+    const d = Object.getOwnPropertyDescriptor(CSSStyleSheet.prototype, 'cssRules');
+    let reads = 0;
+    Object.defineProperty(CSSStyleSheet.prototype, 'cssRules', { ...d, get() { if (this === sheet) reads++; return d.get.call(this); } });
+    try {
+      for (const w of [310, 320, 330]) { a.width = w; a.style.width = w + 'px'; await turn(); }
+      const resize = reads;
+      a.title = 'a tip'; await turn();
+      return { resize, control: reads - resize };
+    } finally { Object.defineProperty(CSSStyleSheet.prototype, 'cssRules', d); }
+  };
+  // a rule edited through a named property, which no observer can see, then a canvas that arrives: its picture has the rules of that moment
+  window.__late = (edit) => {
+    if (edit) sheet.cssRules[2].style.backgroundColor = 'rgb(0, 0, 200)';
+    const c = document.createElement('canvas');
+    c.id = 'b'; c.className = 'late'; c.width = 300; c.height = 100; c.setAttribute('content', 'drawable');
+    c.innerHTML = '<div drawable><i class="q"></i></div>';
+    paint(c);
+    document.body.append(c);
+  };
+</script></body></html>

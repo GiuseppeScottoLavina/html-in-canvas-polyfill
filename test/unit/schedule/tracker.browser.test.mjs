@@ -136,6 +136,25 @@ test('a :hover rule counts only where it can match: one for an element outside t
   assert.ok(hover(negated) > 0, 'a :hover the neutral form cannot stand for (inside :not) makes every hover change count');
 });
 
+test('a drawable moved to another canvas of the page is asked again: a "no match" under the first canvas does not outlive the move (both canvases have the same stylesheets)', async t => {
+  const s = setup(t, '.hot .btn:hover{color:red}');
+  const other = createRig();
+  other.layerEl.classList.add('hot');
+  s.tracker.attach(other.record);
+  const mutation = (record) => s.bus.emit('damage', { record, drawable: null, rect: null, cause: 'mutation', t: performance.now() });
+  mutation(s.record); // an earlier change of the first canvas: both canvases have then seen one mutation when the drawable is hovered again
+  const b = s.$('b1');
+  s.fire(b, 'pointerover');
+  s.fire(b, 'pointerout', { relatedTarget: document.body });
+  assert.ok(!s.sink.causes().includes('hover'), 'nothing above the first canvas is .hot');
+  other.layerEl.append(s.$('d'));
+  mutation(s.record);
+  mutation(other.record);
+  s.sink.clear();
+  s.fire(b, 'pointerover');
+  assert.deepEqual(s.sink.damage.filter((d) => d.cause === 'hover').map((d) => d.record === other.record), [true], 'under .hot the rule matches: the second canvas is repainted');
+});
+
 test('a "no match" is asked again after a mutation of the canvas subtree: an element given a class a :hover rule matches is then repainted on hover', async t => {
   const s = setup(t, '.later:hover{color:red}');
   s.fire(s.$('b1'), 'pointerover');

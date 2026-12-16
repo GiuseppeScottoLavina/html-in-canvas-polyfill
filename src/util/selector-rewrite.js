@@ -1,6 +1,6 @@
 /**
  * Pure selector rewriter shared by the live layer (selector bridge: canvas compound -> `hic-layer[data-hic-layer]`) and the snapshot clone (canvas compound -> `[data-hic-root]`).
- * Util: imports nothing. No DOM except `canvas.matches(compound)`.
+ * Util: imports nothing. No DOM except `canvas.matches(compound)` (or the matcher the caller passes).
  *
  * The canvas is never a DOM ancestor of its (relocated) children, so a selector that names it as an ancestor (`canvas .x`, `.chart > .x`) matches nothing.
  * The rewriter substitutes the compound that matches the canvas by one that matches its layer / clone root, keeping the selector's specificity.
@@ -85,6 +85,28 @@ function tokenize(complex) {
   flushCompound();
   if (pending || compounds.length !== combinators.length + 1) return null;
   return { compounds, combinators };
+}
+
+/**
+ * Parsed selector lists: pure text in, text out, and the same stylesheet is rewritten again and again. null: no member has a compound before a descendant or child combinator, so nothing can be rewritten.
+ * @type {Map<string, Array<{text: string, parts: Complex|null}>|null>}
+ */
+const parsed = new Map();
+const MAX_PARSED = 5000;
+
+/** @param {string|undefined} combinator the one after a compound @returns {boolean} the compound names an ancestor */
+const leads = (combinator) => combinator === ' ' || combinator === '>';
+
+/** @param {string} selector @returns {Array<{text: string, parts: Complex|null}>|null} shared: callers must not write to it */
+function parseList(selector) {
+  let list = parsed.get(selector);
+  if (list === undefined) {
+    const members = splitList(selector).map((text) => ({ text, parts: tokenize(text) }));
+    list = members.some(({ parts }) => parts?.combinators.some(leads)) ? members : null;
+    if (parsed.size >= MAX_PARSED) parsed.clear();
+    parsed.set(selector, list);
+  }
+  return list;
 }
 
 // ---------------------------------------------------------------------------------------------- specificity
@@ -192,19 +214,20 @@ export function padReplacement(replacement, original) {
  * @param {string} selector
  * @param {Element} canvas
  * @param {string} replacement
+ * @param {(el: Element, compound: string) => boolean} [matches]  how a compound is tested (the live layer passes the platform's own `matches`, from before it wrapped it)
  * @returns {string|null}
  */
-export function rewriteSelectorForCanvas(selector, canvas, replacement) {
+export function rewriteSelectorForCanvas(selector, canvas, replacement, matches = (el, compound) => el.matches(compound)) {
+  const members = parseList(selector);
+  if (!members) return null;
   let changed = false;
-  const list = splitList(selector).map((complex) => {
-    const parts = tokenize(complex);
+  const list = members.map(({ text: complex, parts }) => {
     if (!parts) return complex;
     let touched = false;
     const compounds = parts.compounds.map((compound, i) => {
-      const before = parts.combinators[i];
-      if (before === undefined || before === '+' || before === '~') return compound;
+      if (!leads(parts.combinators[i])) return compound;
       let hit = false;
-      try { hit = canvas.matches(compound); } catch { /* pseudo-element or unsupported syntax: leave it */ }
+      try { hit = matches(canvas, compound); } catch { /* pseudo-element or unsupported syntax: leave it */ }
       if (!hit) return compound;
       touched = true;
       return padReplacement(replacement, compound);

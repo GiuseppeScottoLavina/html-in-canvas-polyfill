@@ -140,6 +140,8 @@ export function observeStylesheets(env, ledger) {
     wrapMethod(proto('CSSKeyframesRule'), 'deleteRule', touch);
     for (const key of DECLARATION_METHODS) wrapMethod(proto('CSSStyleDeclaration'), key, touch);
     wrapAccessor(proto('CSSStyleDeclaration'), 'cssText', touch);
+    // `rule.style.color = x` goes through a named property of the declaration that no prototype has in Chrome: it cannot be seen (docs/ARCHITECTURE.md, CSS collection)
+    for (const key of ['selectorText', 'style']) wrapAccessor(proto('CSSStyleRule'), key, touch);
     wrapAccessor(proto('StyleSheet'), 'disabled', touch);
     for (const name of ['Document', 'ShadowRoot']) {
       wrapAccessor(proto(name), 'adoptedStyleSheets', (self) => checkAdopted(self));
