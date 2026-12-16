@@ -144,7 +144,8 @@ export function createCssCollector(env) {
     }
     return prepared;
   };
-  env.bus.on(BUS.CANVAS_STATE, (/** @type {{record: CanvasRecord, state: string}} */ e) => { if (e.state === 'detached' || e.state === 'disposed') cache.delete(e.record.id);
+  env.bus.on(BUS.CANVAS_STATE, (/** @type {{record: CanvasRecord, state: string}} */ e) => {
+    if (e.state === 'detached' || e.state === 'disposed') cache.delete(e.record.id);
     if (!cache.size) prepared = null;
   });
   /** @type {WeakSet<ResourceCache>} */
@@ -281,11 +282,12 @@ export function createCssCollector(env) {
         const text = textOfSheet(sheet, resources, record, pending);
         if (text) raw.push(text);
       }
+      // a `pseudo` of its own per bundle: the interaction tracker keeps its answers by that object, and an answer holds for the canvas it was given for
       const { css: common, pseudo } = prepare(raw.join('\n'));
       let css = rewriteCanvasSelectors(common, record.canvas);
       if (record.root !== doc) css = rewriteHostSelectors(css);
       /** @type {CssBundle} */
-      const bundle = { css: BASE_CSS + engineCss() + '\n' + css, key, pseudo, pendingUrls: [...new Set(pending)] };
+      const bundle = { css: BASE_CSS + engineCss() + '\n' + css, key, pseudo: { ...pseudo }, pendingUrls: [...new Set(pending)] };
       if (record.state !== 'disposed') cache.set(record.id, { key, bundle });
       return bundle;
     },

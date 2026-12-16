@@ -257,7 +257,7 @@ const LIMITS = {
   // (live/drawables.js shadowDrawables and upFrom, a geometry sheet per shadow root in live-layer.js rulesFor)
   // 385 -> 385.25 KB, gzip 132 -> 132.25 KB (2026-12-01, measured 385,227 / 132,026, +401 / +198): the snapshot reads a main-thread 2D OffscreenCanvas
   // itself instead of its placeholder (util/offscreen-sources.js)
-  // 385.25 -> 386.25 KB, gzip 132.25 -> 132.5 KB (2026-12-16, measured 386,053 / 132,370, +826 / +344): no mirrored stylesheet rebuilt for a resize, the style text of a snapshot
+  // 385.25 -> 386.25 KB, gzip 132.25 -> 132.5 KB (2026-12-16, measured 386,120 / 132,381, +893 / +355): no mirrored stylesheet rebuilt for a resize, the style text of a snapshot
   // rewritten once for the canvases that share it
   'hic-live-polyfill.iife.min.js': { target: 150 * KB, ceiling: 386.25 * KB, gzip: 132.5 * KB },
   // 27 -> 27.5 KB (+432 bytes, 2026-10-14): NO_TARGET of the effects ABI (mapper chain and interposer); 27.5 -> 27.25 KB (-347 bytes): plugin ABI 1 removed (measured 27,037 / 10,540)

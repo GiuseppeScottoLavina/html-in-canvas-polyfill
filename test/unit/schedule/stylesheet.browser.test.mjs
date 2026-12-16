@@ -41,6 +41,22 @@ test('insertRule, deleteRule and rule.style.setProperty on an author sheet inval
   assert.equal(s.count(), 5);
 });
 
+test('a rule given another selector (rule.selectorText) or another declaration block (rule.style = text) invalidates; the polyfill\'s own rules do not', async t => {
+  const s = setup(t);
+  s.sheet.cssRules[0].selectorText = '.b';
+  await microtasks();
+  assert.equal(s.count(), 1);
+  assert.equal(s.sheet.cssRules[0].selectorText, '.b');
+  s.sheet.cssRules[0].style = 'color:pink';
+  await microtasks();
+  assert.equal(s.count(), 2);
+  assert.equal(s.sheet.cssRules[0].style.color, 'pink');
+  s.owned.cssRules[0].selectorText = '[data-hic-hit="k"]';
+  s.owned.cssRules[0].style = 'pointer-events:none';
+  await microtasks();
+  assert.equal(s.count(), 2, 'owned');
+});
+
 test('a burst of 500 insertRule calls invalidates once', async t => {
   const s = setup(t);
   for (let i = 0; i < 500; i++) s.sheet.insertRule(`.r${i}{color:red}`, 0);

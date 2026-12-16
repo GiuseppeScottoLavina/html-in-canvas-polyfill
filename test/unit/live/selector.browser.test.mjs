@@ -155,6 +155,13 @@ test('a resize or a style write on the canvas leaves the mirrored sheet alone, u
     ['canvas[width="700"] .x', () => { canvas.width = 700; }],
     [':is(div, canvas[ HEIGHT = "400" ]) > .x', () => { canvas.height = 400; }],
     ['canvas[style*="77px"] .x:last-child, canvas[style*="77px"] .x', () => { canvas.style.width = '77px'; }],
+    // forms that the attribute-name reader must not miss: a namespace prefix, an escape (the CSSOM gives the name unescaped), a string that looks like a selector, a name alone
+    ['canvas[*|width="710"] .x', () => { canvas.width = 710; }],
+    ['canvas[|height="410"] .x', () => { canvas.height = 410; }],
+    ['canvas[\\77 idth="720"] .x', () => { canvas.width = 720; }],
+    ['canvas:not([data-n="a]|[b="])[height|="420"] .x', () => { canvas.height = 420; }],
+    ['canvas:not([framecap]) .x', () => { canvas.removeAttribute('framecap'); }],
+    ['canvas:not(:has([data-n])):not(.a, [width="720"]) > .x', () => { canvas.width = 740; }],
   ])) {
     style.textContent = `canvas .x { color: rgb(1, 2, 3); } ${selector} { color: rgb(7, 8, 9); }`;
     s.bus.emit('damage', { cause: 'stylesheet' });

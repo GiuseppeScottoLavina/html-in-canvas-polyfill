@@ -5,11 +5,13 @@
 //   browser M4  a <canvas> inside a drawable redrawn by SCRIPT (no DOM mutation) is repainted
 //   listbox     a listbox select under the canvas is scrolled to its selected option exactly as the engine scrolls the same select on the plain page (scrollTop within 0.01 px),
 //               one of fractional height among them (Chrome for Android, DPR 2.625: a scale read from the rounded offsetHeight scrolled it 34.78 px instead of 34)
+//   rules       rules that name the canvas (no twin: the page declares the colours): one that reads its `height` attribute follows a resize, a resize that no rule reads
+//               reads no rule of the page, and a canvas that arrives after a rule was edited unseen is drawn with the rules of that moment
 // Positive control: a black renderer (pixel pages), a sibling inserted after the canvas (layout pages), the redraw skipped on the polyfill page only (child canvas),
-// the polyfill page's listboxes scrolled 2 css px further (listbox).
+// the polyfill page's listboxes scrolled 2 css px further (listbox), the resize and the rule edit skipped (rules).
 import { runGate, H } from './lib/gate.mjs';
 import { compareToTwin, dumpFailure } from './lib/pixel.mjs';
-import { REGRESS, regressUrl } from './lib/regress.mjs';
+import { REGRESS, openRegress, regressUrl } from './lib/regress.mjs';
 
 const near = (a, b) => a.length === b.length && a.every((v, i) => Math.abs(v - b[i]) <= 0.51);
 
@@ -65,12 +67,33 @@ async function listboxScroll(ctx, numbers) {
   ['frac', 'natural'].forEach((id, i) => ctx.check(`listbox: the ${id === 'frac' ? 'fractional-height' : 'natural-size'} listbox is scrolled to its selected option as the engine scrolls it (scrollTop within 0.01 px)`, b[i] > 0 && Math.abs(a[i] - b[i]) <= 0.01, { poly: a[i], ref: b[i] }, 'listbox'));
 }
 
+async function canvasRules(ctx, numbers) {
+  const page = await ctx.page();
+  await openRegress(ctx, page, 'canvas-rules.html');
+  const state = (id) => page.evaluate(`({ live: window.__live('${id}'), drawn: window.__drawn('${id}') })`);
+  const start = await state('a');
+  const reads = await page.evaluate('window.__resizeReads()');
+  if (!ctx.control) await page.evaluate('document.getElementById("a").height = 210');
+  await H.sleep(400);
+  const resized = await page.evaluate(`window.__live('a')`);
+  await page.evaluate(`window.__late(${!ctx.control})`);
+  await H.sleep(700);
+  const late = await state('b');
+  const errors = await page.evaluate('window.__errors');
+  numbers.canvasRules = { start, reads, resized, late, errors };
+  ctx.check('canvas rules: a rule that names the canvas reaches the layer and the picture', start.live === 'rgb(200, 0, 0)' && start.drawn === start.live, start, 'rules-start');
+  ctx.check('canvas rules: a resize that no selector reads reads no rule of the page (and another attribute does)', reads.resize === 0 && reads.control > 0, reads, 'rules-cost');
+  ctx.check('canvas rules: a rule that reads the height attribute follows canvas.height', resized === 'rgb(0, 150, 0)', { resized }, 'rules');
+  ctx.check('canvas rules: a canvas that arrives after a rule was edited unseen is drawn with the edited rule', late.live === 'rgb(0, 0, 200)' && late.drawn === late.live && errors.length === 0, { ...late, errors }, 'rules');
+}
+
 runGate('G-regress-capture', async (ctx) => {
   const numbers = {};
   await pixelPage(ctx, 'ancestor-css.html', 'ancestor-scoped CSS (snippet 14)', numbers);
   await pixelPage(ctx, 'wrapper-vars.html', 'wrapper custom properties (snippet 29)', numbers);
   await layoutCases(ctx, numbers);
   await listboxScroll(ctx, numbers);
+  await canvasRules(ctx, numbers);
 
   // child canvas redrawn by script
   const { ref, page } = await openPair(ctx, 'child-canvas.html');
@@ -84,4 +107,4 @@ runGate('G-regress-capture', async (ctx) => {
   if (!ctx.control) await dumpFailure(ctx, 'child-canvas', out.poly.img, out.twin.img);
   numbers.dpr = out.twin.geo.dpr;
   return { numbers };
-}, { controlSabotage: ['blank'], controlClasses: ['pixel', 'layout', 'region', 'listbox'] });
+}, { controlSabotage: ['blank'], controlClasses: ['pixel', 'layout', 'region', 'listbox', 'rules'] });
