@@ -129,7 +129,24 @@ export function createCssCollector(env) {
   const doc = env.document;
   /** @type {Map<number, {key: string, bundle: CssBundle}>} one per record, dropped when it is detached or disposed (a bundle holds its inlined fonts and images) */
   const cache = new Map();
-  env.bus.on(BUS.CANVAS_STATE, (/** @type {{record: CanvasRecord, state: string}} */ e) => { if (e.state === 'detached' || e.state === 'disposed') cache.delete(e.record.id); });
+  /**
+   * The rewrites that depend only on the collected text and the viewport, for the last text: a page that opens a dialog or a toast brings a new canvas, whose sheets are those of
+   * the canvases it already has. The text itself is always collected again (a rule edited where no observer sees it counts).
+   * @type {{text: string, width: number, height: number, css: string, pseudo: CssBundle['pseudo']}|null}
+   */
+  let prepared = null;
+  /** @param {string} text @returns {{css: string, pseudo: CssBundle['pseudo']}} */
+  const prepare = (text) => {
+    const { innerWidth: width, innerHeight: height } = win;
+    if (prepared?.text !== text || prepared.width !== width || prepared.height !== height) {
+      const css = dropUnclonableSelectors(rewriteLinkPseudos(rewriteInteractionPseudos(rewriteRootSelectors(rewriteViewportUnits(text, { width, height })))));
+      prepared = { text, width, height, css, pseudo: withHoverScope(detectPseudos(text), text) };
+    }
+    return prepared;
+  };
+  env.bus.on(BUS.CANVAS_STATE, (/** @type {{record: CanvasRecord, state: string}} */ e) => { if (e.state === 'detached' || e.state === 'disposed') cache.delete(e.record.id);
+    if (!cache.size) prepared = null;
+  });
   /** @type {WeakSet<ResourceCache>} */
   const watched = new WeakSet();
   let epoch = 0;
@@ -264,13 +281,11 @@ export function createCssCollector(env) {
         const text = textOfSheet(sheet, resources, record, pending);
         if (text) raw.push(text);
       }
-      const joined = raw.join('\n');
-      let css = rewriteViewportUnits(joined, { width: win.innerWidth, height: win.innerHeight });
-      css = rewriteLinkPseudos(rewriteInteractionPseudos(rewriteRootSelectors(css)));
-      css = rewriteCanvasSelectors(dropUnclonableSelectors(css), record.canvas);
+      const { css: common, pseudo } = prepare(raw.join('\n'));
+      let css = rewriteCanvasSelectors(common, record.canvas);
       if (record.root !== doc) css = rewriteHostSelectors(css);
       /** @type {CssBundle} */
-      const bundle = { css: BASE_CSS + engineCss() + '\n' + css, key, pseudo: withHoverScope(detectPseudos(joined), joined), pendingUrls: [...new Set(pending)] };
+      const bundle = { css: BASE_CSS + engineCss() + '\n' + css, key, pseudo, pendingUrls: [...new Set(pending)] };
       if (record.state !== 'disposed') cache.set(record.id, { key, bundle });
       return bundle;
     },

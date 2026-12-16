@@ -79,7 +79,7 @@ function twinRule(rule, canvas, matches) {
 function mirrorRules(rules, canvas, replacement, out, matches) {
   for (const rule of rules) {
     if (isStyleRule(rule)) {
-      const rewritten = rewriteSelectorForCanvas(rule.selectorText, canvas, replacement);
+      const rewritten = rewriteSelectorForCanvas(rule.selectorText, canvas, replacement, matches);
       if (rewritten && rule.style.length) out.push(`${rewritten}{${rule.style.cssText}}`);
       const twin = twinRule(rule, canvas, matches);
       if (twin) out.push(twin);
@@ -123,6 +123,12 @@ export function buildMirroredCss(sheets, canvas, replacement, matches = (el, sel
 // ---------------------------------------------------------------------------------------------- installed bridge
 const QUERY_GATE = /[\s>]/;
 const OWN_ATTRS = new Set(['data-hic-canvas', 'aria-owns']);
+/**
+ * Attributes an app writes on a canvas all the time (a resize, an animation of its box) and that almost no selector reads: they rebuild the mirrored sheet only where an author's compound names them.
+ * A rebuild reads every rule of the page: 45 ms for 2,900 rules in Safari on an iPad Pro.
+ */
+const QUIET_ATTRS = new Set(['style', 'width', 'height', 'framecap']);
+const ATTR_NAME = /\[\s*(?:[^\s\]=|]*\|(?!=))?([\w-]+)/g;
 
 /** @param {Node} a @param {Node} b @returns {number} document order comparator */
 const byDocumentOrder = (a, b) => (a === b ? 0 : (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1));
@@ -148,7 +154,11 @@ export function installSelectorBridge(env, ledger) {
   const mounted = () => env.registry.all().filter((r) => r.layer?.isMounted());
   const platformMatches = /** @type {Function} */ (/** @type {any} */ (env.window).Element.prototype.matches);
   const mirror = mode === 'css' || mode === 'both' ? createMirror(env, mounted, (el, selector) => Reflect.apply(platformMatches, el, [selector])) : null;
-  const watcher = watchCanvases(env, mounted, () => { epoch++; cache.clear(); mirror?.schedule(); });
+  const watcher = watchCanvases(env, mounted, (names) => {
+    epoch++;
+    cache.clear();
+    if (!names || names.some((name) => !QUIET_ATTRS.has(name) || mirror?.reads(name))) mirror?.schedule();
+  });
 
   /** Rewritten selectors, one per canvas where the rewrite changed something. */
   function rewrites(/** @type {string} */ selector) {
@@ -256,12 +266,13 @@ function closestThroughLayer(el, selector, base, original, rewrites, records) {
  * Observe the attributes of every mounted canvas (class, id, lang, dir, data-*: they decide which compounds match the canvas) and report a change.
  * @param {HicEnv} env
  * @param {() => CanvasRecord[]} mounted
- * @param {() => void} changed
+ * @param {(names?: string[]) => void} changed  with the names of the attributes written, without them when the set of canvases changed
  * @returns {() => void}
  */
 function watchCanvases(env, mounted, changed) {
   const observer = new MutationObserver((records) => {
-    if (records.some((r) => !OWN_ATTRS.has(/** @type {string} */ (r.attributeName)))) changed();
+    const names = records.map((r) => /** @type {string} */ (r.attributeName)).filter((name) => !OWN_ATTRS.has(name));
+    if (names.length) changed(names);
   });
   const refresh = () => {
     observer.disconnect();
@@ -278,13 +289,32 @@ function watchCanvases(env, mounted, changed) {
  * @param {HicEnv} env
  * @param {() => CanvasRecord[]} mounted
  * @param {Matcher} matches
- * @returns {{schedule: () => void, dispose: () => void}}
+ * @returns {{schedule: () => void, reads: (attribute: string) => boolean, dispose: () => void}}  `reads`: whether a compound that the last build tested on a canvas names the attribute
  */
 function createMirror(env, mounted, matches) {
   /** @type {Map<Document|ShadowRoot, CSSStyleSheet>} */
   const sheets = new Map();
+  /** @type {Map<Document|ShadowRoot, string>} what each sheet holds: writing the same text again restyles the page for nothing */
+  const written = new Map();
+  /** @type {Set<string>} attribute names in the compounds tested on a canvas */
+  const attributes = new Set();
   let queued = false;
   let live = true;
+
+  /** One build of one canvas: every compound is tested once, whatever the number of rules that name it (a selector the browser refuses matches nothing). @returns {Matcher} */
+  function tester() {
+    /** @type {Map<string, boolean>} */
+    const known = new Map();
+    return (el, selector) => {
+      let hit = known.get(selector);
+      if (hit === undefined) {
+        if (selector.includes('[')) for (const [, name] of selector.matchAll(ATTR_NAME)) attributes.add(name.toLowerCase());
+        try { hit = matches(el, selector); } catch { hit = false; }
+        known.set(selector, hit);
+      }
+      return hit;
+    };
+  }
 
   function schedule() {
     if (queued || !live) return;
@@ -299,9 +329,10 @@ function createMirror(env, mounted, matches) {
 
   function rebuild() {
     const records = mounted();
+    attributes.clear();
     for (const root of new Set([...sheets.keys(), ...records.map((r) => r.root)])) {
       const mine = records.filter((r) => r.root === root);
-      const css = mine.map((r) => buildMirroredCss(authorSheets(root), r.canvas, layerSelector(r.id), matches)).filter(Boolean).join('\n');
+      const css = mine.map((r) => buildMirroredCss(authorSheets(root), r.canvas, layerSelector(r.id), tester())).filter(Boolean).join('\n');
       let sheet = sheets.get(root);
       if (!css && !sheet) continue;
       if (!sheet) {
@@ -309,7 +340,10 @@ function createMirror(env, mounted, matches) {
         sheets.set(root, sheet);
         root.adoptedStyleSheets = [...root.adoptedStyleSheets, sheet];
       }
-      sheet.replaceSync(css);
+      if (written.get(root) !== css) {
+        sheet.replaceSync(css);
+        written.set(root, css);
+      }
       if (!mine.length) dropSheet(root, sheet);
     }
   }
@@ -318,6 +352,7 @@ function createMirror(env, mounted, matches) {
   function dropSheet(root, sheet) {
     root.adoptedStyleSheets = root.adoptedStyleSheets.filter((s) => s !== sheet);
     sheets.delete(root);
+    written.delete(root);
   }
 
   const offs = [
@@ -326,6 +361,7 @@ function createMirror(env, mounted, matches) {
   ];
   return {
     schedule,
+    reads: (attribute) => attributes.has(attribute),
     dispose() {
       live = false;
       for (const off of offs) off();
