@@ -5,6 +5,8 @@
  * Pacing, in one place: per canvas a build-credit gate (frameCap, maxSnapshotFps, interaction floor), per drawable ONE build in flight (measured: two in flight
  * was not better when measured), and one install-wide main-thread budget. A tile costs its synchronous build PLUS its decode wall PLUS its commit draw (decode is not
  * off-thread, ADR-D.8); the budget is a token bucket that refills at `mainThreadShare` ms per ms, so the long-run share is bounded and a build is only ever delayed, never starved.
+ * A first build (a drawable never built: its canvas cannot paint until it lands) goes before the other builds and may borrow: one per pump starts while the bucket owes less
+ * than one bucket, and is charged what it really cost when it lands (store.js settleCost), so the debt delays the builds that follow, not the long-run share.
  */
 
 import { chooseScale, gridRasterScale } from './surfaces.js';
@@ -137,6 +139,7 @@ const LAND_DEVS = 2;
  * @property {Map<Element, number>|null} scTops  scrollTop of every composed scroller when the build read the DOM (scroll-compose.js)
  * @property {number|null} scSeq  the scroll compositor's damage sequence number when the build read the DOM: its tile repairs the pages for every damage up to it
  * @property {boolean} first  the first build of the drawable (never measured): charged its fixed estimate only, see pumpRecord
+ * @property {boolean} borrowed  a first build started on credit (CostBudget.canBorrow): charged its real cost when it lands
  */
 
 /**
@@ -200,6 +203,11 @@ export class CostBudget {
   /** @param {number} ms charge (negative refunds) */
   spend(ms) {
     this.level -= ms;
+  }
+
+  /** @param {number} share @returns {boolean} a first build may borrow: the bucket owes less than one bucket (its capacity, share x 60 ms) */
+  canBorrow(share) {
+    return this.level > -share * 60;
   }
 
   /** @param {number} share @returns {number} ms until a build may start */
@@ -390,7 +398,7 @@ export function runPump(env, deps, now, budget) {
   /** @type {PumpResult} */
   const out = { started: 0, spentMs: 0, moreWork: false, nextDueAt: null, quietUntil: null };
   budgetUrgent = !!budget.urgent;
-  pumpStart = env.now(); pumpLand = 0; pumpHeld = false;
+  pumpStart = env.now(); pumpLand = 0; pumpHeld = false; pumpBorrowed = false;
   deps.state.bucket.refill(now, budget.mainThreadShare);
   /** @type {Map<CanvasRecord, Entry[]>} */
   const byRecord = new Map();
@@ -404,8 +412,11 @@ export function runPump(env, deps, now, budget) {
   for (const list of byRecord.values()) list.sort((a, b) => since(a) - since(b));
   // the canvas with the oldest damage goes first (its builds still start together, one batch): in insertion order a canvas whose build used up the round
   // deferred every canvas after it for as long as it stayed dirty (two animated canvases at 4.1 ms per build: 120 builds against 0 in 120 rounds). A pump in an
-  // input task serves the canvas that has input damage first, whatever the age of the others' damage. One canvas: no sort, no allocation.
-  const key = (/** @type {Entry[]} */ list) => (budget.urgent && list.some((e) => INPUT_FIRST.some((c) => deps.damage.hasPendingCause(e.el, c))) ? -Infinity : since(list[0]));
+  // input task serves the canvas that has input damage first, whatever the age of the others' damage. Then a canvas with a drawable never built: it cannot paint before
+  // that build lands, and its damage is the newest (a canvas just created or filled), so by age it went last and found the bucket spent by the others (BoilieLab on an
+  // iPad Pro: the page of a page change waited 130-390 ms behind three builds of other canvases). One canvas: no sort, no allocation.
+  const key = (/** @type {Entry[]} */ list) => (budget.urgent && list.some((e) => INPUT_FIRST.some((c) => deps.damage.hasPendingCause(e.el, c))) ? -Infinity
+    : list.some((e) => e.costEma === null) ? -Number.MAX_VALUE : since(list[0]));
   const order = byRecord.size < 2 ? byRecord : [...byRecord].map(([record, list]) => /** @type {[CanvasRecord, Entry[], number]} */ ([record, list, key(list)])).sort((x, y) => x[2] - y[2] || 0);
   for (const [record, list] of order) pumpRecord(env, deps, record, list, now, budget, out);
   return quiet(deps, out, now);
@@ -465,12 +476,19 @@ function pumpRecord(env, deps, record, list, now, budget, out) {
     // maxInFlight or by the measured time of this pump, only by the cost bucket, which charges it the fixed DEFAULT_TILE_COST_MS (store.js settleCost): at most
     // 8 first builds per round (bucket cap 21 ms), a number that does not depend on how long cold builds took. Deferring them only delayed the first paint (8 drawables:
     // 4 rounds two frames apart) and made the frame it landed in depend on machine load (WPT onpaint-remove-drawable-element).
+    // With the bucket empty, ONE first build per pump still starts while the bucket owes less than one bucket (CostBudget.canBorrow), and is charged its real cost
+    // when it lands: a new canvas paints without waiting for the refill that the builds of other canvases made necessary, and the long-run share stays bounded.
     const first = entry.costEma === null;
     if (!first && (deps.inFlight.get(record.id) ?? 0) >= budget.maxInFlight) continue;
     if (!first && out.started > 0 && out.spentMs >= budget.mainThreadMs) { later(out, now); continue; }
-    if (!state.bucket.canStart()) { later(out, now + state.bucket.waitMs(budget.mainThreadShare)); continue; }
+    let borrowed = false;
+    if (!state.bucket.canStart()) {
+      if (!first || pumpBorrowed || !state.bucket.canBorrow(budget.mainThreadShare)) { later(out, now + state.bucket.waitMs(budget.mainThreadShare)); continue; }
+      borrowed = true;
+    }
     batch ||= ++state.batchSeq;
-    const spent = startBuild(env, deps, entry, now, batch);
+    const spent = startBuild(env, deps, entry, now, batch, borrowed);
+    if (borrowed && spent !== null) pumpBorrowed = true;
     if (spent !== null) { out.started++; out.spentMs += spent; paced ||= !first && (due || !scrollOnly); } else pumpHeld = true;
   }
   // first builds use no credit of the rate gate either: the build after the first paint was otherwise held a frame, or not when the first frame was long (a cold
@@ -480,10 +498,10 @@ function pumpRecord(env, deps, record, list, now, budget, out) {
 
 /**
  * Take the damage of one drawable and start its build. Returns the synchronous ms spent, or null when nothing was started.
- * @param {HicEnv} env @param {PumpDeps} deps @param {Entry} entry @param {number} now @param {number} batch
+ * @param {HicEnv} env @param {PumpDeps} deps @param {Entry} entry @param {number} now @param {number} batch @param {boolean} [borrowed]  started on credit (Job.borrowed)
  * @returns {number|null}
  */
-function startBuild(env, deps, entry, now, batch) {
+function startBuild(env, deps, entry, now, batch, borrowed = false) {
   const { record, el } = entry;
   const { host } = deps;
   const size = record.layer?.borderBoxSize(el);
@@ -506,7 +524,7 @@ function startBuild(env, deps, entry, now, batch) {
   const est = entry.costEma ?? DEFAULT_TILE_COST_MS;
   deps.state.bucket.spend(est);
   /** @type {Job} */
-  const job = { entry, incarnation: entry.incarnation, epoch: taken.epoch, generation: taken.generation, rect: taken.rect, geo, causes: taken.causes, batch, dmgSeq: taken.seq, startSeq: deps.damage.seq, startedAt: now, syncMs: 0, estCost: est, first: entry.costEma === null, translation: null, ovSeq: entry.ovSeq, scTops: null, scSeq: null };
+  const job = { entry, incarnation: entry.incarnation, epoch: taken.epoch, generation: taken.generation, rect: taken.rect, geo, causes: taken.causes, batch, dmgSeq: taken.seq, startSeq: deps.damage.seq, startedAt: now, syncMs: 0, estCost: est, first: entry.costEma === null, borrowed, translation: null, ovSeq: entry.ovSeq, scTops: null, scSeq: null };
   const scrollers = host.scrollers?.(entry) ?? [];
   if (scrollers.length) { job.scTops = new Map(scrollers.map((s) => [s, /** @type {HTMLElement} */ (s).scrollTop])); job.scSeq = host.scrollSeq?.() ?? null; }
   const t0 = env.now();
@@ -533,8 +551,9 @@ function startBuild(env, deps, entry, now, batch) {
   return job.syncMs;
 }
 
-/** the current pump: an urgent one (PumpBudget.urgent), when it started, the predicted landing of the decodes it started at once, a drawable it skipped without a due time (set by runPump) */
-let budgetUrgent = false, pumpStart = 0, pumpLand = 0, pumpHeld = false;
+/** the current pump: an urgent one (PumpBudget.urgent), when it started, the predicted landing of the decodes it started at once, a drawable it skipped without a due time,
+ *  a first build it started on credit (set by runPump) */
+let budgetUrgent = false, pumpStart = 0, pumpLand = 0, pumpHeld = false, pumpBorrowed = false;
 
 /** @param {HicEnv} env @param {PumpDeps} deps @param {Job} job @param {CaptureResult} result */
 function startDecode(env, deps, job, result) {

@@ -116,6 +116,25 @@ export function gridRasterScale(box, dpr) {
 }
 
 /**
+ * PURE. A canvas whose bitmap alone changed size, with tiles that stay valid: the content box and the rectangle that shows the bitmap are where they were, so no
+ * drawable moved, and the grid asks for the same raster scale once chooseScale holds it to [1, maxDpr]. A WebGPU effect host sizing a new 300x150 canvas to its css
+ * box with the scale capped at 1 is one: its 'resize' damage threw away the first picture of the page, built a moment before, and built the same picture again
+ * (BoilieLab on an iPad Pro, at every page change).
+ * @param {Parameters<typeof gridRasterScale>[0] & {objectX?: number, objectY?: number}} a  the box before
+ * @param {Parameters<typeof gridRasterScale>[0] & {objectX?: number, objectY?: number}} b  the box after
+ * @param {number} dpr
+ * @param {number} maxDpr
+ * @returns {boolean}
+ */
+export function sameRaster(a, b, dpr, maxDpr) {
+  if (!a || !b) return false;
+  const near = (/** @type {number} */ x, /** @type {number} */ y) => Math.abs(x - y) < 1e-3;
+  const wanted = (/** @type {typeof a} */ box) => { const g = gridRasterScale(box, dpr); return Math.min(Math.max(Number.isFinite(g) ? g : 1, 1), maxDpr); };
+  return near(a.width, b.width) && near(a.height, b.height) && near(a.objectX ?? 0, b.objectX ?? 0) && near(a.objectY ?? 0, b.objectY ?? 0)
+    && near(a.objectWidth ?? a.width, b.objectWidth ?? b.width) && near(a.objectHeight ?? a.height, b.objectHeight ?? b.height) && wanted(a) === wanted(b);
+}
+
+/**
  * raster scale = clamp(gridScale, 1, maxDpr), reduced until the surface fits options.maxSurfacePixels AND `usedBytes` of the other surfaces plus this one stay within options.maxTotalSurfaceBytes;
  * `reduced` is the reporting flag (feature surface-size). Throws HicUnsupportedError('surface-size') when even MIN_SCALE does not fit.
  * At DPR 3 one full-canvas drawable (1440x900 css) is 46.7 MB: the total budget, not the per-drawable one, is what bounds 30 drawables.

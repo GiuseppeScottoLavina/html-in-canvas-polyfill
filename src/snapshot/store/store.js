@@ -20,7 +20,7 @@ import { rasterSourceFor } from './raster-source.js';
 import { createRunawayGuard } from './runaway.js';
 import { createBackdropCache, paintTextOverlay } from './text-paint.js';
 import { createScrollCompositor } from './scroll-compose.js';
-import { allocateSurface, forkSurface, makeCanvas, surfaceBytes, watchSurfaceLoss } from './surfaces.js';
+import { allocateSurface, forkSurface, makeCanvas, sameRaster, surfaceBytes, watchSurfaceLoss } from './surfaces.js';
 import { newVersion, parseTransformOrigin, reviseVersion } from './versions.js';
 
 /** @typedef {import('../../contracts/types.js').CanvasRecord} CanvasRecord */
@@ -420,7 +420,8 @@ export function createSnapshotStore(env, capture, extras = {}) {
   function settleCost(entry, l, drawMs) {
     const actual = l.syncMs + l.decodeMs + drawMs;
     entry.costEma = entry.costEma === null ? actual : entry.costEma * (1 - COST_EMA_WEIGHT) + actual * COST_EMA_WEIGHT;
-    if (!l.first) state.bucket.spend(actual - l.estCost);
+    // a first build is charged its fixed estimate (pump.js), unless it started on credit: then what it really cost
+    if (!l.first || l.borrowed) state.bucket.spend(actual - l.estCost);
     cloneMs.push(l.result.timings?.cloneMs ?? l.syncMs);
     decodeMs.push(l.decodeMs);
     decodeMainMs.push(l.decodeMs + drawMs);
@@ -1060,10 +1061,12 @@ export function createSnapshotStore(env, capture, extras = {}) {
       for (const el of e.added) { track(e.record, el); markDamage(el, null, 'forced'); }
     }),
     // Metadata-only versions: the old pixels stay anchored (no blank frame) while the structural damage re-rasters at the new layout.
-    env.bus.on(BUS.RESIZE, (/** @type {{record: CanvasRecord, contentBox: ContentBox}} */ e) => {
+    // A bitmap size change that moves nothing and keeps the raster scale (surfaces.js sameRaster) re-rasters nothing: the version is revised all the same.
+    env.bus.on(BUS.RESIZE, (/** @type {{record: CanvasRecord, contentBox: ContentBox, previous?: ContentBox}} */ e) => {
       const t = env.now();
+      const raster = !e.previous || !sameRaster(e.previous, e.contentBox, env.window?.devicePixelRatio ?? 0, env.options.maxDpr);
       for (const entry of entriesOf(e.record)) {
-        markDamage(entry.el, null, 'resize');
+        if (raster) markDamage(entry.el, null, 'resize');
         if (!entry.version) continue;
         entry.version = reviseVersion(entry.version, { canvasWidth: e.contentBox.objectWidth ?? e.contentBox.width, canvasHeight: e.contentBox.objectHeight ?? e.contentBox.height }, t); // same surface, new canvas size (the object rectangle: object-fit)
         pendingChanged.add(entry.el);

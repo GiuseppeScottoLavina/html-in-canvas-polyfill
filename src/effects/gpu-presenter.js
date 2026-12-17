@@ -131,12 +131,30 @@ export async function createPresenter(canvas, options, hooks = {}) {
     if (hdr) format = 'rgba16float';
   }
   if (!hdr) context.configure({ ...config, format });
+  // The bitmap gets its size now, not after the pipeline below: Safari compiles it for more than a frame, and a drawable of the canvas built in between was built
+  // for the 300x150 bitmap of a new canvas; the size change that followed then threw that first picture away and built it again (BoilieLab on an iPad Pro: the
+  // page of every page change was built twice). A failure below gives the canvas its size back.
+  /** css size * min(dpr, maxDpr), within the device's largest texture @returns {{css: {width: number, height: number}, scale: number, width: number, height: number}} */
+  function targetSize() {
+    const css = hooks.cssSize?.() ?? { width: canvas.clientWidth, height: canvas.clientHeight };
+    const dpr = hooks.devicePixelRatio?.() ?? (win.devicePixelRatio || 1);
+    const scale = Math.min(Math.max(0.25, Math.min(dpr, options.maxDpr ?? 2.5)), device.limits.maxTextureDimension2D / Math.max(1, css.width, css.height));
+    return { css, scale, width: Math.max(1, Math.round(css.width * scale)), height: Math.max(1, Math.round(css.height * scale)) };
+  }
+  const before = { width: canvas.width, height: canvas.height };
+  const early = targetSize();
+  if (canvas.width !== early.width || canvas.height !== early.height) { canvas.width = early.width; canvas.height = early.height; }
   // the passthrough (the frame without a plugin) is compiled now, off the main thread where the browser can: Safari compiles a pipeline it has not
   // seen in about half a second, and one made with the synchronous call is compiled at its first use, on the main thread, freezing the page
   const passModule = device.createShaderModule({ label: 'hic-passthrough', code: PASSTHROUGH_WGSL });
   const passDesc = { label: 'hic-passthrough', layout: 'auto', vertex: { module: passModule, entryPoint: 'vs' }, fragment: { module: passModule, entryPoint: alphaMode === 'premultiplied' ? 'fsp' : 'fs', targets: [{ format }] }, primitive: { topology: 'triangle-list' } };
   const passPipeline = await Promise.resolve(device.createRenderPipelineAsync ? device.createRenderPipelineAsync(passDesc) : device.createRenderPipeline(passDesc))
-    .catch((/** @type {any} */ error) => { context.unconfigure?.(); release(); throw error; });
+    .catch((/** @type {any} */ error) => {
+      context.unconfigure?.();
+      release();
+      if (canvas.width !== before.width || canvas.height !== before.height) { canvas.width = before.width; canvas.height = before.height; }
+      throw error;
+    });
 
   let disposed = false;
   /** @type {EffectViewport} */
@@ -202,13 +220,7 @@ export async function createPresenter(canvas, options, hooks = {}) {
     adapter, device, format, hdr, alphaMode, ownDevice: own, context,
     viewport: () => vp,
     syncSize() {
-      const css = hooks.cssSize?.() ?? { width: canvas.clientWidth, height: canvas.clientHeight };
-      const dpr = hooks.devicePixelRatio?.() ?? (win.devicePixelRatio || 1);
-      let scale = Math.max(0.25, Math.min(dpr, options.maxDpr ?? 2.5));
-      const maxDim = device.limits.maxTextureDimension2D;
-      scale = Math.min(scale, maxDim / Math.max(1, css.width, css.height));
-      const w = Math.max(1, Math.round(css.width * scale));
-      const h = Math.max(1, Math.round(css.height * scale));
+      const { css, scale, width: w, height: h } = targetSize();
       const changed = canvas.width !== w || canvas.height !== h;
       if (changed) { canvas.width = w; canvas.height = h; fitMid(0); }
       vp = { width: w, height: h, cssWidth: css.width, cssHeight: css.height, dpr: css.width > 0 ? w / css.width : scale };
