@@ -15,6 +15,17 @@ import { shadowRootOf } from '../../util/shadow-roots.js';
 
 /** Attributes the polyfill itself writes on author nodes. */
 const OWN_ATTRIBUTE = /^(data-hic-|aria-owns$)/;
+/**
+ * An attribute written with the value it had: nothing to restyle or repaint (natively no style change follows either). DomLoom wrote `data-draws` again at every page
+ * change, an ancestor of two canvases whose selectors test it, and both were built again. The MutationObservers here record old values; a record without one is kept.
+ * @param {MutationRecord} m @returns {boolean}
+ */
+export function unchangedAttribute(m) {
+  if (m.type !== 'attributes' || m.oldValue === null) return false;
+  const el = /** @type {Element} */ (m.target);
+  return m.oldValue === el.getAttributeNS(m.attributeNamespace, m.attributeName ?? '');
+}
+
 /** Attributes that decide which elements are drawables. */
 const DRAWABLE_ATTRIBUTES = new Set(['drawable', 'layoutsubtree']);
 /** SVG resources a drawable can use from OUTSIDE its own subtree when they lie in a drawable canvas (snapshot/capture/svg-refs.js) */
@@ -49,7 +60,9 @@ export function observeMutations(env, record) {
   function isOwnWrite(m) {
     if (m.type === 'attributes') {
       const name = m.attributeName ?? '';
-      if (m.target === root || OWN_ATTRIBUTE.test(name)) return true;
+      // a node the polyfill manages (MARK.NODE_ATTR), such as the layer of a nested canvas, which the outer snapshot leaves out (clone.js): its presentation writes repainted
+      // the whole outer drawable, and threw away a build of it that was in flight (the inner layers of a BoilieLab page, measured on an iPad Pro)
+      if (m.target === root || OWN_ATTRIBUTE.test(name) || env.isManagedLayerNode(/** @type {Element} */ (m.target))) return true;
       return name === 'id' && ((m.oldValue ?? '').startsWith(MARK.OWNS_ID_PREFIX) || /** @type {Element} */ (m.target).id.startsWith(MARK.OWNS_ID_PREFIX));
     }
     if (m.type === 'childList') {
@@ -76,7 +89,7 @@ export function observeMutations(env, record) {
     let moved = false;
     let resources = false;
     for (const m of batch) {
-      if (isOwnWrite(m)) continue;
+      if (isOwnWrite(m) || unchangedAttribute(m)) continue;
       const target = m.target.nodeType === 1 ? /** @type {Element} */ (m.target) : m.target.parentElement ?? /** @type {ShadowRoot} */ (m.target).host ?? null;
       if (!target) continue;
       const element = lightHost(target);
@@ -446,7 +459,7 @@ function watchAncestors(env, record) {
     return !known || batch.some((m) => changedTokens(m).some((t) => known.has(t)));
   };
   const mo = new /** @type {Window & typeof globalThis} */ (env.window).MutationObserver((records) => {
-    const batch = records.filter((m) => !OWN_ATTRIBUTE.test(m.attributeName ?? '') && !env.isManagedLayerNode(/** @type {Element} */ (m.target)));
+    const batch = records.filter((m) => !OWN_ATTRIBUTE.test(m.attributeName ?? '') && !env.isManagedLayerNode(/** @type {Element} */ (m.target)) && !unchangedAttribute(m));
     if (batch.length && reaches(batch)) env.scheduler.damage(record, 'mutation', null, null);
   });
   const observe = () => { for (const el of watched) mo.observe(el, { attributes: true, attributeOldValue: true }); };

@@ -11,8 +11,11 @@
 //      that moves its neighbours far
 //   M7 sliders whose values a script writes (the CRT plugin's presets: range.value and the percentage beside it) are repainted: after each of two preset changes the
 //      canvas equals a fresh page that shows that preset; before the fix only the outputs' damage repainted, and a slider kept its old thumb beside the new one
+//   M8 a page moved into a new canvas, as DomLoom's page stage does at a page change, is painted once with no build thrown away; then its bitmap sized to its css box
+//      at a raster scale that stays 1 (what a WebGPU effect host does) and an ancestor attribute written again with its value build nothing
 // Positive control per class: M1 appends a plain element (no `drawable`), M2 runs with geometry never applied, M3 adds a real requestPaint() loop, M4 composites tiles
-// source-over instead of replacing them; every class (append, hit, loop, ghost) must go red. The final-canvas checks of M5, M6 and M7 share the class `ghost`; the
+// source-over instead of replacing them, M8 makes a real change in each phase (the page's text, a bitmap at twice the box, another attribute value); every class
+// (append, hit, loop, ghost, rebuild) must go red. The final-canvas checks of M5, M6 and M7 share the class `ghost`; the
 // mutants moved-siblings-ignored, truncation-cuts-inside-tile and control-state-ignored show that they can fail (test/gates/mutants/mutants.mjs).
 import { runGate, H } from './lib/gate.mjs';
 import { openRegress, differingPixels, LARGE_COUNTER } from './lib/regress.mjs';
@@ -144,7 +147,35 @@ runGate('G-regress-paint', async (ctx) => {
   ctx.check('M7: the two presets look different (the comparison can see a stale slider)', cs.presetsDiffer !== null && cs.presetsDiffer > 200, cs, 'surface');
   ctx.check('M7: sliders set by script are repainted: after Monitor, and after Arcade again, the canvas equals a fresh page that shows that preset (<= 4 px differ)', exact(cs.monitor.differ) && exact(cs.arcade.differ) && !cs.errors.length, cs, 'ghost');
 
+  // --- M8: a page moved into a new canvas (DomLoom's page change) is built once -------------------------------------------------------------------------------
+  // Found on an iPad Pro in BoilieLab: the first picture of the page was thrown away and built again, after the polyfill's own writes on the layers of the two canvases
+  // inside the page and after the effect host sized the new canvas's bitmap; an attribute written again with its value rebuilt the inner canvases. Each phase starts
+  // from a page at rest and counts what was built; the control makes a real change in each (the page's text, a bitmap at twice the box, another attribute value).
+  await openRegress(ctx, page, 'page-turn.html', ctx.control ? { control: 1 } : {});
+  await H.sleep(500);
+  const turn0 = await page.evaluate('window.__stats()');
+  await page.evaluate('window.__turn()');
+  await H.sleep(1500);
+  const turn = await page.evaluate('({ paints: window.__pagePaints, firstPaintMs: window.__firstPaintAt, stats: window.__stats(), errors: window.__errors })');
+  const bitmap0 = turn.stats;
+  await page.evaluate('window.__sizeBitmap()');
+  await H.sleep(800);
+  const bitmap = await page.evaluate('({ stats: window.__stats(), page: window.__pixel(5, 5), knob: window.__pixel(0, 0), errors: window.__errors })');
+  await page.evaluate('window.__rewrite()');
+  await H.sleep(800);
+  const rewrite = await page.evaluate('({ stats: window.__stats(), errors: window.__errors })');
+  numbers.pageTurn = {
+    turn: { pagePaints: turn.paints, firstPaintMs: turn.firstPaintMs && Math.round(turn.firstPaintMs), tiles: turn.stats.tiles - turn0.tiles, dropped: turn.stats.dropped - turn0.dropped },
+    bitmap: { tiles: bitmap.stats.tiles - bitmap0.tiles, pageSample: bitmap.page }, rewrite: { tiles: rewrite.stats.tiles - bitmap.stats.tiles }, errors: rewrite.errors,
+  };
+  const pt = numbers.pageTurn;
+  ctx.check('M8: the page moved into a new canvas is painted once and no build of it is thrown away', pt.turn.pagePaints === 1 && pt.turn.dropped === 0, pt.turn, 'rebuild');
+  ctx.check('M8: its bitmap sized to its css box at a raster scale that stays 1 (what an effect host does) builds nothing again', pt.bitmap.tiles === 0, pt.bitmap, 'rebuild');
+  ctx.check('M8: the canvas still shows the page after that size change (its background, not blank)', pt.bitmap.pageSample.every((v, k) => Math.abs(v - [243, 243, 248][k]) <= 3), pt.bitmap, 'surface');
+  ctx.check('M8: an attribute of an ancestor written again with the value it has (a selector tests it) builds nothing again', pt.rewrite.tiles === 0, pt.rewrite, 'rebuild');
+  ctx.check('M8: no drawing error', pt.errors.length === 0, pt.errors, 'surface');
+
   const errs = page.errors({ includeWarnings: false }).slice(errors0);
   ctx.check('no page error or console error', errs.length === 0, errs.slice(0, 3), 'surface');
   return { numbers };
-}, { controlSabotage: ['nogeom'], controlClasses: ['append', 'hit', 'loop', 'ghost'] });
+}, { controlSabotage: ['nogeom'], controlClasses: ['append', 'hit', 'loop', 'ghost', 'rebuild'] });

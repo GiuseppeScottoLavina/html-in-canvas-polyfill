@@ -70,3 +70,36 @@ for (const [name, css, reaches] of /** @type {Array<[string, string, boolean]>} 
     assert.equal(paints, reaches ? 1 : 0);
   });
 }
+
+// DomLoom wrote `data-draws` again, with the same value, on an ancestor of two canvases whose selectors test it (BoilieLab, iPad Pro): both were built again at
+// every page change. Natively a write of the same value restyles nothing. The control writes another value.
+for (const [name, value, expected] of /** @type {Array<[string, string, boolean]>} */ ([
+  ['an attribute that a selector tests, written with the value it had,', 'a b', false],
+  ['control: the same attribute written with another value', 'a', true],
+])) {
+  test(`ancestor attributes: ${name} ${expected ? 'builds and fires a paint' : 'builds nothing and fires no paint'}`, async (t) => {
+    const i = inst(t);
+    const style = document.createElement('style');
+    style.textContent = '#d{background:rgb(255,0,0)} .wrap[data-draws~=b] #d{background:rgb(0,0,255)}';
+    document.head.append(style);
+    const wrap = document.createElement('div');
+    wrap.className = 'wrap';
+    wrap.setAttribute('data-draws', 'a b');
+    wrap.innerHTML = '<canvas content="drawable" width="200" height="100" style="display:block;width:200px;height:100px"><div id="d" drawable style="width:200px;height:100px">text</div></canvas>';
+    document.body.append(wrap);
+    t.cleanup(() => { style.remove(); wrap.remove(); });
+    const c = /** @type {HTMLCanvasElement} */ (wrap.querySelector('canvas'));
+    const d = wrap.querySelector('#d');
+    let paints = 0;
+    c.onpaint = () => { paints++; /** @type {any} */ (c.getContext('2d')).drawElementImage(d, 0, 0); };
+    c.requestPaint();
+    await i.whenPainted(c);
+    await sleep(500);
+    const tiles = () => /** @type {any} */ (i.report().canvases[0].stats.snapshot).tiles;
+    const p0 = paints, t0 = tiles();
+    wrap.setAttribute('data-draws', value);
+    await sleep(600);
+    assert.equal(tiles() > t0, expected, `tiles ${t0} -> ${tiles()}`);
+    assert.equal(paints > p0, expected, `paints ${p0} -> ${paints}`);
+  });
+}

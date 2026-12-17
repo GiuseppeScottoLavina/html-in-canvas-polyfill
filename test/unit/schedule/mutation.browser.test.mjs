@@ -1,6 +1,6 @@
 import { test, assert, fixture, frames, microtasks } from '/test/unit/lib/t.js';
 import { createRig } from './_dom.js';
-import { observeMutations } from '/src/schedule/observers/mutation-observer.js';
+import { observeMutations, unchangedAttribute } from '/src/schedule/observers/mutation-observer.js';
 import { BUS } from '/src/contracts/events.js';
 import { paintInkOf } from '/src/live/measure.js';
 
@@ -85,6 +85,51 @@ test('polyfill writes are ignored: data-hic-*, aria-owns, generated owns ids, ma
   d1.querySelector('#hic-o-1').setAttribute('title', 'real');
   await microtasks();
   assert.equal(rig.sink.damage.length, 1, 'positive control: a real attribute change is seen');
+});
+
+test('an attribute written on a node the polyfill manages (the layer of a nested canvas) damages nothing: the outer snapshot leaves that node out; a real change in the same batch still counts', async t => {
+  const rig = createRig({ html: '<div drawable id="d1" style="width:200px;height:80px"><p id="p1">outer</p><canvas id="inner" width="100" height="40"></canvas><div id="nested" data-hic-node data-hic-layer style="width:100px;height:40px"><span>inner</span></div></div>' });
+  t.cleanup(observeMutations(rig.env, rig.record));
+  const nested = rig.layerEl.querySelector('#nested');
+  // what the inner canvas's presentation sync writes on its layer (BoilieLab, iPad Pro: once the page had moved into the canvas of a page change)
+  nested.style.setProperty('position-anchor', '--hic-9', 'important');
+  nested.setAttribute('aria-hidden', 'true');
+  await microtasks();
+  assert.equal(rig.sink.damage.length, 0, 'main: the whole outer drawable was damaged, and a build of it in flight was thrown away');
+  nested.style.setProperty('opacity', '0.5');
+  rig.layerEl.querySelector('#p1').setAttribute('title', 'real');
+  await microtasks();
+  assert.equal(rig.sink.damage.length, 1, 'positive control: the real change beside it is seen');
+});
+
+test('an attribute written with the value it had damages nothing (natively nothing is restyled); a change of value, an attribute added or removed, and a value changed and changed back in one batch are seen', async t => {
+  const rig = createRig({ html: '<div drawable id="d1" style="width:200px;height:80px"><div id="box" data-draws="focus thumbs" class="a b" style="width:50px;height:20px">x</div></div>' });
+  t.cleanup(observeMutations(rig.env, rig.record));
+  const box = rig.layerEl.querySelector('#box');
+  box.setAttribute('data-draws', 'focus thumbs');
+  box.className = 'a b';
+  box.setAttribute('style', box.getAttribute('style'));
+  await microtasks();
+  assert.equal(rig.sink.damage.length, 0, 'three writes of the same values');
+  for (const change of [() => box.setAttribute('data-draws', 'focus'), () => box.setAttribute('title', 't'), () => box.removeAttribute('title'), () => { box.className = 'a'; box.className = 'a b'; }]) {
+    rig.sink.clear();
+    change();
+    await microtasks();
+    assert.equal(rig.sink.damage.length, 1, `seen: ${change}`);
+  }
+});
+
+test('unchangedAttribute: only an attribute record whose recorded old value is the current value', () => {
+  const el = document.createElement('div');
+  el.setAttribute('data-x', 'a');
+  el.setAttributeNS('http://www.w3.org/1999/xlink', 'xlink:href', '#r');
+  const rec = (/** @type {any} */ o) => /** @type {MutationRecord} */ (/** @type {any} */ ({ type: 'attributes', target: el, attributeNamespace: null, ...o }));
+  assert.equal(unchangedAttribute(rec({ attributeName: 'data-x', oldValue: 'a' })), true);
+  assert.equal(unchangedAttribute(rec({ attributeName: 'data-x', oldValue: 'b' })), false);
+  assert.equal(unchangedAttribute(rec({ attributeName: 'data-x', oldValue: null })), false, 'no old value recorded (or the attribute was absent): kept');
+  assert.equal(unchangedAttribute(rec({ attributeName: 'href', attributeNamespace: 'http://www.w3.org/1999/xlink', oldValue: '#r' })), true, 'a namespaced attribute is read in its namespace');
+  assert.equal(unchangedAttribute(rec({ attributeName: 'href', oldValue: '#r' })), false, 'not the attribute without a namespace');
+  assert.equal(unchangedAttribute(/** @type {any} */ ({ type: 'childList', target: el, oldValue: null })), false);
 });
 
 test('adding and removing drawables emits DRAWABLES_CHANGED with the diff; the nested parent is damaged', async t => {

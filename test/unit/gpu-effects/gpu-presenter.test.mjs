@@ -35,7 +35,7 @@ function fakeGpu() {
   const canvas = { ownerDocument: { defaultView: win }, getContext: () => context, width: 300, height: 150, get clientWidth() { return css.width; }, get clientHeight() { return css.height; } };
   const mids = () => textures.filter((t) => /^hic-mid/.test(t.label) && !t.destroyed);
   const made = () => textures.filter((t) => /^hic-mid/.test(t.label)).length;
-  return { canvas, css, mids, made };
+  return { canvas, css, mids, made, device };
 }
 
 /** @param {boolean[]} direct per stage, its directCanvasRenderAttachment @param {Array<[any, any]>} log (source, destination) per render */
@@ -74,4 +74,34 @@ test('intermediate textures: as many as the chain writes before the canvas (0, 1
   assert.deepEqual(g.mids().map((t) => t.width), [640, 640]);
   p.dispose();
   assert.equal(g.mids().length, 0, 'dispose destroys them');
+});
+
+test('the canvas gets its size before the passthrough pipeline compiles (a drawable built meanwhile is built for the final bitmap), and gets the old one back when it fails', async () => {
+  for (const fails of [false, true]) {
+    const g = fakeGpu();
+    /** @type {(v: any) => void} */ let resolve = () => {};
+    /** @type {(e: any) => void} */ let reject = () => {};
+    /** @type {any} */ (g.device).createRenderPipelineAsync = () => new Promise((res, rej) => { resolve = res; reject = rej; });
+    const pending = createPresenter(/** @type {any} */ (g.canvas), { maxDpr: 2 }, { devicePixelRatio: () => 2, cssSize: () => ({ width: 320, height: 200 }) });
+    for (let i = 0; i < 5; i++) await Promise.resolve();
+    assert.deepEqual([g.canvas.width, g.canvas.height], [640, 400], 'sized while the pipeline compiles (before: at the end of createPresenter)');
+    if (fails) {
+      reject(new Error('pipeline'));
+      await assert.rejects(pending, /pipeline/);
+      assert.deepEqual([g.canvas.width, g.canvas.height], [300, 150], 'a failed presenter leaves the canvas at its old size');
+    } else {
+      resolve({ getBindGroupLayout: () => ({}) });
+      const p = await pending;
+      assert.equal(p.syncSize(), false, 'syncSize finds the size it would set');
+      assert.deepEqual(p.viewport(), { width: 640, height: 400, cssWidth: 320, cssHeight: 200, dpr: 2 });
+    }
+  }
+});
+
+test('the early size is the size syncSize keeps: DPR capped by maxDpr, within the largest texture', async () => {
+  const g = fakeGpu();
+  /** @type {any} */ (g.device).limits.maxTextureDimension2D = 1000;
+  const p = await createPresenter(/** @type {any} */ (g.canvas), { maxDpr: 1.5 }, { devicePixelRatio: () => 3, cssSize: () => ({ width: 800, height: 100 }) });
+  assert.deepEqual([g.canvas.width, g.canvas.height], [1000, 125], '800 css px at 1.5 is 1200: held to 1000');
+  assert.equal(p.syncSize(), false);
 });

@@ -4,6 +4,34 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [1.0.7] - 2026-12-17
+
+A release for apps that turn a page by moving it into a new canvas: the first picture of the new canvas no longer waits for the other canvases' budget, and three kinds of writes that changed nothing no longer throw away the picture being decoded. The core bundle is 387,014 bytes minified (132,672 gzip), 894 and 291 bytes more than 1.0.6's; the effects 47,983 (16,659), 272 and 52 more. The checks on this candidate (2026-12-17, Apple silicon Mac, a loaded machine: the gates marked their runs DEGRADED):
+- **Passing:** 893 unit tests in Node; the gates (G-f1-form-effect failed one of 60 trials in the full run, with the screen locked, and passed 15 of 15 in a run of its own); the examples and plugins, the pages, the framework apps, the stress test, the gallery, the effects on Canary's own implementation, and G-xbrowser on Firefox 160, Safari and Safari Technology Preview (four Firefox scenarios ran again after another application came in front).
+- **Unit tests in Chrome:** 1,377 of 1,382 passed, 1 skipped. Two GPU-time tests (`disintegrate-perf`, `page-curl-gpu`) failed in the full run and pass alone; two demo tests (liquid-glass "the demo on the GPU", glitch "the action demo") time out at 5 s, and do the same on 1.0.6's code on the same machine.
+- **WPT:** 241 of the 270 files and 366 of the 408 subtests on Chrome 159, 0 bug, 0 unexplained. The extra subtest is `onpaint-offscreen-canvas-invalidation`, a race declared in 1.0.5, won this time. A first full run lost `privacy/picture-images-ignored` once; it passed 45 runs of 45 alone, and the full run again.
+- **Mutants:** all 103 seeded bugs are caught: 96 in the full run, and the 7 of G-xbrowser in a run of their own (in the full run the screen was locked, which keeps Safari from starting and puts the login window in front of Firefox); the two `webkit-system-knob-*` with macOS set to show its scroll bars always.
+- **iPad:** measured on a physical iPad Pro 11" (3rd generation, iPadOS 27.2.1) in the app that reported it (below).
+- **Not run:** `npm run test:mobile` and the field test.
+
+### Changed
+
+- A canvas that is new, or whose drawables were never built, gets its first picture sooner when other canvases are busy. It is served first (after input), and when the main-thread budget of the snapshots is spent it may start anyway, once per frame, on credit: the budget goes below zero by at most one frame's share, and its measured cost is then charged and paid back by the builds that follow, so the long-run share of the main thread is unchanged. Before, it waited until the other canvases' builds had refilled the budget: 130 to 390 ms in Safari on an iPad Pro 11" (3rd generation, iPadOS 27.2.1), in an app built on DomLoom that turns a page by moving it into a new canvas.
+- The effect host sizes its canvas as soon as the GPU context is configured, before its render pipeline is ready (in Safari that takes longer than a frame). The polyfill then builds the first picture of the drawables at the canvas's final resolution, instead of building it at the default 300 x 150 and again at the new size. If the pipeline fails, the canvas gets its old size back.
+
+### Fixed
+
+- Fewer pictures built twice. These no longer damage the drawables:
+  - an attribute written again with the value it already has (`el.dataset.x = el.dataset.x`), on a drawable or on an ancestor that a selector tests;
+  - the polyfill's own writes on the layer of a canvas nested inside a drawable;
+  - a change of a canvas's bitmap size that keeps its css box and the resolution its drawables get (the raster scale, capped by `maxDpr`).
+
+  Each of these rebuilt every drawable below. When it came while the first picture of a page was decoding, that picture was thrown away. Measured on the same iPad, 9 page turns per case, from the end of the view transition to the page at rest:
+  - With `maxDpr: 1`: Catalogo 524 to 357 ms, Ricettario 485 to 284 ms, Editor 141 to 136 ms.
+  - With `maxDpr: 2`: 689 to 652, 864 to 543 and 393 to 395 ms.
+
+  The rest of the wait is the decoding of a large picture (about 300 ms for 2.4 MB at `maxDpr: 2`), plus the app's own attributes written after `createHost` (docs/guides/TROUBLESHOOTING.md).
+
 ## [1.0.6] - 2026-12-16
 
 A release for pages with many canvases and many CSS rules: resizing a canvas, or bringing a new one, costs less main-thread work, and two CSSOM edits that nothing observed are now followed. The core bundle is 386,120 bytes minified (132,381 gzip), 893 and 355 bytes more than 1.0.5's; the effects are unchanged. The checks on this candidate (2026-12-16, Apple silicon Mac):
@@ -1008,7 +1036,8 @@ First preview, published as `@giuseppe-scotto-lavina/html-in-canvas-polyfill` un
 
 See the README and `docs/SUPPORT-MATRIX.md` for the full list.
 
-[Unreleased]: https://github.com/GiuseppeScottoLavina/html-in-canvas-polyfill/compare/v1.0.6...HEAD
+[Unreleased]: https://github.com/GiuseppeScottoLavina/html-in-canvas-polyfill/compare/v1.0.7...HEAD
+[1.0.7]: https://github.com/GiuseppeScottoLavina/html-in-canvas-polyfill/compare/v1.0.6...v1.0.7
 [1.0.6]: https://github.com/GiuseppeScottoLavina/html-in-canvas-polyfill/compare/v1.0.5...v1.0.6
 [1.0.5]: https://github.com/GiuseppeScottoLavina/html-in-canvas-polyfill/compare/v1.0.4...v1.0.5
 [1.0.4]: https://github.com/GiuseppeScottoLavina/html-in-canvas-polyfill/compare/v1.0.3...v1.0.4

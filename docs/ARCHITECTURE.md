@@ -114,7 +114,9 @@ passes through `suspended`. A canvas that is removed takes its layer out of the 
 (children restored, layer disposed, state `disposed`), so a dropped canvas is not kept alive by the registry beyond it. A suspended canvas that is connected again after an insertion
 is reconciled even when nothing nominates it (its shadow host, or an element above the host, was inserted: the nominating query does not reach into shadow trees). After every
 batch that inserted or removed nodes the registry emits `BUS.TREE_CHANGED`: the watcher of each active canvas's ancestor attributes (`schedule/observers/mutation-observer.js`) re-reads
-the chain, so a canvas moved inside one task, an ancestor moved, or a canvas inserted again under another parent follows its new ancestors; a chain that changed damages the canvas. `mounting` is the only state in which children are in transit; no API call observes it
+the chain, so a canvas moved inside one task, an ancestor moved, or a canvas inserted again under another parent follows its new ancestors; a chain that changed damages the canvas. An attribute write that leaves the
+value as it was (`el.dataset.x = el.dataset.x`) damages nothing, in the drawables' observer and in the ancestor watcher alike (`unchangedAttribute`: the record's old value against the
+current one), and neither do the polyfill's own writes on the nodes of a nested canvas's layer (`env.isManagedLayerNode`). Before (1.0.6) each of them rebuilt the drawables below. `mounting` is the only state in which children are in transit; no API call observes it
 (calls are synchronous, relocation is synchronous inside one task).
 
 ## 5. Architecture decision records
@@ -255,7 +257,11 @@ Tick RUN(now), for each canvas record in reverse tree order:
    it while it stayed dirty (two animated canvases at 4.1 ms per build: 120 builds against 0 in 120 rounds; unit test `pump-fairness.test.mjs`).
    The FIRST build of a drawable (never built: it holds back every paint of its canvas) is held by neither `maxInFlight` nor `mainThreadMs`, only by the cost bucket, which charges
    it the fixed 3 ms estimate, not its measured cost, and it uses no credit of the snapshot-rate gate: the first snapshot of a canvas is one round (at most 8 drawables), whatever cold
-   compilation or machine load made it cost, and the change right after the first paint is built in the next frame.
+   compilation or machine load made it cost, and the change right after the first paint is built in the next frame. A canvas with a drawable never built is served before
+   the others (after input), and when the bucket is empty one first build per pump may borrow: it starts while the bucket stays above minus one cap (-21 ms at a share of 35 %),
+   and its measured cost is then charged like a regular build's, so the debt is paid back by the regular builds that follow and the long-run share holds. Before (1.0.6), a new
+   canvas whose page another canvas's rebuilds had drained the bucket waited 130 to 390 ms for its first picture (Safari, iPad Pro, an app that turns pages by moving the page into
+   a new canvas).
    `now` is frame time: the timestamp of the last rendering update plus whole frame periods, so the snapshot-rate gate does not depend on when the post-frame task ran.
    That gate (`min(F, maxSnapshotFps)`) is a credit of builds that grows by one per interval and is capped at one and a half (less for a rate below 60 fps): the long-run rate is the cap, and after a pause two
    builds may start one 120 Hz frame apart, never three (it replaced a phase accumulator whose catch-up allowed that second build or not depending on the phase left by earlier builds).
@@ -392,6 +398,9 @@ Tick RUN(now), for each canvas record in reverse tree order:
   A ResizeObserver on the canvas (`content-box`) updates `contentBox` and emits `BUS.RESIZE`. The store reacts at once: every drawable gets a METADATA-ONLY new version (new `canvasWidth/Height`, same
   surface, pinned-shared) and is marked `changed` so a `paint` fires in the next tick; a handler that wrote `canvas.width` (which clears the bitmap natively) redraws immediately from the previous pixels
   (old bitmap stays anchored, no blank frame; deviation `resize-stale-first`). Structural damage re-rasters every drawable at the new layout; the new versions follow in a second `paint`.
+  A `BUS.RESIZE` that keeps the content box (css size and object rectangle) and the raster scale (`surfaces.js sameRaster`: the bitmap alone changed, as when a page sizes its
+  canvas's bitmap after moving drawables into it) marks no damage: the tiles already built at that box are reused. Before (1.0.6) it re-rastered every drawable and threw away a first
+  tile that was decoding.
   Setting `canvas.width/height` (setter patched on managed canvases) refreshes `gridScaleX/Y` and `contentBox` SYNCHRONOUSLY from the layer (not from the polyfill's ResizeObserver, which the app's may precede) and queues ONE microtask that fires `paintNow(record)`:
   the README's `ResizeObserver` + `devicePixelContentBoxSize` example writes `canvas.width` inside the observer, the setter clears the native bitmap, and a microtask checkpoint follows every RO callback [probe3: microtask-in-RO-app runs before the next observer],
   so the redraw from the metadata-only versions lands in the SAME frame (without it every such resize presented one cleared frame; positive control of the browser unit test `G-resize-ro` in `test/unit/schedule/frame.browser.test.mjs`). Prototype: resize converged in ~1-2 frames, 0 blank frames,
@@ -761,7 +770,7 @@ Size budget: at most 1000 code lines per file, and a total ceiling for the core 
 ## 7. Budgets and non-goals
 
 Budgets (to be verified by trace, `RunTask` on `CrRendererMain`, in the interaction gates of `docs/TEST-PLAN.md` 2.5, which are planned): no task > 16.7 ms in any interaction gate; > 8.33 ms tasks tolerated at <= 1 % of frames in typing/resize on F1. The cost of one tile is the SUM of its synchronous build, its decode (main-thread, not free: ADR-D.8) and its commit draw:
-the pump starts no new build after 4 ms of synchronous build time in that pump (`mainThreadMs`, an admission threshold checked between builds, not a bound on one build, which can run longer; a drawable's first build is exempt, ADR-C) AND the EMA of the whole sum of the regular builds over all drawables at `mainThreadShare` (35 %) of the frame period. The side builds of the post-frame pump (scroll pages and tiles, overlay backdrops) are admitted under the same 4 ms `mainThreadMs` threshold of their pump but are not charged to that 35 %, nor are their decodes. Measured ratios ([review-b]): RunTask per tile 4.2-9.4 ms against 0.1-0.9 ms for the build alone; the thresholds of G-throughput and G-typing are set only from a run without machine load above threshold (G-decode-main).
+the pump starts no new build after 4 ms of synchronous build time in that pump (`mainThreadMs`, an admission threshold checked between builds, not a bound on one build, which can run longer; a drawable's first build is exempt, ADR-C, and may borrow up to one cap from the bucket, above) AND the EMA of the whole sum of the regular builds over all drawables at `mainThreadShare` (35 %) of the frame period. The side builds of the post-frame pump (scroll pages and tiles, overlay backdrops) are admitted under the same 4 ms `mainThreadMs` threshold of their pump but are not charged to that 35 %, nor are their decodes. Measured ratios ([review-b]): RunTask per tile 4.2-9.4 ms against 0.1-0.9 ms for the build alone; the thresholds of G-throughput and G-typing are set only from a run without machine load above threshold (G-decode-main).
 Bundle <= 150 KB minified for the core (target, gate G-bundle; NOT met, see docs/BUNDLES.md for the split into core / effects / plugins / native bridge / loader and where the bytes are). Non-goals: 120 Hz source updates (the promise is a 120 Hz effect over 30-60 Hz source), CSS-breadth work for its own sake, WPT percentage.
 
 ## 8. Risks and open questions (not decided here)

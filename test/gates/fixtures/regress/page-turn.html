@@ -1,0 +1,66 @@
+<!doctype html><html><head><meta charset="utf-8"><title>regress: a page moved into a new canvas (M8)</title>
+<script>var q = new URLSearchParams(location.search); window.__q = q; if (q.get("bundle")) document.write("<scr" + "ipt src=\"" + q.get("bundle") + "\"></scr" + "ipt>");</script>
+<style>
+body{margin:8px;background:#fff;font:14px/1.4 sans-serif}
+#stage{display:block;width:400px;position:relative}
+#source{width:400px;padding:10px;box-sizing:border-box;background:#f3f3f8}
+#source h2{margin:0 0 6px;font-size:18px}
+.inner{display:block;width:180px;height:60px}
+#stage[data-draws~=thumbs] .knob{background:rgb(40,90,200)}
+.knob{display:inline-block;width:40px;height:16px;background:rgb(200,40,40)}
+</style></head><body>
+<!-- A page stage as DomLoom builds one (core/stage.js #enterPage): the page is a plain element until a page change moves it into a canvas made for it, over its
+     visible part. The page holds two canvases of its own (two other stages), drawn by script from their drawables. -->
+<div id="stage" data-draws="focus thumbs">
+  <div id="source"><h2>Catalogue</h2><p>Every row of the page. <span class="knob"></span></p>
+    <canvas class="inner" id="i1" width="180" height="60" content="drawable"><div drawable style="width:180px;height:60px;background:rgb(230,200,60)">first inner</div></canvas>
+    <canvas class="inner" id="i2" width="180" height="60" content="drawable"><div drawable style="width:180px;height:60px;background:rgb(60,200,160)">second inner</div></canvas>
+  </div>
+</div>
+<script>
+  window.__errors = [];
+  window.__paints = 1; // openRegress waits for one: the page has no canvas of its own before the turn
+  // the inner canvases draw their first picture only: DomLoom's stages draw with WebGPU, which no observer sees, so their later frames never damage the page; a 2D
+  // redraw is seen (canvas-child-observer.js) and would build the page again for a reason of its own
+  for (const c of document.querySelectorAll('canvas.inner')) {
+    const d = c.firstElementChild;
+    let drawn = false;
+    c.onpaint = () => { if (drawn) return; try { const x = c.getContext('2d'); x.reset(); x.drawElementImage(d, 0, 0); drawn = true; } catch (e) { window.__errors.push(c.id + ':' + e.name); } };
+    c.requestPaint();
+  }
+  const control = q.get('control') === '1';
+  const stats = () => { const r = window.__HIC__?.installed?.report(); return r ? r.canvases[0].stats.snapshot : {}; };
+  window.__stats = () => { const s = stats(); return { tiles: s.tiles, dropped: s.dropped }; };
+  /** @type {HTMLCanvasElement|null} */
+  let canvas = null;
+  window.__pagePaints = 0;
+  window.__firstPaintAt = null;
+  // the page change: the page moves into a new canvas sized like its visible part (300x150 bitmap: its WebGPU host sizes it later), in one task
+  window.__turn = () => {
+    const stage = document.getElementById('stage');
+    const source = document.getElementById('source');
+    // DomLoom writes these again at the start of a page change; data-draws keeps its value
+    stage.dataset.draws = 'focus thumbs';
+    stage.dataset.renderer = 'webgpu';
+    const box = source.getBoundingClientRect();
+    canvas = document.createElement('canvas');
+    canvas.style.cssText = `display:block;width:${box.width}px;height:${box.height}px`;
+    Object.assign(source.style, { width: `${box.width}px`, height: `${box.height}px`, overflow: 'hidden' });
+    source.setAttribute('drawable', '');
+    stage.insertBefore(canvas, source);
+    canvas.setAttribute('content', 'drawable');
+    canvas.append(source);
+    const t0 = performance.now();
+    canvas.onpaint = (e) => {
+      if ([...(e.changedElements || [])].includes(source)) { window.__pagePaints++; window.__firstPaintAt ??= performance.now() - t0; }
+      try { const x = canvas.getContext('2d'); x.reset(); x.drawElementImage(source, 0, 0, canvas.width, canvas.height); } catch (err) { window.__errors.push('page:' + err.name); }
+    };
+    // control: a real change of the page right after its first picture, which must be built again
+    if (control) { const once = () => { canvas.removeEventListener('paint', once); setTimeout(() => { source.querySelector('h2').textContent = 'Recipes'; }, 0); }; canvas.addEventListener('paint', once); }
+  };
+  // what the effect host does to the bitmap: its css box, at a raster scale that stays 1 (control: twice the box, raster 2)
+  window.__sizeBitmap = () => { const k = control ? 2 : 1; const r = canvas.getBoundingClientRect(); canvas.width = Math.round(r.width * k); canvas.height = Math.round(r.height * k); };
+  // an attribute of the stage written again with the value it has (control: another value, which a selector tests)
+  window.__rewrite = () => { document.getElementById('stage').dataset.draws = control ? 'focus' : 'focus thumbs'; };
+  window.__pixel = (x, y) => Array.from(canvas.getContext('2d').getImageData(Math.round(x * canvas.width / canvas.clientWidth), Math.round(y * canvas.height / canvas.clientHeight), 1, 1).data.slice(0, 3));
+</script></body></html>
