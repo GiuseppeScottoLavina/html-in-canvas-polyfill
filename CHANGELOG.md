@@ -4,6 +4,16 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [1.0.7] - 2026-12-17
+
+A release for apps that turn a page by moving it into a new canvas: the first picture of the new canvas no longer waits for the other canvases' budget, and three kinds of writes that changed nothing no longer throw away the picture being decoded. The core bundle is 387,014 bytes minified (132,672 gzip), 894 and 291 bytes more than 1.0.6's; the effects 47,983 (16,659), 272 and 52 more. The checks on this candidate (2026-12-17, Apple silicon Mac, a loaded machine: the gates marked their runs DEGRADED):
+- **Passing:** 893 unit tests in Node; the gates (G-f1-form-effect failed one of 60 trials in the full run, with the screen locked, and passed 15 of 15 in a run of its own); the examples and plugins, the pages, the framework apps, the stress test, the gallery, the effects on Canary's own implementation, and G-xbrowser on Firefox 160, Safari and Safari Technology Preview (four Firefox scenarios ran again after another application came in front).
+- **Unit tests in Chrome:** 1,377 of 1,382 passed, 1 skipped. Two GPU-time tests (`disintegrate-perf`, `page-curl-gpu`) failed in the full run and pass alone; two demo tests (liquid-glass "the demo on the GPU", glitch "the action demo") time out at 5 s, and do the same on 1.0.6's code on the same machine.
+- **WPT:** 241 of the 270 files and 366 of the 408 subtests on Chrome 159, 0 bug, 0 unexplained. The extra subtest is `onpaint-offscreen-canvas-invalidation`, a race declared in 1.0.5, won this time. A first full run lost `privacy/picture-images-ignored` once; it passed 45 runs of 45 alone, and the full run again.
+- **Mutants:** all 103 seeded bugs are caught: 96 in the full run, and the 7 of G-xbrowser in a run of their own (in the full run the screen was locked, which keeps Safari from starting and puts the login window in front of Firefox); the two `webkit-system-knob-*` with macOS set to show its scroll bars always.
+- **iPad:** measured on a physical iPad Pro 11" (3rd generation, iPadOS 27.2.1) in the app that reported it (below).
+- **Not run:** `npm run test:mobile` and the field test.
+
 ### Changed
 
 - A canvas that is new, or whose drawables were never built, gets its first picture sooner when other canvases are busy. It is served first (after input), and when the main-thread budget of the snapshots is spent it may start anyway, once per frame, on credit: the budget goes below zero by at most one frame's share, and its measured cost is then charged and paid back by the builds that follow, so the long-run share of the main thread is unchanged. Before, it waited until the other canvases' builds had refilled the budget: 130 to 390 ms in Safari on an iPad Pro 11" (3rd generation, iPadOS 27.2.1), in an app built on DomLoom that turns a page by moving it into a new canvas.
@@ -1026,7 +1036,8 @@ First preview, published as `@giuseppe-scotto-lavina/html-in-canvas-polyfill` un
 
 See the README and `docs/SUPPORT-MATRIX.md` for the full list.
 
-[Unreleased]: https://github.com/GiuseppeScottoLavina/html-in-canvas-polyfill/compare/v1.0.6...HEAD
+[Unreleased]: https://github.com/GiuseppeScottoLavina/html-in-canvas-polyfill/compare/v1.0.7...HEAD
+[1.0.7]: https://github.com/GiuseppeScottoLavina/html-in-canvas-polyfill/compare/v1.0.6...v1.0.7
 [1.0.6]: https://github.com/GiuseppeScottoLavina/html-in-canvas-polyfill/compare/v1.0.5...v1.0.6
 [1.0.5]: https://github.com/GiuseppeScottoLavina/html-in-canvas-polyfill/compare/v1.0.4...v1.0.5
 [1.0.4]: https://github.com/GiuseppeScottoLavina/html-in-canvas-polyfill/compare/v1.0.3...v1.0.4
