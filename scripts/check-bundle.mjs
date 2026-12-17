@@ -259,7 +259,9 @@ const LIMITS = {
   // itself instead of its placeholder (util/offscreen-sources.js)
   // 385.25 -> 386.25 KB, gzip 132.25 -> 132.5 KB (2026-12-16, measured 386,120 / 132,381, +893 / +355): no mirrored stylesheet rebuilt for a resize, the style text of a snapshot
   // rewritten once for the canvases that share it
-  'hic-live-polyfill.iife.min.js': { target: 150 * KB, ceiling: 386.25 * KB, gzip: 132.5 * KB },
+  // 386.25 -> 387.25 KB, gzip 132.5 -> 132.75 KB (2026-12-17, measured 387,014 / 132,672, +961 / +302): a first build borrows from the cost bucket and goes first, a resize
+  // that keeps the raster is no damage, writes on managed layer nodes and attribute writes of the same value not observed
+  'hic-live-polyfill.iife.min.js': { target: 150 * KB, ceiling: 387.25 * KB, gzip: 132.75 * KB },
   // 27 -> 27.5 KB (+432 bytes, 2026-10-14): NO_TARGET of the effects ABI (mapper chain and interposer); 27.5 -> 27.25 KB (-347 bytes): plugin ABI 1 removed (measured 27,037 / 10,540)
   // 27.25 -> 30.25 KB, gzip 10.75 -> 11.75 KB (+3,054 / +985 bytes, 2026-10-16, measured 30,091 / 11,525): plugin actions (the declared `actions` of ABI v2, handle.trigger and
   //   handle.settled with their validation messages, superseding, and the pending promises across removal, disable, failure and device loss)
@@ -295,7 +297,9 @@ const LIMITS = {
   //   the native click and dblclick swallowed at the window, the drawn element's own click at the mapped point, the click unit of a press without a control
   // 46 -> 47.75 KB, gzip 16.25 -> 16.75 KB (+1,722 / +493 bytes, 2026-11-21, measured 47,619 / 16,584): the host options `device` (the page's GPUDevice or a function
   //   that returns it, its loss reported with what to do) and `alphaMode` ('premultiplied': premultiplied uploads and passthrough)
-  'hic-live-effects.iife.min.js': { target: 47.75 * KB, ceiling: 47.75 * KB, gzip: 16.75 * KB },
+  // 47.75 -> 48.25 KB (2026-12-17, measured 47,983 / 16,659, +364 / +75): the effect canvas sized before its render pipeline resolves (gpu-presenter.js targetSize),
+  //   its old size put back when the pipeline fails
+  'hic-live-effects.iife.min.js': { target: 48.25 * KB, ceiling: 48.25 * KB, gzip: 16.75 * KB },
   // 11 -> 11.5 KB (2026-10-14): getElementImageDefaultSize over the earlier ElementImage.width/height (measured 11,132 / 4,295)
   // 11.5 -> 14 KB, gzip 4.5 -> 5.5 KB (+2,581 / +957 bytes, 2026-10-16, measured 13,857 / 5,307): Safari Technology Preview's HTML-in-Canvas internal feature, measured
   //   live (paint requests for a build that fires paint only from requestPaint(), the standard size of a sizeless draw, no transform rule on a build without geometry methods)
@@ -527,7 +531,8 @@ if (moduleParses || !dynamicImport("const m = import('./x.js');") || dynamicImpo
   // chromium 143 -> 143.5 KB, geckoWebkit 160 -> 160.25 KB (2026-12-01, measured 143,368 / 160,209): drawables in open shadow roots, as above
   // geckoWebkit 160.25 -> 160.5 KB (2026-12-01, measured 143,482 / 160,323): the direct read of a main-thread OffscreenCanvas, as above
   // chromium 143.5 -> 144 KB, geckoWebkit 160.5 -> 161 KB (2026-12-16, measured 143,903 / 160,744): the core it loads grew by the change of the core ceiling above
-  const LOADER_APP = { start: 8.1 * KB, chromium: 144 * KB, geckoWebkit: 161 * KB };
+  // chromium 144 -> 144.5 KB, geckoWebkit 161 -> 161.25 KB (2026-12-17, measured 144,221 / 161,062): the core it loads grew by the change of the core ceiling above
+  const LOADER_APP = { start: 8.1 * KB, chromium: 144.5 * KB, geckoWebkit: 161.25 * KB };
   const bundlesDoc = readFileSync(join(root, 'docs/BUNDLES.md'), 'utf8');
   for (const d of budgetDrift(bundlesDoc, LIMITS, PLUGIN_LIMITS, LOADER_APP)) problems.push(`G-bundle: docs/BUNDLES.md does not state the enforced ceiling ${d}`);
   if (!budgetDrift(bundlesDoc.replace(/gzip level 9: core [0-9.]+ KB/, 'gzip level 9: core 1 KB'), LIMITS, PLUGIN_LIMITS, LOADER_APP).length) problems.push('G-bundle: the ceiling check of docs/BUNDLES.md failed its control (a changed gzip ceiling of the core passed)');

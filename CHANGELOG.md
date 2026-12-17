@@ -4,6 +4,24 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Changed
+
+- A canvas that is new, or whose drawables were never built, gets its first picture sooner when other canvases are busy. It is served first (after input), and when the main-thread budget of the snapshots is spent it may start anyway, once per frame, on credit: the budget goes below zero by at most one frame's share, and its measured cost is then charged and paid back by the builds that follow, so the long-run share of the main thread is unchanged. Before, it waited until the other canvases' builds had refilled the budget: 130 to 390 ms in Safari on an iPad Pro 11" (3rd generation, iPadOS 27.2.1), in an app built on DomLoom that turns a page by moving it into a new canvas.
+- The effect host sizes its canvas as soon as the GPU context is configured, before its render pipeline is ready (in Safari that takes longer than a frame). The polyfill then builds the first picture of the drawables at the canvas's final resolution, instead of building it at the default 300 x 150 and again at the new size. If the pipeline fails, the canvas gets its old size back.
+
+### Fixed
+
+- Fewer pictures built twice. These no longer damage the drawables:
+  - an attribute written again with the value it already has (`el.dataset.x = el.dataset.x`), on a drawable or on an ancestor that a selector tests;
+  - the polyfill's own writes on the layer of a canvas nested inside a drawable;
+  - a change of a canvas's bitmap size that keeps its css box and the resolution its drawables get (the raster scale, capped by `maxDpr`).
+
+  Each of these rebuilt every drawable below. When it came while the first picture of a page was decoding, that picture was thrown away. Measured on the same iPad, 9 page turns per case, from the end of the view transition to the page at rest:
+  - With `maxDpr: 1`: Catalogo 524 to 357 ms, Ricettario 485 to 284 ms, Editor 141 to 136 ms.
+  - With `maxDpr: 2`: 689 to 652, 864 to 543 and 393 to 395 ms.
+
+  The rest of the wait is the decoding of a large picture (about 300 ms for 2.4 MB at `maxDpr: 2`), plus the app's own attributes written after `createHost` (docs/guides/TROUBLESHOOTING.md).
+
 ## [1.0.6] - 2026-12-16
 
 A release for pages with many canvases and many CSS rules: resizing a canvas, or bringing a new one, costs less main-thread work, and two CSSOM edits that nothing observed are now followed. The core bundle is 386,120 bytes minified (132,381 gzip), 893 and 355 bytes more than 1.0.5's; the effects are unchanged. The checks on this candidate (2026-12-16, Apple silicon Mac):

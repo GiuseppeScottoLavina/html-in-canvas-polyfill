@@ -142,10 +142,10 @@ What is tested:
 - 883 unit tests in Node and 1,375 in headless Chrome, with type, module-boundary and bundle-size checks;
 - 20 browser gates in real Chrome (18 of them headed) that compare the canvas with the plain page or with native Chrome (pixels, hit testing, typing, resizing, scrolling and its cadence, the accessibility tree), each with a positive control;
 - a gate that runs mode `native-bridged` end to end over the earlier draft of Chrome 154 and 155 (G-bridged-translation);
-- a mutation suite of 100 seeded bugs, every one of which must be caught;
+- a mutation suite of 103 seeded bugs, every one of which must be caught;
 - the official WPT tests, the four framework apps, and Firefox and Safari through WebDriver.
 
-CI runs the unit tests on Linux and Windows, G-bridged-translation on Linux, and 15 of the 21 gates, 41 of the 100 mutants, the framework apps and Firefox on macOS. What needs a 120 Hz display, a fast machine, continuous WebGPU frames, Safari 27, Chrome Canary (the WPT oracle) or the phone simulators runs on the maintainer's machine ([CONTRIBUTING.md](../../CONTRIBUTING.md#where-the-suites-run), [TEST-PLAN.md](../TEST-PLAN.md)).
+CI runs the unit tests on Linux and Windows, G-bridged-translation on Linux, and 15 of the 21 gates, 44 of the 103 mutants, the framework apps and Firefox on macOS. What needs a 120 Hz display, a fast machine, continuous WebGPU frames, Safari 27, Chrome Canary (the WPT oracle) or the phone simulators runs on the maintainer's machine ([CONTRIBUTING.md](../../CONTRIBUTING.md#where-the-suites-run), [TEST-PLAN.md](../TEST-PLAN.md)).
 
 ## How was it developed?
 
@@ -154,7 +154,7 @@ With an AI coding assistant. The code, tests and documentation were written with
 Who or what wrote a line says nothing about whether it is correct, so the project relies on checks that do not depend on it:
 
 - changes reach `main` through pull requests (every change since 2026-10-22, except one changelog edit that morning), which CI checks on Linux and Windows (unit tests, type, module-boundary and bundle checks) and, since 2026-10-26, on macOS (now 15 of the 21 browser gates, with their controls; G-bridged-translation runs in the Linux job); the other gates, the WPT run and the phone suites run on the maintainer's Mac;
-- every gate has a positive control (a deliberately broken renderer that must make it fail), and a mutation suite of 100 seeded bugs checks that the gates catch them, so a check that passes vacuously is itself caught;
+- every gate has a positive control (a deliberately broken renderer that must make it fail), and a mutation suite of 103 seeded bugs checks that the gates catch them, so a check that passes vacuously is itself caught;
 - fidelity is judged against the plain page and against Chrome's native implementation, and conformance against the official WPT tests;
 - the numbers in these docs are measured and dated, including the ones that got worse, and the limits are listed;
 - the behaviour was checked on physical devices, not only in simulators.

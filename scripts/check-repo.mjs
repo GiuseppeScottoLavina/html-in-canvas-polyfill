@@ -250,7 +250,9 @@ if (!docsOnly) {
   //   watchShadowRoots)
   // 18340 -> 18359 (2026-12-01, measured 18,359, +19): the snapshot reads a main-thread 2D OffscreenCanvas itself (src/util/offscreen-sources.js)
   // 18359 -> 18410 (2026-12-16, measured 18,410, +51): the mirrored stylesheet left alone by a resize, parsed selectors and prepared style text kept, rule.selectorText observed
-  if (total > 18410) problems.push(`G-size: core is ${total} code lines (> 18410)`);
+  // 18410 -> 18440 (2026-12-17, measured 18,440, +30): a first build borrows from the cost bucket and goes first, a resize that keeps the raster is no damage,
+  //   writes on managed layer nodes and attribute writes of the same value are not observed, the effect canvas sized before its pipeline resolves
+  if (total > 18440) problems.push(`G-size: core is ${total} code lines (> 18440)`);
   console.log(`checked ${files.length} files, ${total} code lines (comments and blanks not counted)`);
 
   // G-plugins: every folder of plugins/ (the template included, the shared test kit excluded) satisfies the folder contract of plugins/README.md
