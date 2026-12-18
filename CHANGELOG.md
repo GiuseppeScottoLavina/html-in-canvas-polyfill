@@ -10,7 +10,7 @@ A release for apps that turn pages, or open panels, through an effect host: the 
 - **Passing:** 896 unit tests in Node; 25 of the 26 gate runs; the examples and plugins, the pages, the framework apps, the stress test, the gallery, the field test, the effects on Canary's own implementation, and G-xbrowser on Firefox, Safari 27.2 and Safari Technology Preview, with the Safari listener and ancestor-move matrices.
 - **Not passing on this machine, with 1.0.7's code either:** G-f1-form-effect (too few usable trials: a new frame was presented before the click, or the native hit test gave the same answer) and three demo tests that time out at 5 s (liquid-glass, glitch, holo-card).
 - **Unit tests in Chrome:** 1,392 of 1,399 passed, 1 skipped: the three demo tests above, and three GPU-time tests that passed when the GPU was free.
-- **WPT:** 237 of the 270 files pass in both implementations in the full run, 0 bug, 0 unexplained. Two files varied between repetitions: `privacy/filtered-outside-subtree-ignored` passed 24 runs of 24 alone; `onpaint-post-tree-order` (a declared difference) passes 1 to 2 of its 5 subtests, with 1.0.7's code too.
+- **WPT:** 240 of the 270 files and 363 of the 408 subtests on Chrome 159 in the full run, 0 bug, 0 unexplained. Two files varied between repetitions: `privacy/filtered-outside-subtree-ignored` passed 24 runs of 24 alone; `onpaint-post-tree-order` (a declared difference) passes 1 to 2 of its 5 subtests, with 1.0.7's code too.
 - **Mutants:** @@MUTANTS@@
 
 ### Added
