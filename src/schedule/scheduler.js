@@ -8,6 +8,7 @@ import { clampFrameCap, createCapGate, effectiveFps, parseFrameCap } from './fra
 import { createFramePhase } from './frame-phase.js';
 import { createPaintGate } from './paint-gate.js';
 import { shadowIncludingOrder } from '../util/tree-order.js';
+import { setLayerHeld } from '../util/held-layers.js';
 
 /** @typedef {import('../contracts/types.js').CanvasRecord} CanvasRecord */
 /** @typedef {import('../contracts/types.js').ChangeSet} ChangeSet */
@@ -442,7 +443,7 @@ export function createScheduler(env, store, hooks) {
   /** @param {Entry} entry */
   function isServable(entry) {
     const state = entry.record.state;
-    return state === 'active' || state === 'mounting';
+    return !entry.record.holds && (state === 'active' || state === 'mounting');
   }
 
   /** @returns {Entry[]} registered entries, last canvas in tree order first */
@@ -784,7 +785,7 @@ export function createScheduler(env, store, hooks) {
       if (!entry?.registered) return;
       record.paint.force = true;
       entry.dirty = true;
-      armTick();
+      if (!record.holds) armTick();
     },
 
     markChanged(record, elements) {
@@ -833,7 +834,26 @@ export function createScheduler(env, store, hooks) {
       const entry = entries.get(record);
       if (!entry?.registered) return;
       entry.wake = true;
-      armTick();
+      if (!record.holds) armTick();
+    },
+
+    hold(record) {
+      const layerEl = record.layer?.element ?? null;
+      record.holds = (record.holds ?? 0) + 1;
+      if (layerEl) setLayerHeld(layerEl, true);
+      let done = false;
+      return () => {
+        if (done) return;
+        done = true;
+        if ((record.holds = Math.max(0, (record.holds ?? 1) - 1)) > 0) return;
+        if (layerEl) setLayerHeld(layerEl, false);
+        record.paint.waitingSince = null;
+        record.paint.holdSince = null;
+        const entry = entries.get(record);
+        if (!entry?.registered) return;
+        entry.dirty = true;
+        armTick();
+      };
     },
 
     damage(record, cause, drawable = null, rect = null, urgent = false) {
@@ -848,6 +868,7 @@ export function createScheduler(env, store, hooks) {
       const streamStart = cause === 'scroll' && env.now() - lastScrollAt > SCROLL_STREAM_GAP_MS;
       if (cause === 'scroll') lastScrollAt = env.now();
       if (cause === 'resize' || cause === 'dpr' || streamStart) entry.resized = true;
+      if (record.holds) return;
       armTick();
       if (urgent || URGENT_CAUSES.has(cause)) urgentPump();
     },

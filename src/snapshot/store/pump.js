@@ -403,6 +403,7 @@ export function runPump(env, deps, now, budget) {
   /** @type {Map<CanvasRecord, Entry[]>} */
   const byRecord = new Map();
   for (const entry of deps.host.entries()) {
+    if (entry.record.holds) continue; // Scheduler.hold: its damage waits
     if (entry.decoding) pumpHeld = true;
     if (!deps.damage.hasPending(entry.el)) continue;
     const list = byRecord.get(entry.record);
@@ -430,7 +431,7 @@ export function runPump(env, deps, now, budget) {
  * @param {PumpDeps} deps @param {PumpResult} out @param {number} now @returns {PumpResult}
  */
 function quiet(deps, out, now) {
-  if (!out.started && out.moreWork && out.nextDueAt !== null && out.nextDueAt - now >= QUIET_MIN_MS && !pumpHeld && !deps.jobs.size && !deps.landed.length && deps.host.busy?.() === false) out.quietUntil = out.nextDueAt;
+  if (!out.started && out.moreWork && out.nextDueAt !== null && out.nextDueAt - now >= QUIET_MIN_MS && !pumpHeld && !deps.jobs.size && !deps.landed.some((l) => !l.entry.record.holds) && deps.host.busy?.() === false) out.quietUntil = out.nextDueAt;
   return out;
 }
 

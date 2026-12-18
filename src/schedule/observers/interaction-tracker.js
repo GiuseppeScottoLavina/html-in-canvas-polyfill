@@ -8,6 +8,7 @@ import { noteCaretEvent, selectionApiMissing } from '../../util/caret-index.js';
 import { currentEngine } from '../../util/engine.js';
 import { WINDOW_STATE_SELECTOR, notePress, themedStateChange } from '../../util/native-states.js';
 import { BUS } from '../../contracts/events.js';
+import { matchesOutsideHeld } from '../../util/held-layers.js';
 
 /** @typedef {import('../../contracts/types.js').CanvasRecord} CanvasRecord */
 /** @typedef {import('../../contracts/types.js').CssBundle} CssBundle */
@@ -93,6 +94,11 @@ export function createInteractionTracker(env, capture) {
     if (!scope.length) return false;
     const drawable = record.layer?.nearestDrawable(el);
     if (!drawable || record.root !== env.document) return true;
+    // a nested canvas on hold (Scheduler.hold) shows its bitmap here: a rule that matches only inside it changes nothing; asked afresh, as holds come and go
+    try {
+      const outside = matchesOutsideHeld(drawable, /** @type {HTMLElement} */ (record.layer?.element), scope.map((e) => e.sel).join(','));
+      if (outside !== null) return outside;
+    } catch { return true; }
     let known = matched.get(usage);
     if (!known) matched.set(usage, (known = new WeakMap()));
     const serial = domSerial.get(record) ?? 0;

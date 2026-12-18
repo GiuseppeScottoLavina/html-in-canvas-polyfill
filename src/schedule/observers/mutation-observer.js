@@ -7,6 +7,7 @@ import { BUS, MARK } from '../../contracts/events.js';
 import { createDamageBatch, getRectMemory } from './damage-rect.js';
 import { INHERITED_PROPS } from '../../util/inherited-props.js';
 import { shadowRootOf } from '../../util/shadow-roots.js';
+import { inHeldLayer } from '../../util/held-layers.js';
 
 /** @typedef {import('../../contracts/types.js').CanvasRecord} CanvasRecord */
 /** @typedef {import('../../contracts/types.js').DamageCause} DamageCause */
@@ -88,8 +89,14 @@ export function observeMutations(env, record) {
     let structural = false;
     let moved = false;
     let resources = false;
+    let framesMoved = false;
     for (const m of batch) {
       if (isOwnWrite(m) || unchangedAttribute(m)) continue;
+      // content of a nested canvas on hold: the picture here cannot change (util/held-layers.js); only what must be observed later is noted
+      if (inHeldLayer(m.target, root)) {
+        for (const n of m.addedNodes) if (n.nodeType === 1) { observeShadows(/** @type {Element} */ (n)); const sr = shadowRootOf(/** @type {Element} */ (n)); if (sr) observeShadow(sr); framesMoved = true; }
+        continue;
+      }
       const target = m.target.nodeType === 1 ? /** @type {Element} */ (m.target) : m.target.parentElement ?? /** @type {ShadowRoot} */ (m.target).host ?? null;
       if (!target) continue;
       const element = lightHost(target);
@@ -121,7 +128,8 @@ export function observeMutations(env, record) {
         if (ancestor) damage.add(ancestor, null);
       } else if (drawable) attrOwners.add(element);
     }
-    if (structural) { announceDrawables(new Set(layer.drawableElements())); observeShadows(root); watchFrames(); }
+    if (structural) { announceDrawables(new Set(layer.drawableElements())); observeShadows(root); }
+    if (structural || framesMoved) watchFrames();
     for (const element of attrOwners) {
       const drawable = layer.nearestDrawable(element);
       if (drawable) damage.add(drawable, memory.reach(layer, element));
@@ -369,6 +377,18 @@ export function ancestorTokens(selectorText, out) {
 }
 
 /**
+ * A rule that declares only `view-transition-*` properties (names and classes for a view transition) paints nothing: a page that turns one on with a class on <html>
+ * around every transition (DomLoom's page turns) had every canvas built again at the start and at the end of each.
+ * @param {any} rule  a CSSStyleRule @returns {boolean}
+ */
+function paintsNothing(rule) {
+  const style = rule.style;
+  if (!style?.length || rule.cssRules?.length) return false;
+  for (let i = 0; i < style.length; i++) if (!style[i].startsWith('view-transition-')) return false;
+  return true;
+}
+
+/**
  * The tokens every style rule reachable from `roots` can test on an ancestor (ancestorTokens), or null when a sheet cannot be read (cross-origin without CORS): then every
  * ancestor change counts. Nested style rules count the whole selector of their parent; `@scope` preludes count whole.
  * @param {Array<Document|ShadowRoot>} roots
@@ -383,6 +403,7 @@ function ancestorTokensOf(roots) {
       const r = /** @type {any} */ (rule);
       if (r.styleSheet) { if (!walkSheet(r.styleSheet)) return false; continue; }
       if (typeof r.selectorText === 'string') {
+        if (paintsNothing(r)) continue;
         if (r.cssRules?.length || nested) for (const m of r.selectorText.matchAll(SELECTOR_TOKEN)) out.add(m[1] ? m[1] + unescapeIdent(m[2]) : `[${unescapeIdent(m[3]).toLowerCase()}`);
         ancestorTokens(r.selectorText, out);
         if (r.cssRules?.length && walk(r.cssRules, true) === false) return false;

@@ -47,6 +47,7 @@ export function makeRig({ w = 480, h = 320, html = '', paint, under: paintUnder 
   /** @type {any} */ let underVersion = null;
   let versionId = 0;
   const store = {
+    isFresh: () => true,
     version: (el) => (underEl && el === underEl ? underVersion : version),
     rasterSource: (v, r) => {
       const x0 = Math.max(0, r.sx), y0 = Math.max(0, r.sy), x1 = Math.min(v.width, r.sx + r.sw), y1 = Math.min(v.height, r.sy + r.sh);
@@ -55,7 +56,7 @@ export function makeRig({ w = 480, h = 320, html = '', paint, under: paintUnder 
   };
   const env = {
     window, document, options: { maxDpr: 1, defaultFrameCap: 0 }, bus, reporter, store,
-    registry: { get: (c) => (c === canvas ? record : undefined) },
+    registry: { get: (c) => (c === canvas ? record : undefined), logicalCanvasAncestor: () => null, retain: () => () => {} },
     now: () => performance.now(),
   };
   const hooks = [];
@@ -64,6 +65,8 @@ export function makeRig({ w = 480, h = 320, html = '', paint, under: paintUnder 
     addFrameHook: (rec, hook) => { hooks.push(hook); return () => { const i = hooks.indexOf(hook); if (i >= 0) hooks.splice(i, 1); }; },
     wake() { scheduler.wakes += 1; },
     requestPaint() { scheduler.wakes += 1; },
+    holds: 0,
+    hold() { scheduler.holds += 1; return () => { scheduler.holds -= 1; }; },
   };
   const geometry = { calls: [], update: (rec, el, o) => geometry.calls.push(['update', o]), clear: () => geometry.calls.push(['clear']), get: () => new DOMMatrix() };
   /** the tracker as the interposer sees it: every setMappedTarget (`mapped`) and setMappedPress (`presses`), and the current mapped target */

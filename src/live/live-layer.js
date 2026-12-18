@@ -20,6 +20,7 @@ import { sameContentRect } from '../util/rect.js';
 import { auditStacking } from './stacking-audit.js';
 import { installParentFacade, installTreeFacade } from './tree-facade.js';
 import { createScrollSync } from './scroll-sync.js';
+import { inHeldLayer } from '../util/held-layers.js';
 
 /** @typedef {import('../contracts/types.js').CanvasRecord} CanvasRecord */
 /** @typedef {import('../contracts/types.js').ChildrenChange} ChildrenChange */
@@ -344,7 +345,7 @@ export function createLiveLayer(env, record) {
     },
     nearestDrawable(node) {
       facade?.flush();
-      return nearestDrawableOf(node, layerEl, drawableSet);
+      return inHeldLayer(node, layerEl) ? null : nearestDrawableOf(node, layerEl, drawableSet);
     },
     isLaidOut: (el) => isLaidOut(el),
     borderBoxSize: (el) => borderBoxSize(el, appliedMatrixOf(el, layerEl)),

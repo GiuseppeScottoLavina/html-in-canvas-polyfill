@@ -73,6 +73,7 @@ function newRecord(env, id, canvas, root, legacy) {
     contentBox: { width: 0, height: 0, objectX: 0, objectY: 0, objectWidth: 0, objectHeight: 0, gridScaleX: 1, gridScaleY: 1 },
     dpr: env.window.devicePixelRatio,
     offscreen: new Set(),
+    holds: 0,
   };
 }
 
@@ -93,6 +94,10 @@ export function createCanvasRegistry(env, createLiveLayer) {
   const graceTimers = new Map();
   /** Canvases whose mount threw or that were refused: not retried on every mutation, only when the canvas is touched again (attribute change, ensure) or its tree is scanned again. */
   const failed = new WeakSet();
+  /** @type {Map<CanvasRecord, number>} records somebody needs while their canvas is out of the document (retain) */
+  const retained = new Map();
+  /** @type {Set<CanvasRecord>} suspended past the grace period: their snapshots were dropped */
+  const emptied = new Set();
   let nextId = 1;
   let disposed = false;
 
@@ -139,6 +144,8 @@ export function createCanvasRegistry(env, createLiveLayer) {
     record.layer = null;
     records.delete(record.canvas);
     byId.delete(record.id);
+    retained.delete(record);
+    emptied.delete(record);
     setState(record, 'disposed');
   }
 
@@ -164,8 +171,36 @@ export function createCanvasRegistry(env, createLiveLayer) {
   function suspend(record) {
     setState(record, 'suspended');
     record.layer?.element.remove();
+    startGrace(record);
+  }
+
+  /** After SUSPEND_GRACE_MS the canvas is taken as gone: its record is dropped, or, when somebody retains it, only its snapshots are (the memory). @param {CanvasRecord} record */
+  function startGrace(record) {
     clearGrace(record);
-    graceTimers.set(record, win.setTimeout(() => { graceTimers.delete(record); remove(record); }, SUSPEND_GRACE_MS));
+    graceTimers.set(record, win.setTimeout(() => {
+      graceTimers.delete(record);
+      if (!retained.has(record)) { remove(record); return; }
+      emptied.add(record);
+      env.store.forget(record);
+    }, SUSPEND_GRACE_MS));
+  }
+
+  /**
+   * CanvasRegistry.retain: an effect host that lives on keeps the record of its canvas, so a page can take the canvas out between two uses without paying for a new
+   * layer, new observers and a new copy of the page's selectors when it comes back.
+   * @param {CanvasRecord} record @returns {() => void}
+   */
+  function retain(record) {
+    retained.set(record, (retained.get(record) ?? 0) + 1);
+    let done = false;
+    return () => {
+      if (done) return;
+      done = true;
+      const n = (retained.get(record) ?? 1) - 1;
+      if (n > 0) { retained.set(record, n); return; }
+      retained.delete(record);
+      if (record.state === 'suspended' && !graceTimers.has(record)) startGrace(record);
+    };
   }
 
   /**
@@ -255,6 +290,8 @@ export function createCanvasRegistry(env, createLiveLayer) {
       case 'detached': return !failed.has(canvas) && mount(rec);
       case 'suspended':
         clearGrace(rec);
+        // its drawables were dropped with their snapshots: they are tracked again, and built
+        if (emptied.delete(rec)) for (const el of rec.layer?.drawableElements() ?? []) env.store.markDamage(el, null, 'forced');
         setState(rec, 'active');
         if (!rehome(rec, root)) { try { rec.layer?.mount(); } catch (err) { env.reporter.caught(err, 'registry.resume'); } }
         return true;
@@ -354,6 +391,7 @@ export function createCanvasRegistry(env, createLiveLayer) {
     create,
     setState,
     remove,
+    retain,
     scan,
     observe,
     ensure(canvas) {

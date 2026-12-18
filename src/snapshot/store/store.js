@@ -953,7 +953,7 @@ export function createSnapshotStore(env, capture, extras = {}) {
    */
   function verifyGeometries() {
     for (const entry of entries.values()) {
-      if (!entry.verifyGeometry) continue;
+      if (!entry.verifyGeometry || entry.record.holds) continue;
       entry.verifyGeometry = false;
       const { record, el } = entry;
       if (!entry.surface || !entry.geo || entry.lost || entry.refused || record.state !== 'active' || damage.hasPending(el)) continue;
@@ -1136,7 +1136,7 @@ export function createSnapshotStore(env, capture, extras = {}) {
     invalidateAll: (cause) => markAll(entries.values(), cause),
     needsPump() {
       if (side.length) return true;
-      for (const entry of entries.values()) if (entry.verifyGeometry || (!entry.refused && damage.hasPending(entry.el))) return true;
+      for (const entry of entries.values()) if (!entry.record.holds && (entry.verifyGeometry || (!entry.refused && damage.hasPending(entry.el)))) return true;
       return false;
     },
     pump: (now, budget) => {
@@ -1184,12 +1184,14 @@ export function createSnapshotStore(env, capture, extras = {}) {
       return served;
     },
     hasLanded(record) {
-      for (const el of pendingChanged) if (!record || entries.get(el)?.record === record) return true;
-      for (const owner of pendingRemoved.values()) if (!record || owner === record) return true;
-      for (const entry of entries.values()) if ((entry.caretToggles || entry.ovQueued || entry.caretAsk !== undefined || compositor.queued(entry)) && (!record || entry.record === record)) return true;
+      // asked about every canvas: one on hold (Scheduler.hold) owes nothing until it is released
+      const mine = (/** @type {CanvasRecord|undefined} */ r) => (record ? r === record : !r?.holds);
+      for (const el of pendingChanged) if (mine(entries.get(el)?.record)) return true;
+      for (const owner of pendingRemoved.values()) if (mine(owner)) return true;
+      for (const entry of entries.values()) if ((entry.caretToggles || entry.ovQueued || entry.caretAsk !== undefined || compositor.queued(entry)) && mine(entry.record)) return true;
       if (!landed.length) return false;
       const t = env.now();
-      for (const [entry, items] of groupByEntry(landed)) if ((!record || entry.record === record) && !holdsFirstTile(entry, items, t)) return true;
+      for (const [entry, items] of groupByEntry(landed)) if (mine(entry.record) && !holdsFirstTile(entry, items, t)) return true;
       return false;
     },
     commitLanded,

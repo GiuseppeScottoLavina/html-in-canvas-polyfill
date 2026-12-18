@@ -157,6 +157,7 @@ export {};
  * @property {() => CanvasRecord[]} all  tree order
  * @property {(el: Element) => CanvasRecord|undefined} ownerOfDrawable  record whose LOGICAL subtree contains el (nearest managed canvas)
  * @property {(node: Node) => HTMLCanvasElement|null} logicalCanvasAncestor  nearest canvas in the LOGICAL tree (looks through live layers)
+ * @property {(record: CanvasRecord) => () => void} retain  while the returned function was not called (counted), a canvas out of the document keeps its record and its layer however long it stays out
  */
 
 /**
@@ -294,6 +295,9 @@ export {};
  * @property {ContentBox} contentBox          owner: live (updated by layer.syncPresentation)
  * @property {number} dpr                     owner: schedule (observers)
  * @property {Set<OffscreenCanvas>} offscreen owner: api (transferControlToOffscreen links)
+ * @property {number} [holds]                 owner: schedule (Scheduler.hold): above 0 the canvas is on hold, nothing of it is built or painted
+ * @property {() => (string|null)} [still]    owner: effects: a data: URL of what the canvas shows now, for the snapshot of a canvas around it (a WebGPU canvas may read back
+ *           blank once its frame was presented); null = read the canvas
  */
 
 // ---------------------------------------------------------------------------------------------- live layer (module: live)
@@ -651,6 +655,8 @@ export {};
  * @property {(record: CanvasRecord, fps: number) => void} setFrameCap
  * @property {(record: CanvasRecord, hook: FrameHook) => () => void} addFrameHook  returns remove()
  * @property {(record: CanvasRecord, cause: DamageCause, drawable?: Element|null, rect?: Rect|null, urgent?: boolean) => void} damage  sink for observers; `urgent` (and every focus/active damage): a discrete user action whose tile is built at once, in the input task
+ * @property {(record: CanvasRecord) => () => void} hold  put the canvas on hold until the returned function is called (counted): no build, no paint event and no frame hook;
+ *   its damage waits. What happens inside its live layer does not damage the canvas around it either (util/held-layers.js): the bitmap that one shows does not change
  * @property {() => {frames:number, paintsFired:number, lateFrames:number, phaseFallbacks:number, gateTimeouts:number}} stats
  * @property {() => void} dispose
  */
@@ -854,7 +860,7 @@ export {};
  * @property {number|null} underVersion  the version id in the under texture (null without one, or before its first upload)
  * @property {number} pluginErrors
  * @property {number} deviceLosses
- * @property {boolean} paused  the canvas cannot be seen (off-screen or hidden document), so the host renders nothing (ADR-G)
+ * @property {boolean} paused  the host renders nothing: the canvas cannot be seen (off-screen or hidden document, ADR-G), or pause() was called
  * @property {boolean} hdr  extended range is in use (EffectHostOptions.hdr)
  * @property {number} pauses  times the host paused
  * @property {number} offscreenFrames  frames rendered while paused, only to advance an unsettled trigger()/settled()
@@ -871,5 +877,10 @@ export {};
  * @property {(point: {x: number, y: number}) => {x: number, y: number, under?: boolean}|null} mapPoint  where a point of the canvas is in the source: the point through every
  *   plugin's input mapper, in the newest presented frame, which is what the host does with a pointer. Canvas-relative CSS pixels of the content box, in and
  *   out; null where the plugins show nothing of the source. The same point without a spatial plugin. `under: true` where the point lies on the under page
+ * @property {() => void} pause  stop: no frame, no upload and no snapshot build until resume(). The canvas keeps its last frame and its source stays live. Inside a drawable
+ *   of another canvas, nothing that happens in the source (a write, focus, hover, typing, an animation) has that canvas built again, and its snapshot shows the last
+ *   frame. A pending trigger() waits for resume(). Calling it again does nothing
+ * @property {() => void} resume  render in the next frame, with everything that changed meanwhile; a canvas around this one is built again once, with the new picture
+ * @property {boolean} paused  between pause() and resume()
  * @property {() => void} destroy
  */

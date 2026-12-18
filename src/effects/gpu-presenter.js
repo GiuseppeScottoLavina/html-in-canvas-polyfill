@@ -35,6 +35,7 @@ import { HicUnsupportedError, invalidState } from '../contracts/errors.js';
  * @property {() => boolean} syncSize  apply css size * min(dpr, maxDpr) to the canvas backing store; true when it changed (the bitmap was cleared: render now)
  * @property {(provider: SourceProvider) => number} uploadSource  returns the version uploaded (0 = nothing to upload yet)
  * @property {(provider: SourceProvider) => number} uploadUnder  the same for the under page (0 also on a presenter without `hooks.under`)
+ * @property {() => void} forgetSource  the picture of the source (and of the under page) is of no use any more: `sourceReady` is false until the next upload, and the canvas shows no picture now
  * @property {(plugins: ChainStage[], frame: EffectPresentationFrame) => ({plugin: ChainStage, error: unknown, acquired: boolean}|null)} renderChain  null = submitted; otherwise the plugin whose render() threw and NOTHING was submitted. `acquired`: the canvas texture of this frame was already taken (then the canvas would present an empty frame unless something is drawn again)
  * @property {(keepContext?: boolean) => void} dispose  keepContext: do not unconfigure the canvas (a replacement presenter already configured it)
  */
@@ -247,6 +248,14 @@ export async function createPresenter(canvas, options, hooks = {}) {
       const version = provider.upload(device, under.texture, true, premultiplied);
       underReady = version !== 0;
       return version;
+    },
+    forgetSource() {
+      ready = underReady = false;
+      if (disposed) return;
+      const encoder = device.createCommandEncoder();
+      const clearValue = premultiplied ? { r: 0, g: 0, b: 0, a: 0 } : CLEAR;
+      encoder.beginRenderPass({ colorAttachments: [{ view: context.getCurrentTexture().createView(), loadOp: 'clear', storeOp: 'store', clearValue }] }).end();
+      device.queue.submit([encoder.finish()]);
     },
     renderChain(plugins, frame) {
       const stages = plugins.length > 0 ? plugins : [passthroughStage()];
