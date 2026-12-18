@@ -254,7 +254,10 @@ export async function createPresenter(canvas, options, hooks = {}) {
       if (disposed) return;
       const encoder = device.createCommandEncoder();
       const clearValue = premultiplied ? { r: 0, g: 0, b: 0, a: 0 } : CLEAR;
-      encoder.beginRenderPass({ colorAttachments: [{ view: context.getCurrentTexture().createView(), loadOp: 'clear', storeOp: 'store', clearValue }] }).end();
+      const wipe = (/** @type {GPUTextureView} */ view, /** @type {GPUColor} */ value) => encoder.beginRenderPass({ colorAttachments: [{ view, loadOp: 'clear', storeOp: 'store', clearValue: value }] }).end();
+      wipe(context.getCurrentTexture().createView(), clearValue);
+      // the picture of the last visit itself: the passthrough frame, and a plugin that does not read `sourceReady`, sample it
+      for (const kept of [src, under]) if (kept) wipe(kept.view, { r: 0, g: 0, b: 0, a: 0 });
       device.queue.submit([encoder.finish()]);
     },
     renderChain(plugins, frame) {
