@@ -262,6 +262,11 @@ Tick RUN(now), for each canvas record in reverse tree order:
    and its measured cost is then charged like a regular build's, so the debt is paid back by the regular builds that follow and the long-run share holds. Before (1.0.6), a new
    canvas whose page another canvas's rebuilds had drained the bucket waited 130 to 390 ms for its first picture (Safari, iPad Pro, an app that turns pages by moving the page into
    a new canvas).
+   The steps of a heavy first build are spread over tasks and frames: in a pump that serves input, a first build with more nodes than the soft node budget, or with paused canvases
+   whose picture is not read yet, starts one frame later (once; `PumpHost.heavy`, `prepare`), its decode starts in a later task, and an effect host renders an upload that took
+   4 ms or more in the next frame. The snapshot itself stays whole: cut into bands, each band parses the page's CSS again and lays the content out again (iPad Pro 11", a section of 750
+   nodes: 32 ms of main thread whole, 56 in 3 bands, 93 in 6).
+   A canvas on hold (`scheduler.hold`, from `EffectHost.pause()`) takes part in none of these steps, and damage inside it stops at it.
    `now` is frame time: the timestamp of the last rendering update plus whole frame periods, so the snapshot-rate gate does not depend on when the post-frame task ran.
    That gate (`min(F, maxSnapshotFps)`) is a credit of builds that grows by one per interval and is capped at one and a half (less for a rate below 60 fps): the long-run rate is the cap, and after a pause two
    builds may start one 120 Hz frame apart, never three (it replaced a phase accumulator whose catch-up allowed that second build or not depending on the phase left by earlier builds).

@@ -252,7 +252,11 @@ if (!docsOnly) {
   // 18359 -> 18410 (2026-12-16, measured 18,410, +51): the mirrored stylesheet left alone by a resize, parsed selectors and prepared style text kept, rule.selectorText observed
   // 18410 -> 18440 (2026-12-17, measured 18,440, +30): a first build borrows from the cost bucket and goes first, a resize that keeps the raster is no damage,
   //   writes on managed layer nodes and attribute writes of the same value are not observed, the effect canvas sized before its pipeline resolves
-  if (total > 18440) problems.push(`G-size: core is ${total} code lines (> 18440)`);
+  // 18440 -> 18732 (2026-12-18, measured 18,732, +292): pages turned on an effect host. EffectHost.pause / resume, with the canvases on hold, their pictures and the
+  //   re-entry of a source (src/effects/effect-host.js, gpu-presenter.js, src/util/held-layers.js, src/schedule/scheduler.js hold, the observers, api/canvas-registry.js
+  //   retain, api/geometry.js), `livefirst` (src/live/live-layer.js, presentation.js), the first picture spread over frames (src/snapshot/store/pump.js, store.js),
+  //   the mirrored rules kept per canvas (src/live/selector-bridge.js), the geometry rule of an element that comes back (geometry-apply.js)
+  if (total > 18732) problems.push(`G-size: core is ${total} code lines (> 18732)`);
   console.log(`checked ${files.length} files, ${total} code lines (comments and blanks not counted)`);
 
   // G-plugins: every folder of plugins/ (the template included, the shared test kit excluded) satisfies the folder contract of plugins/README.md

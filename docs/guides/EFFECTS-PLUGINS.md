@@ -86,7 +86,7 @@ try {
 }
 ```
 
-`host` has `pluginCount`, `addPlugin(definition, options)`, `stats()` (`{frames, fps, uploads, underUploads, pluginErrors, deviceLosses, paused, hdr, pauses, offscreenFrames, sourceVersion, underVersion, remapped, passedThrough}`) `mapPoint(point)` and `destroy()`. `mapPoint` answers where a point of the canvas is in the source: the point through every plugin's input mapper in the frame on screen (canvas-relative CSS pixels of the content box, in and out; `null` where the plugins show nothing of the source; `{x, y, under: true}` where they show the under page). It is what the host does with a pointer; a page uses it to show or log what lies under the pointer as the user sees it (the gallery's "input map" does).
+`host` has `pluginCount`, `addPlugin(definition, options)`, `stats()` (`{frames, fps, uploads, underUploads, pluginErrors, deviceLosses, paused, hdr, pauses, offscreenFrames, sourceVersion, underVersion, remapped, passedThrough}`) `mapPoint(point)`, `pause()`, `resume()`, `paused` (section 2.2) and `destroy()`. `mapPoint` answers where a point of the canvas is in the source: the point through every plugin's input mapper in the frame on screen (canvas-relative CSS pixels of the content box, in and out; `null` where the plugins show nothing of the source; `{x, y, under: true}` where they show the under page). It is what the host does with a pointer; a page uses it to show or log what lies under the pointer as the user sees it (the gallery's "input map" does).
 
 The host does no work for a canvas nobody can see. While the canvas is more than half a viewport (or half its scroll container) out of view, or the document is hidden, it renders nothing, `continuous` plugins included, and uploads nothing; `stats().paused` is then `true`. It starts again before the canvas scrolls back in, so the first frame you see is current; a jump straight into view (`scrollTo`, an anchor) is rendered in the frame that shows it. The frame clock does not stop: on resume an effect shows what it shows at that time, nothing is replayed. An action you trigger, or a `settled()` you await, while the canvas is out of view still completes: the host renders about 10 frames per second until it settles (`stats().offscreenFrames`), and in a hidden document, where the browser runs no frames, on the first frame after the document is shown again. There is no option to turn the pause off: a paused canvas is out of sight.
 
@@ -95,6 +95,40 @@ The host does no work for a canvas nobody can see. While the canvas is more than
 The source element must have exactly the size of the canvas content box (the same CSS width and height, with `box-sizing: border-box` if you use padding). The host does not lay the source out for you: it presents the source texture stretched over the WHOLE canvas, and it applies the matching stretch to the live element so that hit testing follows the picture. That is also why the size matters for input: the pointer mapping goes canvas point -> plugin mappers -> source point, and the source point is only the right element when the source and the canvas have the same coordinate system. With a 400x200 canvas and a 37 px high form, the form is drawn 5.4 times too tall and a click on the drawn field lands on blank space (measured).
 
 When the drawn source and the canvas differ by more than 1 CSS pixel at the first frame, `createHost` prints one `console.warn` per host with both sizes. It does not change anything else.
+
+#### 2.2 Keep a host between uses
+
+An app that turns a page, or opens a panel, through an effect needs the canvas for a moment and plain HTML the rest of the time. Creating a host for each use costs 25 to 60 ms on a tablet; keep one, and pause it when the element goes back to the page:
+
+```js
+const canvas = document.createElement('canvas');
+canvas.setAttribute('content', 'drawable');
+canvas.setAttribute('livefirst', '');          // the page stays on screen as HTML until the first picture
+let host;
+
+async function enter(page, width, height) {
+  for (const inner of stagesInside(page)) inner.pause();   // hosts of canvases inside the page: they stand still in its picture
+  canvas.width = width; canvas.height = height;
+  page.setAttribute('drawable', '');
+  page.before(canvas);
+  canvas.append(page);
+  if (host) host.resume();
+  else host = await HTMLInCanvasEffects.createHost(canvas, page, { interposer: true, maxDpr: 1 });
+}
+
+function leave(page) {
+  host.pause();
+  canvas.before(page);
+  page.removeAttribute('drawable');
+  canvas.remove();
+  for (const inner of stagesInside(page)) inner.resume();
+}
+```
+
+- The page may come back with another size and other content: the host starts over by itself, with no picture of the last visit. The first `effectframe` whose `detail.sourceVersion` is not `null` is the frame in which the canvas takes over from the HTML: start the transition there.
+- `livefirst` needs the page drawn where its HTML is (the canvas over the page's box, the page at the canvas origin at its natural size). No view transition is needed to hide the change.
+- While it is paused, a host renders nothing and its canvas makes no work for the canvas around it, whatever happens inside. Pause the hosts inside a page before the page goes into its canvas, not after.
+- Measured on an iPad Pro 11" (3rd generation, iPadOS 27.2.1), moving the sections of an app (750 DOM nodes and one live stage, 160 nodes and three stages) into a canvas at `maxDpr: 1`: from the second use on, the longest block of the main thread is 16 to 20 ms, and the return into the canvas costs 0.3 to 1 ms more than moving the same section into a `<div>`. The first use still pays for the host and for code that runs for the first time: up to 45 ms.
 
 ### 3. Add plugins
 

@@ -1,4 +1,9 @@
 <!doctype html><html><head><meta charset="utf-8"><title>G-page-turn: a page that goes in and out of a canvas with an effect host</title>
+<script>
+  // rules inserted into or deleted from a style sheet by script, the polyfill's own included: each one restyles the whole document in WebKit
+  window.__ruleWrites = 0;
+  for (const name of ['insertRule', 'deleteRule']) { const real = CSSStyleSheet.prototype[name]; CSSStyleSheet.prototype[name] = function (...args) { window.__ruleWrites++; return real.apply(this, args); }; }
+</script>
 <script>var q = new URLSearchParams(location.search); window.__q = q; for (const b of (q.get("bundle") || "").split(",")) if (b) document.write("<scr" + "ipt src=\"" + b + "\"></scr" + "ipt>");</script>
 <style>
 body{margin:0;background:#fff;font:14px/1.4 sans-serif}

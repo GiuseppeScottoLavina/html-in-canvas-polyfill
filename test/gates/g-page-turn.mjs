@@ -6,7 +6,8 @@
 //            <html> whose only rule sets view-transition-name (what a page gives itself around a view transition)
 //   resume   the inner host resumed: the picture of the page follows, with the last change made during the pause (its colour in the canvas)
 //   reuse    the page leaves, changes its colour, its height and the place of its button, and comes back into the same canvas with the same host: the same layer, the
-//            new colour in the canvas and, in the frames before (its decode is held for 150 ms), no older picture, and a trusted click reaches the button where it is drawn now
+//            new colour in the canvas and, in the frames before (its decode is held for 150 ms), no older picture, and a trusted click reaches the button where it is drawn now.
+//            No rule is inserted or deleted for the trip: in WebKit each one restyles the whole document
 // Positive control: no `livefirst`, the inner host not paused, a class whose rule paints, and the page not changed: every class goes red.
 import { runGate, H } from './lib/gate.mjs';
 import { openRegress } from './lib/regress.mjs';
@@ -38,6 +39,7 @@ runGate('G-page-turn', async (ctx) => {
   const innerPx = await pixel(150, 85);
   ctx.check('resume: the page is built again, with the inner canvas as it is now', resumed > inner.after && near(innerPx, [20, 60, 220], 12), { resumed, inner, innerPx }, 'resume');
 
+  const rules0 = await page.evaluate('window.__ruleWrites');
   await page.evaluate('window.__out()');
   await H.sleep(300);
   if (!ctx.control) await page.evaluate('window.__change()');
@@ -45,6 +47,8 @@ runGate('G-page-turn', async (ctx) => {
   const again = await page.evaluate('window.__in()');
   ctx.check('reuse: the same layer, and the page on screen until its first picture', again.layer === first.layer && shown(again), { first, again }, 'first');
   ctx.check('reuse: a frame of the host before that picture shows nothing, not the picture of the last visit', again.early.length > 0 && !again.early.some((v) => near(v, [243, 243, 248])), again, 'reuse');
+  const rules = (await page.evaluate('window.__ruleWrites')) - rules0;
+  ctx.check('reuse: no rule is inserted into or deleted from a style sheet (control: the first use inserted some)', rules === 0 && rules0 > 0, { rules, rules0 }, 'reuse');
   const colour = await pixel(390, 250);
   ctx.check('reuse: the first picture is the page as it is now', near(colour, [20, 160, 90]), { colour }, 'reuse');
   // the host fits the page (now 400 x 260) to the canvas (400 x 300): the button is drawn lower than it is laid out

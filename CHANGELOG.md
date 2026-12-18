@@ -4,6 +4,31 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-18
+
+A release for apps that turn pages, or open panels, through an effect host: the element stays on screen as plain HTML until the canvas has its picture, a host can be paused and used again, and the steps of a heavy first picture no longer share one task. Nothing changes for a page that uses none of it, except the fixes below. The core bundle is 390,791 bytes minified (133,957 gzip), 3,777 and 1,285 bytes more than 1.0.7's; the effects 51,785 (17,766), 3,802 and 1,107 more. The checks on this candidate (@@CHECKS@@
+
+### Added
+
+- **`livefirst`**, an attribute of a canvas (an extension, experimental). An element that enters the canvas stays visible and interactive as plain HTML until the canvas draws it for the first time; the HTML and its picture change places in the same frame. Before, the element was transparent from the moment it entered, and an app had to cover the wait, for example with a view transition. Measured frame by frame with the page's clock stopped, a section of 1,600 nodes entering a canvas, in Chrome and WebKit, on an effect host and on a 2D canvas: no empty or wrong frame, against 1 to 3 without the attribute. It is for an element drawn at the canvas origin at its natural size, as an effect host draws its source. The native implementation ignores it (docs/API-CONTRACT.md 7.1.1).
+- **`EffectHost.pause()`, `EffectHost.resume()`, `EffectHost.paused`**. A paused host renders and uploads nothing, its canvas builds nothing, and nothing that happens inside it has a canvas around it built again; that canvas shows the paused host's last frame. `resume()` renders in the next frame, and the canvas around it follows. With two paused hosts inside, 60 frames of changes in them build nothing. `stats().paused` is `true` for a paused host too.
+- **A host outlives its source.** The source may leave the canvas, and the canvas the page, and come back with another size and content: the same host starts over, with no picture of the last visit and 0 pixels different from a new host's. No call is needed. Coming back costs 0.3 to 0.9 ms more than moving the same section into a `<div>` (iPad Pro 11", 3rd generation, iPadOS 27.2.1: 7.5 against 7.0 ms, 4.3 against 4.0, 2.0 against 1.1 for the three pages of the app below). After 5 s out of the page only the snapshots are dropped.
+
+### Changed
+
+- The steps of a heavy first picture (build, decode, draw and upload, render) run in separate tasks or frames, where they used to add up in one: a first build of more than the soft node budget starts one frame after the input that caused it, its decode starts in a later task, and an upload of 4 ms or more is rendered in the next frame. Same iPad, sections of an app built on DomLoom moved into a canvas with a host, `maxDpr: 1`:
+  - The heaviest first use: the longest block of the main thread 250 to 37 ms, the longest gap between frames 206 to 46 ms. The first use of the largest section still has a block of 43 ms.
+  - From the second use on, with the host kept: blocks of 16 to 22 ms (one of 37), or none above 12 ms for the lightest page. The first picture comes after 13 to 129 ms.
+  - The canvas of the app's navigation, animated while the page changes (900 ms after a tap, capped at 30 fps): @@NAV@@
+  - The picture was not cut into bands, which was the first idea. Each band parses the page's CSS again (190 KB in that app) and lays the content out again: the main-thread work of the largest section grows from 32 ms whole to 56 in three bands and 93 in six, and the total time from 43 to 89 and 157 ms.
+- A canvas that mounts, unmounts or changes an attribute has its own mirrored rules made again, not those of every canvas of the page.
+
+### Fixed
+
+- A class on an ancestor whose rules only set `view-transition-*` properties no longer has the drawables below built again: they paint nothing.
+- `createHost()` called in the same task that puts the canvas into the page now finds the polyfill's canvas. Before, the host took the browser for a native one and never drew.
+- An element that leaves a canvas and comes back drawn with the same transform can be clicked again, on any canvas. Before, the transform compared as unchanged and was not applied to the live element.
+
 ## [1.0.7] - 2026-12-17
 
 A release for apps that turn a page by moving it into a new canvas: the first picture of the new canvas no longer waits for the other canvases' budget, and three kinds of writes that changed nothing no longer throw away the picture being decoded. The core bundle is 387,014 bytes minified (132,672 gzip), 894 and 291 bytes more than 1.0.6's; the effects 47,983 (16,659), 272 and 52 more. The checks on this candidate (2026-12-17, Apple silicon Mac, a loaded machine: the gates marked their runs DEGRADED):
@@ -1036,7 +1061,8 @@ First preview, published as `@giuseppe-scotto-lavina/html-in-canvas-polyfill` un
 
 See the README and `docs/SUPPORT-MATRIX.md` for the full list.
 
-[Unreleased]: https://github.com/GiuseppeScottoLavina/html-in-canvas-polyfill/compare/v1.0.7...HEAD
+[Unreleased]: https://github.com/GiuseppeScottoLavina/html-in-canvas-polyfill/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/GiuseppeScottoLavina/html-in-canvas-polyfill/compare/v1.0.7...v1.1.0
 [1.0.7]: https://github.com/GiuseppeScottoLavina/html-in-canvas-polyfill/compare/v1.0.6...v1.0.7
 [1.0.6]: https://github.com/GiuseppeScottoLavina/html-in-canvas-polyfill/compare/v1.0.5...v1.0.6
 [1.0.5]: https://github.com/GiuseppeScottoLavina/html-in-canvas-polyfill/compare/v1.0.4...v1.0.5

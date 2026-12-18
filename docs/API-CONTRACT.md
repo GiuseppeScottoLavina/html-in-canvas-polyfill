@@ -399,6 +399,16 @@ The frame cap and the effects host are extensions of this library. They are not 
   30-60 Hz source updates is `framecap=120` with source builds limited by `maxSnapshotFps`/pipeline throughput.
 - In the native modes `install()` defines the `frameCap` property too; the cap (attribute or property) bounds the effect frames only, with the same phase rules; the browser's own `paint` events are not throttled (feature row `frame-cap`, section 7.6).
 
+### 7.1.1 `livefirst`
+- Attribute `livefirst` (boolean) on a canvas. From the task in which a drawable enters the canvas, while nothing of the canvas's drawables has been drawn yet, the live layer is
+  shown (opacity 1, the pointer reaches it) instead of transparent: the element stays on screen, and interactive, as plain HTML over the canvas box. It is hidden again in the task
+  of the first draw (`drawElementImage` and its siblings, or the first frame of an effect host that has a picture of the source), so the HTML and its picture change places in one
+  frame, with no empty frame between. Every time the canvas is emptied and filled again it starts over. Without the attribute nothing changes: the layer is transparent from the mount.
+- It is meant for a drawable drawn at the canvas origin at its natural size, the way an effect host draws its source: elsewhere the picture appears in another place than the HTML did.
+  While it is shown, the HTML is above the canvas: what the page draws on the canvas itself in the meantime is covered.
+- In the native modes the attribute does nothing (feature row `live-first`). Writing it rebuilds no snapshot. Gate G-page-turn, class `first`;
+  `test/unit/gpu-effects/live-first.browser.test.mjs`.
+
 ### 7.2 Effect plugins: ABI v2
 Global `window.HTMLInCanvasEffects` (`EffectsApi`): `{version: 2, definePlugin(def), createHost(canvas, source, options), NO_TARGET, isNoTarget(point), dispose()}` (`dispose()` destroys every host of the current install; `uninstall()` does it too). It is defined by the OPTIONAL effects bundle (`dist/hic-live-effects.iife.js`, loaded after the core; ESM: `installEffects()` of `@giuseppe-scotto-lavina/html-in-canvas-polyfill/effects`), not by `install()`. It is bound late: every call looks up the installed core. The module entry also runs without it over a browser's own HTML-in-Canvas: with no core installed, where `install()` would step aside in mode `native` (the decision of the loader's `load()`, status `'native'`), `installEffects()` builds the options' defaults, a reporter and no canvas of the polyfill's itself, so `createHost` works without downloading the core (gate G-native-loader); an installed core always comes first, and the classic effects bundle has no such fallback (it would add 16 KB to every page that loads it with the core). Otherwise, before an install or after `uninstall()` `createHost` rejects with `InvalidStateError`, and after a reinstall it works again. The plugins are not part of the effects bundle: the example plugins of `plugins/` are built to `dist/plugins/<name>.iife(.min).js` (each registers `window.HicLivePlugins.<name>`, WGSL inlined) and `dist/plugins/<name>.esm.js` (`plugins/README.md`).
 `definePlugin` validates and freezes a definition: `{type: string, apiVersion: 2, version: number, outputCapabilities?:
@@ -418,7 +428,7 @@ Types: `EffectPluginDefinition`, `EffectPluginContext`, `EffectRenderFrame`, `Ef
 
 ### 7.3 Effect host
 `await HTMLInCanvasEffects.createHost(canvas, source, {maxDpr, powerPreference, interposer, hdr, under, device, alphaMode})` -> `EffectHost`
-`{pluginCount, addPlugin(def, options) -> Promise<EffectHandle>, stats(), mapPoint(point), destroy()}` (`mapPoint`: a point of the canvas, in
+`{pluginCount, addPlugin(def, options) -> Promise<EffectHandle>, stats(), mapPoint(point), pause(), resume(), paused, destroy()}` (`mapPoint`: a point of the canvas, in
 canvas-relative CSS pixels of the content box, through every plugin's input mapper in the newest presented frame: the point in the source, or `null`
 where the plugins show nothing of it; `{x, y, under: true}` where they show the under page).
 - `under` (experimental, polyfill mode only) is a second live page beneath the source: another eligible drawable of the same canvas, neither `source`, nor
@@ -458,6 +468,16 @@ where the plugins show nothing of it; `{x, y, under: true}` where they show the 
   that area it renders on the next frame; a scroll that moves the canvas box from outside to inside it renders in the frame of that
   scroll (a jump). `frame.now` is the time of the frame and does not stop during a pause; `delta` is the real gap since the previous
   presented frame. `stats()` reports `paused`, `pauses` and `offscreenFrames`. Without `IntersectionObserver` the host never pauses.
+- `pause()` / `resume()` (synchronous, idempotent; `paused` is the state, and `stats().paused` is `true` too): a paused host renders and uploads nothing, and over the polyfill its
+  canvas is on hold: no snapshot of its drawables is built, no `paint` fires, and nothing that happens inside it (DOM changes, hover, focus, caret, scrolling, animations) damages a
+  drawable around the canvas. The canvas keeps the frame it shows; the live content keeps working. A snapshot of a drawable around it shows that frame: its picture is made once per
+  pause, at the resolution the snapshot needs. `resume()` renders at the next frame, with what changed meanwhile as soon as its snapshot is built, and the drawable around the canvas is
+  then built again. An action of a plugin that is pending waits for the resume. Over a native implementation the host alone pauses.
+- The host outlives an absence of its source, and of its canvas. The source may leave the canvas, and the canvas the document, and come back with another size and content: the host
+  starts over by itself (the old picture is wiped in the task of the return; frames before the first new upload have `sourceVersion: null` and `sourceReady: false`, as those of a
+  new host), and the live layer, the observers and the mirrored rules of the canvas are the same. After 5 s out of the document the snapshots are dropped, not the host. Nothing has
+  to be called; `pause()` the host while it is not in use. Write the new `width` / `height` style of the canvas before or after the return, in the same task.
+- A whole new picture of the source whose upload took 4 ms or more is rendered in the frame after its upload. A partial update (typing) never waits.
 - Presented-frame events on the canvas: `effectframe` (CustomEvent, detail `EffectPresentationFrame`) and `effecterror` (CustomEvent,
   detail `{error, type, id, phase}`, `phase` one of `create`, `render`, `resize`, `setOptions`, `recreate`, `destroy`, `mountUI-dispose`,
   `action`, `settled`; `type: 'host', phase: 'recover'` when the device recovery gives up); after `effecterror` the canvas keeps the last
