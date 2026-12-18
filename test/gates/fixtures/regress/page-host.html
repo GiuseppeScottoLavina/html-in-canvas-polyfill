@@ -1,0 +1,77 @@
+<!doctype html><html><head><meta charset="utf-8"><title>G-page-turn: a page that goes in and out of a canvas with an effect host</title>
+<script>
+  // rules inserted into or deleted from a style sheet by script, the polyfill's own included: each one restyles the whole document in WebKit
+  window.__ruleWrites = 0;
+  for (const name of ['insertRule', 'deleteRule']) { const real = CSSStyleSheet.prototype[name]; CSSStyleSheet.prototype[name] = function (...args) { window.__ruleWrites++; return real.apply(this, args); }; }
+</script>
+<script>var q = new URLSearchParams(location.search); window.__q = q; for (const b of (q.get("bundle") || "").split(",")) if (b) document.write("<scr" + "ipt src=\"" + b + "\"></scr" + "ipt>");</script>
+<style>
+body{margin:0;background:#fff;font:14px/1.4 sans-serif}
+#stage{position:relative;width:400px;height:300px}
+#page{width:400px;height:300px;box-sizing:border-box;padding:10px;background:rgb(243,243,248);overflow:hidden}
+#stage > canvas{position:absolute;inset:0;width:400px;height:300px}
+.inner{display:block;width:180px;height:60px}
+#go{position:absolute;left:200px;top:200px;width:100px;height:40px}
+html.swap #stage{view-transition-name:page}
+html.paint #page p{color:rgb(0,90,0)}
+</style></head><body>
+<!-- A page stage over the library's own API: the page is plain HTML at rest and goes into a canvas for a page change; a live stage of its own (an effect host) lies in it. -->
+<div id="stage"><div id="page"><p>Every row of the page.</p>
+  <canvas class="inner" id="inner" width="180" height="60" content="drawable"><div id="card" drawable style="width:180px;height:60px;background:rgb(230,200,60)">inner</div></canvas>
+  <button id="go">Go</button></div></div>
+<script>
+  window.__paints = 1; window.__errors = []; window.__clicks = 0;
+  addEventListener('unhandledrejection', (e) => window.__errors.push(String(e.reason)));
+  const control = q.get('control') === '1';
+  const $ = (id) => document.getElementById(id);
+  const page = $('page'), stage = $('stage');
+  $('go').addEventListener('click', () => window.__clicks++);
+  const canvas = document.createElement('canvas');
+  canvas.setAttribute('content', 'drawable');
+  if (!control) canvas.setAttribute('livefirst', '');
+  canvas.width = 400; canvas.height = 300;
+  let host = null, inner = null, seen = null;
+  const layerOf = (c) => { const id = c.getAttribute('data-hic-canvas'); return [...document.querySelectorAll('hic-layer')].find((l) => l.contains(page)) ?? null; };
+  const frame = () => new Promise((r) => requestAnimationFrame(r));
+  const tiles = () => { const c = window.__HIC__?.installed?.report().canvases ?? []; return c.reduce((n, x) => Math.max(n, x.stats?.snapshot?.tiles ?? 0), 0); };
+  let version = null, frames = 0;
+  // what a frame of the host shows near the page's corner, read in the task that draws it (a WebGPU canvas reads back blank later)
+  const probe = document.createElement('canvas'); probe.width = probe.height = 1; const probe2d = probe.getContext('2d', { willReadFrequently: true });
+  const corner = () => { probe2d.clearRect(0, 0, 1, 1); probe2d.drawImage(canvas, 390, 290, 1, 1, 0, 0, 1, 1); return probe2d.getImageData(0, 0, 1, 1).data.slice(0, 3); };
+  canvas.addEventListener('effectframe', (e) => { frames++; if (seen && !seen.drawn && e.detail.sourceVersion === null) seen.early.push([...corner()]); if (e.detail.sourceVersion !== null) { version = e.detail.sourceVersion; if (seen) { seen.drawn = true; seen.atDraw ??= getComputedStyle(layerOf(canvas)).opacity; } } });
+  window.__start = async () => { inner = await HTMLInCanvasEffects.createHost($('inner'), $('card'), { maxDpr: 1 }); };
+  // in: the page moves into the canvas; what is shown in every frame until the first picture, and whether the button under the pointer is the page's
+  window.__in = async () => {
+    if (!control) inner.pause();
+    seen = { drawn: false, atDraw: null, before: [], early: [], hit: null };
+    version = null;
+    page.setAttribute('drawable', '');
+    stage.append(canvas);
+    canvas.append(page);
+    await null;
+    seen.before.push(layerOf(canvas) ? getComputedStyle(layerOf(canvas)).opacity : 'no layer');
+    const b = $('go').getBoundingClientRect();
+    seen.hit = document.elementFromPoint(b.x + 5, b.y + 5)?.id ?? null;
+    if (host) host.resume(); else host = await HTMLInCanvasEffects.createHost(canvas, page, { interposer: true, maxDpr: 1 });
+    for (let i = 0; i < 240 && !seen.drawn; i++) { seen.before.push(getComputedStyle(layerOf(canvas)).opacity); await frame(); }
+    const r = seen; seen = null;
+    return { drawn: r.drawn, atDraw: r.atDraw, before: [...new Set(r.before)], early: r.early, hit: r.hit, layer: layerOf(canvas)?.getAttribute('data-hic-layer') ?? null };
+  };
+  window.__out = () => { host.pause(); stage.append(page); page.removeAttribute('drawable'); canvas.remove(); if (!control) inner.resume(); };
+  window.__quiet = async (what) => {
+    const v0 = host.stats().sourceVersion;
+    if (what === 'swap') { document.documentElement.classList.add(control ? 'paint' : 'swap'); await new Promise((r) => setTimeout(r, 500)); document.documentElement.classList.remove('swap', 'paint'); }
+    else for (let i = 0; i < 20; i++) { $('card').textContent = 'change ' + i; $('card').style.background = i % 2 ? 'rgb(230,200,60)' : 'rgb(20,60,220)'; await frame(); }
+    if (what === 'inner') $('card').style.background = 'rgb(20,60,220)';
+    await new Promise((r) => setTimeout(r, 700));
+    return { before: v0, after: host.stats().sourceVersion };
+  };
+  window.__resumeInner = async () => { inner.resume(); await new Promise((r) => setTimeout(r, 700)); return host.stats().sourceVersion; };
+  // the next picture takes 150 ms to decode, as on a tablet: the host has frames to draw before it
+  window.__slowDecode = () => {
+    const P = HTMLImageElement.prototype, complete = Object.getOwnPropertyDescriptor(P, 'complete'), { decode } = P;
+    Object.defineProperty(P, 'complete', { ...complete, get: () => false });
+    P.decode = function slow() { return new Promise((r) => setTimeout(r, 150)).then(() => { Object.defineProperty(P, 'complete', complete); P.decode = decode; return decode.call(this); }); };
+  };
+  window.__change = () => { page.style.background = 'rgb(20,160,90)'; page.style.height = '260px'; $('go').style.top = '140px'; };
+</script></body></html>

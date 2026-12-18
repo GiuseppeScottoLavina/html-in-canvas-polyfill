@@ -13,7 +13,7 @@ import { sameContentRect } from '../../util/rect.js';
 /** @typedef {import('../../contracts/types.js').HicEnv} HicEnv */
 
 /** Canvas attributes written by the polyfill or owned by other observers: they never change the presentation. */
-const IGNORED_ATTRIBUTE = /^(data-hic-|aria-owns$|content$|drawable$|layoutsubtree$|framecap$)/;
+const IGNORED_ATTRIBUTE = /^(data-hic-|aria-owns$|content$|drawable$|layoutsubtree$|framecap$|livefirst$)/;
 
 /** @param {ContentBox|undefined} box @returns {ContentBox|null} a copy, so a box that the live layer mutates in place can still be compared */
 function copyBox(box) {

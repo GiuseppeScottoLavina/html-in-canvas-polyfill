@@ -27,6 +27,7 @@ export const NO_CANVASES = Object.freeze({
   all: () => [],
   ownerOfDrawable: () => undefined,
   logicalCanvasAncestor: () => null,
+  retain: () => () => {},
 });
 
 /** No interaction state is tracked: the browser keeps its own. */

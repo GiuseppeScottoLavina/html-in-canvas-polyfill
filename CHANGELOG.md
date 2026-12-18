@@ -4,6 +4,38 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-18
+
+A release for apps that turn pages, or open panels, through an effect host: the element stays on screen as plain HTML until the canvas has its picture, a host can be paused and used again, and the steps of a heavy first picture no longer share one task. Nothing changes for a page that uses none of it, except the fixes below. The core bundle is 390,801 bytes minified (133,958 gzip), 3,787 and 1,286 bytes more than 1.0.7's; the effects 51,785 (17,766), 3,802 and 1,107 more. The checks on this candidate (2026-12-18, Apple silicon Mac with another program using the GPU for most of the day: the gates marked their runs DEGRADED):
+- **Passing:** 896 unit tests in Node; 25 of the 26 gate runs; the examples and plugins, the pages, the framework apps, the stress test, the gallery, the field test, the effects on Canary's own implementation, and G-xbrowser on Firefox, Safari 27.2 and Safari Technology Preview, with the Safari listener and ancestor-move matrices.
+- **Not passing on this machine, with 1.0.7's code either:** G-f1-form-effect (too few usable trials: a new frame was presented before the click, or the native hit test gave the same answer) and three demo tests that time out at 5 s (liquid-glass, glitch, holo-card).
+- **Unit tests in Chrome:** 1,392 of 1,399 passed, 1 skipped: the three demo tests above, and three GPU-time tests that passed when the GPU was free.
+- **WPT:** 240 of the 270 files and 363 of the 408 subtests on Chrome 159 in the full run, 0 bug, 0 unexplained. Two files varied between repetitions: `privacy/filtered-outside-subtree-ignored` passed 24 runs of 24 alone; `onpaint-post-tree-order` (a declared difference) passes 1 to 2 of its 5 subtests, with 1.0.7's code too.
+- **Mutants:** 109 of the 111 seeded bugs are caught. The two `webkit-system-knob-*` were not run: they need macOS to show its scroll bars always.
+- **Mobile:** its known Android listbox row (`L-lb`) failed, as on 1.0.6 (16.2 % of the region against a limit of 15 %). The Android keyboard scenario failed once in the full run (a draw before the first snapshot) and passed the 5 times it ran again. The CI then failed G-css-var-shorthand with the same error, on a page of 18 canvases: this candidate put off the decode of every first build of a frame or more, and on a slow machine they piled up past the 400 ms the paint waits. Only heavy first builds put it off now, and with builds slowed by 12, 16 and 24 ms the page throws as often as with 1.0.7 (48, 109 and 128 draws of 180, against 50, 111 and 128). The suites above ran before this last change; the unit tests of the snapshot store, the scheduler and the effects, the iPad measures and the CI ran after it. 5 cases were skipped, among them the iOS 27.2 Simulator, which could not be driven.
+
+### Added
+
+- **`livefirst`**, an attribute of a canvas (an extension, experimental). An element that enters the canvas stays visible and interactive as plain HTML until the canvas draws it for the first time; the HTML and its picture change places in the same frame. Before, the element was transparent from the moment it entered, and an app had to cover the wait, for example with a view transition. Measured frame by frame with the page's clock stopped, a section of 1,600 nodes entering a canvas, in Chrome and WebKit, on an effect host and on a 2D canvas: no empty or wrong frame, against 1 to 3 without the attribute. It is for an element drawn at the canvas origin at its natural size, as an effect host draws its source. The native implementation ignores it (docs/API-CONTRACT.md 7.1.1).
+- **`EffectHost.pause()`, `EffectHost.resume()`, `EffectHost.paused`**. A paused host renders and uploads nothing, its canvas builds nothing, and nothing that happens inside it has a canvas around it built again; that canvas shows the paused host's last frame. `resume()` renders in the next frame, and the canvas around it follows. With two paused hosts inside, 60 frames of changes in them build nothing. `stats().paused` is `true` for a paused host too.
+- **A host outlives its source.** The source may leave the canvas, and the canvas the page, and come back with another size and content: the same host starts over, with no picture of the last visit and 0 pixels different from a new host's. No call is needed. On an iPad Pro 11" (3rd generation, iPadOS 27.2.1), for three pages of an app of 748, 160 and 34 nodes, 20 trips each, means against moving the same page into a `<div>`: going in 7.5 against 6.2 ms, 4.1 against 3.1 and 2.0 against 1.0; coming out 6.7 against 6.3, 3.3 against 3.1 and 1.1 against 1.0. After 5 s out of the page only the snapshots are dropped.
+
+### Changed
+
+- The steps of a heavy first picture (build, decode, draw and upload, render) run in separate tasks or frames, where they used to add up in one: a heavy first build (more nodes than the soft node budget, or paused canvases inside) starts one frame after the input that caused it, its decode starts in a later task, and an upload of 4 ms or more is rendered in the next frame. Same iPad, sections of an app built on DomLoom moved into a canvas with a host, `maxDpr: 1`:
+  - The first use, 1.0.7 against this release, two runs each of the three pages: the longest block of the main thread 233 to 238, 76 to 112 and 23 to 29 ms, against 38 to 57, 42 to 46 and 20 to 22; the first picture after 484 to 500, 142 to 147 and 53 to 54 ms, against 173 to 190, 148 to 151 and 45 to 50.
+  - From the second use on, with the host kept (30 uses of three pages): no block above 18 ms and no gap between frames above 25 ms, but for one use with 21 and 31. The first picture comes after 34 to 152 ms.
+  - The canvas of the app's navigation, animated at 30 fps in the 900 ms after a tap: 25.6 to 26.6 draws while the page goes into its canvas, 24.6 to 27.0 for the same tap alone. The longest gap between two draws, means of five taps on each of three pages: 59, 56 and 50 ms, against 46, 43 and 46 for the tap alone, and 78, 57 and 56 when the page is moved into a plain `<div>` without the polyfill: what is left is the browser's own cost of moving the page. The first use in the life of the app has gaps of 84 to 110 ms; docs/guides/EFFECTS-PLUGINS.md 2.2 says how to make it at rest.
+  - The picture was not cut into bands, which was the first idea. Each band parses the page's CSS again (190 KB in that app) and lays the content out again: the main-thread work of the largest section grows from 32 ms whole to 56 in three bands and 93 in six, and the total time from 43 to 89 and 157 ms.
+- A drawable that leaves its canvas and comes back writes no style rule. Its geometry rule was deleted and inserted again, and in WebKit each of the two restyles the whole document: 11 to 14 ms on that iPad, in the frame that shows the new picture.
+- A canvas that mounts, unmounts or changes an attribute has its own mirrored rules made again, not those of every canvas of the page.
+
+### Fixed
+
+- A class on an ancestor whose rules only set `view-transition-*` properties no longer has the drawables below built again: they paint nothing.
+- `createHost()` called in the same task that puts the canvas into the page now finds the polyfill's canvas. Before, the host took the browser for a native one and never drew.
+- An element that leaves a canvas and comes back drawn with the same transform can be clicked again, on any canvas. Before, the transform compared as unchanged and was not applied to the live element.
+
 ## [1.0.7] - 2026-12-17
 
 A release for apps that turn a page by moving it into a new canvas: the first picture of the new canvas no longer waits for the other canvases' budget, and three kinds of writes that changed nothing no longer throw away the picture being decoded. The core bundle is 387,014 bytes minified (132,672 gzip), 894 and 291 bytes more than 1.0.6's; the effects 47,983 (16,659), 272 and 52 more. The checks on this candidate (2026-12-17, Apple silicon Mac, a loaded machine: the gates marked their runs DEGRADED):
@@ -1036,7 +1068,8 @@ First preview, published as `@giuseppe-scotto-lavina/html-in-canvas-polyfill` un
 
 See the README and `docs/SUPPORT-MATRIX.md` for the full list.
 
-[Unreleased]: https://github.com/GiuseppeScottoLavina/html-in-canvas-polyfill/compare/v1.0.7...HEAD
+[Unreleased]: https://github.com/GiuseppeScottoLavina/html-in-canvas-polyfill/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/GiuseppeScottoLavina/html-in-canvas-polyfill/compare/v1.0.7...v1.1.0
 [1.0.7]: https://github.com/GiuseppeScottoLavina/html-in-canvas-polyfill/compare/v1.0.6...v1.0.7
 [1.0.6]: https://github.com/GiuseppeScottoLavina/html-in-canvas-polyfill/compare/v1.0.5...v1.0.6
 [1.0.5]: https://github.com/GiuseppeScottoLavina/html-in-canvas-polyfill/compare/v1.0.4...v1.0.5

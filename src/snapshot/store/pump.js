@@ -76,6 +76,7 @@ const LAND_DEVS = 2;
  * @property {Element} el
  * @property {CanvasRecord} record
  * @property {number} incarnation  bumped by drop(): results of an older incarnation are discarded
+ * @property {boolean} [putOff]  its first build was put off by a frame (PumpHost.heavy)
  * @property {boolean} [topLayer]  in the top layer below its canvas when the pump last saw it: no snapshot, and the first paint does not wait for one
  * @property {Surface|null} surface
  * @property {Geometry|null} geo   geometry of `surface`
@@ -160,6 +161,9 @@ const LAND_DEVS = 2;
  * @property {(job: Job, err: unknown, stage: 'capture'|'decode') => void} fail
  * @property {(entry: Entry) => Element[]} [scrollers]  composed scrollers of the drawable (their offsets are recorded per build)
  * @property {() => number} [scrollSeq]  the scroll compositor's damage sequence number (recorded per build)
+ * @property {(entry: Entry) => boolean} [heavy]  the first build of the drawable is work for a frame of its own (many nodes, or paused canvases inside to be read)
+ * @property {(entry: Entry) => boolean} [prepare]  do ahead, in this task, work the next build of the drawable would do in its own (the pictures of paused canvases inside it);
+ *   true = enough for one task, the build waits for the next pump
  * @property {() => boolean} [busy]  the store has work outside the builds of this pump that lands without an event (a side build queued, a scroll page or overlay
  *   backdrop decoding): PumpResult.quietUntil stays null (absent: busy)
  */
@@ -403,6 +407,7 @@ export function runPump(env, deps, now, budget) {
   /** @type {Map<CanvasRecord, Entry[]>} */
   const byRecord = new Map();
   for (const entry of deps.host.entries()) {
+    if (entry.record.holds) continue; // Scheduler.hold: its damage waits
     if (entry.decoding) pumpHeld = true;
     if (!deps.damage.hasPending(entry.el)) continue;
     const list = byRecord.get(entry.record);
@@ -430,7 +435,7 @@ export function runPump(env, deps, now, budget) {
  * @param {PumpDeps} deps @param {PumpResult} out @param {number} now @returns {PumpResult}
  */
 function quiet(deps, out, now) {
-  if (!out.started && out.moreWork && out.nextDueAt !== null && out.nextDueAt - now >= QUIET_MIN_MS && !pumpHeld && !deps.jobs.size && !deps.landed.length && deps.host.busy?.() === false) out.quietUntil = out.nextDueAt;
+  if (!out.started && out.moreWork && out.nextDueAt !== null && out.nextDueAt - now >= QUIET_MIN_MS && !pumpHeld && !deps.jobs.size && !deps.landed.some((l) => !l.entry.record.holds) && deps.host.busy?.() === false) out.quietUntil = out.nextDueAt;
   return out;
 }
 
@@ -486,6 +491,9 @@ function pumpRecord(env, deps, record, list, now, budget, out) {
       if (!first || pumpBorrowed || !state.bucket.canBorrow(budget.mainThreadShare)) { later(out, now + state.bucket.waitMs(budget.mainThreadShare)); continue; }
       borrowed = true;
     }
+    // a large drawable that just came in: its first build waits for the next frame, the browser lays it out in this one (once: a resize may keep every pump urgent)
+    if (budget.urgent && first && !entry.putOff && deps.host.heavy?.(entry)) { entry.putOff = true; later(out, now); continue; }
+    if ((!budget.urgent || !entry.version) && deps.host.prepare?.(entry)) { later(out, now); continue; }
     batch ||= ++state.batchSeq;
     const spent = startBuild(env, deps, entry, now, batch, borrowed);
     if (borrowed && spent !== null) pumpBorrowed = true;
@@ -543,7 +551,10 @@ function startBuild(env, deps, entry, now, batch, borrowed = false) {
   // scroll damage decodes at once: while the browser animates a wheel scroll it runs rendering updates back to back and a posted task waits for the animation to end
   // (measured: the first wheel tick of a stream drawn 150-180 ms late)
   const landMs = entry.landRate === null ? 0 : (entry.landRate + LAND_DEVS * entry.landDev) * (result.url?.length ?? 0);
-  if (deps.nextTask && !budgetUrgent && (job.syncMs >= SPLIT_DECODE_MS || env.now() - pumpStart + pumpLand + landMs >= LONG_TASK_MS) && !job.causes.includes('scroll')) {
+  // a heavy first build (put off above) has no older picture to keep in step with the frame: urgent or not, one that took a frame by itself decodes in a later task. Not
+  // the others: on a slow machine the decodes of a page of many canvases would all wait for the last build, past the paint gate's cap (a draw that finds no picture throws)
+  const urgent = budgetUrgent && !(entry.version === null && entry.putOff && job.syncMs >= LONG_TASK_MS);
+  if (deps.nextTask && !urgent && (job.syncMs >= SPLIT_DECODE_MS || env.now() - pumpStart + pumpLand + landMs >= LONG_TASK_MS) && !job.causes.includes('scroll')) {
     const later = () => { if (job.incarnation === entry.incarnation) startDecode(env, deps, job, result); else deps.host.fail(job, new Error('drawable dropped before its decode started'), 'decode'); };
     entry.decoding++;
     deps.nextTask(() => { entry.decoding--; later(); });

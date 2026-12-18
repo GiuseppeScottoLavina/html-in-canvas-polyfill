@@ -54,6 +54,15 @@ const states = new WeakMap();
 const ranks = new WeakMap();
 /** @type {WeakMap<HTMLElement, Set<Element>>} elements with state per layer */
 const appliedByLayer = new WeakMap();
+/**
+ * The rule of an element that left the drawn list stays in the sheet, matching nothing, and is taken again when the element comes back: in WebKit a rule inserted or
+ * deleted restyles the whole document (11-14 ms for an app with 2,900 rules, on an iPad Pro). The SPARE_RULES newest of each layer, so the sheet does not grow.
+ * @type {WeakMap<HTMLElement, Array<{key: string, rules: GeometryRules}>>}
+ */
+const spareByLayer = new WeakMap();
+const SPARE_RULES = 2;
+/** @type {WeakMap<Element, {key: string, rules: GeometryRules}>} the spare rule an element left, good while its layer lists it */
+const spareOf = new WeakMap();
 /** @type {WeakSet<Element>} */
 const reported = new WeakSet();
 /** @type {Map<Element, () => void>} */
@@ -174,10 +183,26 @@ function detach(layerEl, rules, el) {
   states.delete(el);
   registry(layerEl).delete(el);
   if (st.parentDrawable) states.get(st.parentDrawable)?.nested.delete(el);
+  const spare = { key: st.key, rules: st.rules };
+  spareOf.set(el, spare);
+  const spares = spareByLayer.get(layerEl) ?? [];
+  spareByLayer.set(layerEl, spares);
+  spares.push(spare);
+  const drop = spares.length > SPARE_RULES ? spares.shift() : null;
   enqueue(el, () => {
-    st.rules.remove(st.key);
+    drop?.rules.remove(drop.key);
     el.removeAttribute(MARK.HIT_ATTR);
   });
+}
+
+/** The key of the rule `el` left in this layer's sheet, taken back, or a new key. @param {HTMLElement} layerEl @param {GeometryRules} rules @param {Element} el @returns {string} */
+function ruleKey(layerEl, rules, el) {
+  const spare = spareOf.get(el);
+  const spares = spareByLayer.get(layerEl);
+  const i = spare && spare.rules === rules && spares ? spares.indexOf(spare) : -1;
+  if (i < 0) return `g${++keyCounter}`;
+  /** @type {Array<unknown>} */ (spares).splice(i, 1);
+  return /** @type {{key: string}} */ (spare).key;
 }
 
 /**
@@ -223,7 +248,7 @@ export function applyGeometryToElement(env, rules, layerEl, el, geometry, inDraw
   if (!st) {
     checks = firstChecks(env, layerEl, el, geometry.transform ?? new DOMMatrix());
     if (!checks) return;
-    st = { key: `g${++keyCounter}`, rules, attached: false, signature: '', place: {}, shifted: false, clip: null, authorClip: checks.clipped, matrix: null, offset: null, size: null, relative: checks.relative, zoom: checks.zoom, scrolls: checks.scrolls, nested: new Set(), parentDrawable: null, last: { geometry, inDrawnList, offset: layoutOffset } };
+    st = { key: ruleKey(layerEl, rules, el), rules, attached: false, signature: '', place: {}, shifted: false, clip: null, authorClip: checks.clipped, matrix: null, offset: null, size: null, relative: checks.relative, zoom: checks.zoom, scrolls: checks.scrolls, nested: new Set(), parentDrawable: null, last: { geometry, inDrawnList, offset: layoutOffset } };
     states.set(el, st);
   }
   st.last = { geometry, inDrawnList, offset: layoutOffset };
@@ -408,4 +433,6 @@ export function clearGeometry(/** @type {GeometryRules} */ rules, /** @type {HTM
     queue.delete(el);
   }
   registry(layerEl).clear();
+  for (const spare of spareByLayer.get(layerEl) ?? []) spare.rules.remove(spare.key);
+  spareByLayer.delete(layerEl);
 }

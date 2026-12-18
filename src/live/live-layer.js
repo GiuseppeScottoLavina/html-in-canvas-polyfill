@@ -3,7 +3,7 @@
  * Module: live (src/live/*).
  */
 
-import { BUS, MARK } from '../contracts/events.js';
+import { BUS, EXT, MARK } from '../contracts/events.js';
 import { onCanvasSuspension } from '../util/suspension.js';
 import { createA11yLink } from './a11y-link.js';
 import { createAncestorClip } from './ancestor-clip.js';
@@ -15,11 +15,12 @@ import {
 } from './geometry-apply.js';
 import { borderBoxSize, frameMeasurerOf, frameRectOf, inkOverflowOf, isLaidOut, paintInkOf, rectInLayer } from './measure.js';
 import { boxScale } from '../util/box-scale.js';
-import { resetLayerStyle, syncPresentation } from './presentation.js';
+import { resetLayerStyle, setLayerShown, syncPresentation } from './presentation.js';
 import { sameContentRect } from '../util/rect.js';
 import { auditStacking } from './stacking-audit.js';
 import { installParentFacade, installTreeFacade } from './tree-facade.js';
 import { createScrollSync } from './scroll-sync.js';
+import { inHeldLayer } from '../util/held-layers.js';
 
 /** @typedef {import('../contracts/types.js').CanvasRecord} CanvasRecord */
 /** @typedef {import('../contracts/types.js').ChildrenChange} ChildrenChange */
@@ -190,6 +191,9 @@ export function createLiveLayer(env, record) {
       drawnSet.delete(el);
       if (style) applyGeometryToElement(env, rulesFor(el), layerEl, el, null, false, null);
     }
+    // EXT.LIVE_FIRST_ATTR: what enters is shown as the HTML it is until the canvas draws it (setHitTestOrder: the first draw puts it in the drawn list)
+    if (!drawables.length) setLayerShown(layerEl, false);
+    else if (added.length && !drawnSet.size && canvas.hasAttribute(EXT.LIVE_FIRST_ATTR)) setLayerShown(layerEl, true);
     if (emit && (added.length || removed.length || reordered)) env.bus.emit(BUS.DRAWABLES_CHANGED, { record, added, removed });
   }
 
@@ -316,6 +320,7 @@ export function createLiveLayer(env, record) {
     layerEl.remove();
     canvas.removeAttribute(MARK.CANVAS_ATTR);
     resetLayerStyle(layerEl);
+    layerEl.removeAttribute(MARK.SHOWN_ATTR);
     restoreFocus();
     style?.remove(record.id);
     style?.dispose();
@@ -344,7 +349,7 @@ export function createLiveLayer(env, record) {
     },
     nearestDrawable(node) {
       facade?.flush();
-      return nearestDrawableOf(node, layerEl, drawableSet);
+      return inHeldLayer(node, layerEl) ? null : nearestDrawableOf(node, layerEl, drawableSet);
     },
     isLaidOut: (el) => isLaidOut(el),
     borderBoxSize: (el) => borderBoxSize(el, appliedMatrixOf(el, layerEl)),
@@ -403,6 +408,7 @@ export function createLiveLayer(env, record) {
     setHitTestOrder(order) {
       if (!mounted || !style) return;
       drawnSet = new Set(order);
+      if (drawnSet.size) setLayerShown(layerEl, false);
       for (const [el, d] of desired) applyGeometryToElement(env, rulesFor(el), layerEl, el, d.geometry, drawnSet.has(el), d.offset);
       applyHitTestOrder(rules(), layerEl, order);
       flushGeometryWrites();

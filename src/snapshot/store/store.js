@@ -20,7 +20,7 @@ import { rasterSourceFor } from './raster-source.js';
 import { createRunawayGuard } from './runaway.js';
 import { createBackdropCache, paintTextOverlay } from './text-paint.js';
 import { createScrollCompositor } from './scroll-compose.js';
-import { allocateSurface, forkSurface, makeCanvas, sameRaster, surfaceBytes, watchSurfaceLoss } from './surfaces.js';
+import { allocateSurface, forkSurface, gridRasterScale, makeCanvas, sameRaster, surfaceBytes, watchSurfaceLoss } from './surfaces.js';
 import { newVersion, parseTransformOrigin, reviseVersion } from './versions.js';
 
 /** @typedef {import('../../contracts/types.js').CanvasRecord} CanvasRecord */
@@ -57,6 +57,8 @@ import { newVersion, parseTransformOrigin, reviseVersion } from './versions.js';
 
 /** Consecutive failures back off 100, 200, ... ms up to this cap. */
 const MAX_BACKOFF_MS = 5000;
+/** ms of work done ahead of a build (PumpHost.prepare) that fill a task of their own */
+const PREPARE_MS = 4;
 /** Weight of the newest sample in the per-drawable tile cost EMA. */
 const COST_EMA_WEIGHT = 0.3;
 const SAMPLES = 64;
@@ -430,6 +432,9 @@ export function createSnapshotStore(env, capture, extras = {}) {
   /** @param {Entry} entry @returns {string} */
   const describe = (entry) => `${entry.el.localName ?? 'drawable'}${entry.el.id ? '#' + entry.el.id : ''}`;
 
+  /** @param {CanvasRecord} record @returns {number} the raster scale of its tiles, before the surface budgets (surfaces.js chooseScale) */
+  const rasterScale = (record) => Math.min(env.options.maxDpr, Math.max(1, gridRasterScale(record.contentBox, env.window?.devicePixelRatio ?? 0) || 1));
+
   /** @type {import('./pump.js').PumpHost} */
   const host = {
     entries: () => entries.values(),
@@ -438,6 +443,20 @@ export function createSnapshotStore(env, capture, extras = {}) {
     busy() {
       if (side.length) return true;
       for (const entry of entries.values()) if (backdrops.busy(entry) || compositor.busy(entry)) return true;
+      return false;
+    },
+    heavy: (entry) => entry.el.getElementsByTagName('*').length > env.options.nodeBudget.soft || env.registry.all().some(({ canvas, still }) => !!still && !still.ready(rasterScale(entry.record)) && entry.el.contains(canvas)),
+    prepare(entry) {
+      const scale = rasterScale(entry.record);
+      let spent = 0;
+      for (const { canvas, still } of env.registry.all()) {
+        if (!still || still.ready(scale) || !entry.el.contains(canvas)) continue;
+        while (!still.ready(scale)) {
+          const t0 = env.now();
+          if (!still.step(scale)) break; // a picture that cannot be made is the build's to handle
+          if ((spent += env.now() - t0) >= PREPARE_MS) return true;
+        }
+      }
       return false;
     },
     usedBytes: (entry) => retainedBytes(entry),
@@ -953,7 +972,7 @@ export function createSnapshotStore(env, capture, extras = {}) {
    */
   function verifyGeometries() {
     for (const entry of entries.values()) {
-      if (!entry.verifyGeometry) continue;
+      if (!entry.verifyGeometry || entry.record.holds) continue;
       entry.verifyGeometry = false;
       const { record, el } = entry;
       if (!entry.surface || !entry.geo || entry.lost || entry.refused || record.state !== 'active' || damage.hasPending(el)) continue;
@@ -1136,7 +1155,7 @@ export function createSnapshotStore(env, capture, extras = {}) {
     invalidateAll: (cause) => markAll(entries.values(), cause),
     needsPump() {
       if (side.length) return true;
-      for (const entry of entries.values()) if (entry.verifyGeometry || (!entry.refused && damage.hasPending(entry.el))) return true;
+      for (const entry of entries.values()) if (!entry.record.holds && (entry.verifyGeometry || (!entry.refused && damage.hasPending(entry.el)))) return true;
       return false;
     },
     pump: (now, budget) => {
@@ -1184,12 +1203,14 @@ export function createSnapshotStore(env, capture, extras = {}) {
       return served;
     },
     hasLanded(record) {
-      for (const el of pendingChanged) if (!record || entries.get(el)?.record === record) return true;
-      for (const owner of pendingRemoved.values()) if (!record || owner === record) return true;
-      for (const entry of entries.values()) if ((entry.caretToggles || entry.ovQueued || entry.caretAsk !== undefined || compositor.queued(entry)) && (!record || entry.record === record)) return true;
+      // asked about every canvas: one on hold (Scheduler.hold) owes nothing until it is released
+      const mine = (/** @type {CanvasRecord|undefined} */ r) => (record ? r === record : !r?.holds);
+      for (const el of pendingChanged) if (mine(entries.get(el)?.record)) return true;
+      for (const owner of pendingRemoved.values()) if (mine(owner)) return true;
+      for (const entry of entries.values()) if ((entry.caretToggles || entry.ovQueued || entry.caretAsk !== undefined || compositor.queued(entry)) && mine(entry.record)) return true;
       if (!landed.length) return false;
       const t = env.now();
-      for (const [entry, items] of groupByEntry(landed)) if ((!record || entry.record === record) && !holdsFirstTile(entry, items, t)) return true;
+      for (const [entry, items] of groupByEntry(landed)) if (mine(entry.record) && !holdsFirstTile(entry, items, t)) return true;
       return false;
     },
     commitLanded,

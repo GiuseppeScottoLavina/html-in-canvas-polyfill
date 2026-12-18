@@ -6,6 +6,7 @@
  * Module: api-surface (src/api/*).
  */
 
+import { BUS } from '../contracts/events.js';
 import { matrixFrom, matrixInit, values16Equal } from '../util/matrix.js';
 import { geometryOptionsValues } from './validate.js';
 
@@ -45,6 +46,9 @@ export function geometryOptionsFromValues(v) {
  * @returns {GeometryApi}
  */
 export function createGeometryApi(env) {
+  // An element that left the canvas has no drawable state any more (spec: reset drawable element state), and the live layer dropped what it had applied. Kept here, the
+  // same transform after it came back compared as unchanged: it was never applied again, and the element, drawn where it was, could not be clicked.
+  env.bus?.on(BUS.DRAWABLES_CHANGED, (/** @type {{record: CanvasRecord, removed: Element[]}} */ { record, removed }) => { for (const el of removed) resetGeometry(record, el); });
   return {
     update(record, el, opts) {
       const o = geometryOptionsValues(opts);

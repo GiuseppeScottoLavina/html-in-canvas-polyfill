@@ -49,6 +49,9 @@ export function createEffects(env, deps) {
         addPlugin: host.addPlugin,
         stats: host.stats,
         mapPoint: host.mapPoint,
+        pause: host.pause,
+        resume: host.resume,
+        get paused() { return host.paused; },
         destroy() { hosts.delete(host); host.destroy(); },
       });
     },

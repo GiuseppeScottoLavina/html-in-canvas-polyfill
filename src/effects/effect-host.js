@@ -34,6 +34,8 @@ import { watchVisibility } from '../util/visibility.js';
 const MAX_LOSSES = 3;
 const LOSS_WINDOW_MS = 10000;
 const FPS_WINDOW = 32;
+/** ms: an upload of the whole source at least this long is a frame's work by itself (uploadApart) */
+const UPLOAD_APART_MS = 4;
 /** While the canvas cannot be seen, an action that somebody awaits still advances: one frame every SETTLE_MS (10 per second). */
 const SETTLE_MS = 100;
 
@@ -62,6 +64,8 @@ const SETTLE_MS = 100;
  * @throws InvalidStateError (source not eligible / canvas context conflict), HicUnsupportedError (no WebGPU)
  */
 export async function createEffectHost(env, deps, canvas, source, options = {}) {
+  // a canvas put into the page in this very task is not found by the registry yet: without its record the host took the browser's own HTML-in-Canvas for granted and never drew
+  env.adopt?.(canvas);
   const record = env.registry.get(canvas) ?? null;
   assertEligible(canvas, source, record);
   if (options.under != null) {
@@ -182,6 +186,16 @@ class HostRuntime {
     /** a paused host may render one frame to advance an unsettled action */
     this.settleDue = false;
     /** @type {Array<() => void>} */ this.cleanups = [];
+    /** pause() was called: ends the hold of the canvas (Scheduler.hold) @type {(() => void)|null} */ this.unhold = null;
+    this.hostPaused = false;
+    /** after resume(): the canvas around this one is told when the changes of the pause are drawn */
+    this.catchingUp = false;
+    this.outerTold = false;
+    /** the newest presented frame, and its picture while paused (still()) @type {EffectPresentationFrame|null} */ this.lastFrame = null;
+    /** @type {string|null} */ this.stillUrl = null;
+    /** its share of the bitmap's size, and the reduced copy not yet encoded */ this.stillShare = 0;
+    /** @type {HTMLCanvasElement|null} */ this.stillCopy = null;
+    /** the source was uploaded in the last frame and waits for its render (uploadApart) */ this.uploadedApart = false;
     this.chain = createMapperChain({ under: !!this.under });
     /** the plugins of the newest presented frame, in chain order @type {Slot[]} */ this.presentedOrder = [];
     /** @type {{stats: () => {remapped: number, passedThrough: number}}|null} */ this.interposer = null;
@@ -203,8 +217,10 @@ class HostRuntime {
       localPoint: (slot, point) => this.localPoint(slot, point),
       under: !!this.under,
     });
-    const hook = (/** @type {number} */ now, /** @type {{frameCap: number, due: boolean, repeat?: boolean}} */ info) => this.onFrame(now, info);
-    this.frames = record ? schedulerFrameSource(deps.scheduler, record, hook) : nativeFrameSource(env, canvas, hook);
+    /** @type {import('../contracts/types.js').FrameHook} */ this.hook = (now, info) => this.onFrame(now, info);
+    this.frames = record ? schedulerFrameSource(deps.scheduler, record, this.hook) : nativeFrameSource(env, canvas, this.hook);
+    // the canvas may leave the document between two uses, for longer than a canvas without a host keeps its record
+    if (record) this.cleanups.push(env.registry.retain(record));
   }
 
   async start() {
@@ -214,6 +230,10 @@ class HostRuntime {
     this.cleanups.push(
       bus.on(BUS.RESIZE, (/** @type {{record: unknown}} */ e) => { if (e.record === this.record) invalidate(); }),
       bus.on(BUS.DPR, invalidate),
+      bus.on(BUS.DRAWABLES_CHANGED, (/** @type {{record: unknown, added: Element[]}} */ e) => {
+        if (e.record === this.record && (e.added.includes(this.source) || (this.under && e.added.includes(this.under)))) this.reenter();
+      }),
+      bus.on(BUS.CANVAS_MOUNTED, (/** @type {{record: unknown}} */ e) => { if (e.record === this.record) this.remounted(); }),
     );
     const visibility = watchVisibility(this.env, this.canvas, (visible) => this.onVisibility(visible));
     this.visibility = visibility;
@@ -265,6 +285,30 @@ class HostRuntime {
     });
   }
 
+  /**
+   * The source (or the under page) left the canvas and is in it again, with the size and the content it has now: everything the host keeps of it is void. The live layer
+   * dropped its geometry, the texture shows what it was, and so does the canvas, which is cleared in this task (before the page is painted with the source in it). Up to
+   * the next upload the frames are those of a host just created (`sourceReady` false).
+   */
+  reenter() {
+    if (this.destroyed || !this.presenter) return;
+    this.lastFill = { x: NaN, y: NaN };
+    this.lastUnderFill = { x: NaN, y: NaN };
+    this.uploaded = this.underUploaded = null;
+    this.sizeChecked = false;
+    this.stillUrl = null;
+    if (!this.recovering) this.presenter.forgetSource();
+    this.requestRender();
+  }
+
+  /** The canvas was unmounted and mounted again (moved to another document tree, its content attribute off and on): the scheduler started afresh, without this host's hook. */
+  remounted() {
+    if (this.destroyed || !this.record) return;
+    this.frames.remove();
+    this.frames = schedulerFrameSource(this.deps.scheduler, this.record, this.hook);
+    this.reenter();
+  }
+
   requestRender() {
     if (this.destroyed) return;
     this.renderRequested = true;
@@ -288,7 +332,7 @@ class HostRuntime {
 
   /** While paused: schedule the next settle frame when some action is unsettled. */
   armSettle() {
-    if (this.settleTimer || this.destroyed || !this.plugins.unsettled()) return;
+    if (this.settleTimer || this.destroyed || this.hostPaused || !this.plugins.unsettled()) return;
     this.settleTimer = this.env.window.setTimeout(() => {
       this.settleTimer = 0;
       // re-checked here: an action that ended on the last settle frame resolves its promise a few microtasks after that frame
@@ -311,7 +355,7 @@ class HostRuntime {
    */
   onFrame(now, info) {
     // the hook is registered by the constructor but the presenter only exists once start() has awaited the GPU: until then there is nothing to render (start() wakes the loop when it is ready)
-    if (this.destroyed || this.recovering || !this.presenter) return false;
+    if (this.destroyed || this.recovering || this.hostPaused || !this.presenter) return false;
     try {
       const v = this.provider.version();
       const uv = this.underProvider ? this.underProvider.version() : null;
@@ -330,7 +374,8 @@ class HostRuntime {
       const paused = !this.isVisible();
       // paused: the work waits for the resume (the source is uploaded and the clock read then), except a settle frame
       if (paused && !this.settleDue) { this.armSettle(); return false; }
-      if (!info.due) return true;
+      if (!info.due && !this.uploadedApart) return true;
+      if (this.uploadApart(v)) return true;
       this.renderFrame(now, info.frameCap);
       if (paused) {
         this.counters.offscreenFrames += 1;
@@ -345,6 +390,26 @@ class HostRuntime {
     }
   }
 
+  /**
+   * A whole new picture of the source whose upload took UPLOAD_APART_MS or more is rendered in the next frame: the commit of the picture, its upload, and the render with the
+   * geometry and style it changes made one task of 27 ms on an iPad Pro (a page of 1146 x 725). Meanwhile the canvas keeps the frame it shows. One frame at most: the next
+   * frame renders whatever arrived, so a source that changes every frame is not held back.
+   * @param {number|null} v @returns {boolean} uploaded, to be rendered in the next frame
+   */
+  uploadApart(v) {
+    if (this.uploadedApart) { this.uploadedApart = false; return false; }
+    if (!this.record || this.under || v === null || v === this.uploaded || /** @type {{dirty?: unknown}|null} */ (this.env.store.version(this.source))?.dirty) return false;
+    const t0 = this.env.now();
+    this.presenter.syncSize();
+    const uploaded = this.presenter.uploadSource(this.provider);
+    if (!uploaded) return false;
+    this.uploaded = uploaded;
+    this.counters.uploads += 1;
+    this.uploadedApart = this.env.now() - t0 >= UPLOAD_APART_MS;
+    if (this.uploadedApart) this.renderRequested = true;
+    return this.uploadedApart;
+  }
+
   /** @param {number} now @param {number} frameCap */
   renderFrame(now, frameCap) {
     this.renderRequested = false;
@@ -356,6 +421,7 @@ class HostRuntime {
       const uploaded = p.uploadSource(this.provider);
       if (uploaded) { this.uploaded = uploaded; this.counters.uploads += 1; }
     }
+    const newSource = this.uploaded === v && v !== null && this.lastFrame?.sourceVersion !== v;
     const under = this.underProvider;
     const uv = under ? under.version() : null;
     if (under && uv !== null && uv !== this.underUploaded) {
@@ -369,6 +435,7 @@ class HostRuntime {
     if (under) frame.underVersion = this.underUploaded;
     const presented = this.present(frame);
     if (!presented) return;
+    this.lastFrame = frame;
     this.lastNow = now;
     this.frameIndex += 1;
     this.counters.frames += 1;
@@ -378,6 +445,92 @@ class HostRuntime {
     if (this.under) this.setUnderShown(presented.some((s) => s.instance.revealsUnder === true));
     this.chain.push(frame.frameIndex, captured.mappers, captured.places);
     this.canvas.dispatchEvent(new CustomEvent(EVENTS.EFFECT_FRAME, { detail: Object.freeze({ ...frame }) }));
+    if (this.catchingUp) this.tellOuter(newSource);
+  }
+
+  /** EffectHost.pause. */
+  pause() {
+    if (this.destroyed || this.hostPaused) return;
+    this.hostPaused = true;
+    this.catchingUp = false;
+    this.clearSettle();
+    if (!this.record) return;
+    this.unhold = this.deps.scheduler.hold(this.record);
+    this.record.still = {
+      take: () => {
+        if (!this.hostPaused) this.stillUrl = this.stillCopy = null; // resumed: what it shows now, not kept
+        while (!this.stillUrl && this.stillStep(0));
+        return this.stillUrl;
+      },
+      ready: (scale) => !this.hostPaused || (this.stillUrl !== null && this.stillShare >= this.shareAt(scale)),
+      step: (scale) => this.stillStep(scale),
+    };
+  }
+
+  /** EffectHost.resume. */
+  resume() {
+    if (this.destroyed || !this.hostPaused) return;
+    this.hostPaused = false;
+    this.stillUrl = this.stillCopy = null;
+    this.catchingUp = !!this.record;
+    this.outerTold = false;
+    this.unhold?.();
+    this.unhold = null;
+    this.requestRender();
+  }
+
+  /** @param {number} scale  device px per css px of the snapshot around the canvas, 0 = the whole bitmap @returns {number} the share of the bitmap's size it can show, at most 1 */
+  shareAt(scale) {
+    const { cssWidth } = this.presenter.viewport();
+    return scale > 0 && this.canvas.width > 0 ? Math.min(1, Math.round(cssWidth * scale) / this.canvas.width) : 1;
+  }
+
+  /**
+   * CanvasRecord.still: one step towards the picture of what the paused canvas shows, for the snapshot of a canvas around it. The last frame is drawn again and read in
+   * the same task (its clock does not move: same `now`, delta 0): once presented, a WebGPU canvas may read back blank. The PNG costs by the pixel (1468 x 550: 56 ms on an
+   * iPad Pro), so a snapshot that shows fewer is given a copy of its size, read in one step and encoded in the next. Made once per pause.
+   * @param {number} scale  see shareAt @returns {boolean} a step was made; false: there is no picture to make
+   */
+  stillStep(scale) {
+    if (!this.stillCopy) {
+      if (!this.lastFrame || this.destroyed || this.recovering) return false;
+      if (this.presenter.renderChain(this.plugins.stages(), { ...this.lastFrame, delta: 0 })) return false;
+      const { canvas } = this, share = this.shareAt(scale);
+      this.stillShare = share;
+      if (share === 1) { this.stillUrl = canvas.toDataURL('image/png'); return true; }
+      const copy = canvas.ownerDocument.createElement('canvas');
+      copy.width = Math.round(canvas.width * share);
+      copy.height = Math.max(1, Math.round(canvas.height * share));
+      const ctx = copy.getContext('2d', { willReadFrequently: true });
+      if (!ctx) return false;
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(canvas, 0, 0, copy.width, copy.height);
+      this.stillUrl = null;
+      this.stillCopy = copy;
+      return true;
+    }
+    this.stillUrl = this.stillCopy.toDataURL('image/png');
+    this.stillCopy = null;
+    return true;
+  }
+
+  /**
+   * After resume(): the canvas this one is nested in shows its bitmap and was told of nothing meanwhile, so its drawable is damaged where this canvas lies: at the first
+   * frame, and again at the frame that shows the changes made during the pause.
+   * @param {boolean} newSource  this frame shows a source it had not shown
+   */
+  tellOuter(newSource) {
+    const { env, record, canvas } = this;
+    const outer = record ? env.registry.logicalCanvasAncestor?.(canvas) : null;
+    // not nested: nobody to tell (isFresh below reads the layout, 14 ms on an iPad Pro for a page just moved in)
+    if (!record || !outer) { this.catchingUp = false; return; }
+    if (!this.outerTold || newSource) {
+      const around = env.registry.get(outer);
+      const drawable = around?.layer?.nearestDrawable(canvas);
+      if (around && drawable) this.deps.scheduler.damage(around, 'mutation', drawable, around.layer?.frameRect(canvas) ?? null);
+      this.outerTold = true;
+    }
+    if (env.store.isFresh(record)) this.catchingUp = false;
   }
 
   /**
@@ -571,7 +724,7 @@ class HostRuntime {
       const oldest = this.frameTimes[(this.counters.frames - n + 1) % FPS_WINDOW];
       fps = newest > oldest ? ((n - 1) * 1000) / (newest - oldest) : 0;
     }
-    return { ...this.counters, fps, paused: !this.isVisible(), hdr: this.presenter?.hdr === true, sourceVersion: this.uploaded, underVersion: this.underUploaded, ...(this.interposer?.stats() ?? { remapped: 0, passedThrough: 0 }) };
+    return { ...this.counters, fps, paused: this.hostPaused || !this.isVisible(), hdr: this.presenter?.hdr === true, sourceVersion: this.uploaded, underVersion: this.underUploaded, ...(this.interposer?.stats() ?? { remapped: 0, passedThrough: 0 }) };
   }
 
   /** @returns {EffectHost} */
@@ -582,6 +735,9 @@ class HostRuntime {
       addPlugin: (def, options) => rt.plugins.add(def, options),
       stats: () => rt.stats(),
       mapPoint: (point) => rt.localPoint(null, point),
+      pause: () => rt.pause(),
+      resume: () => rt.resume(),
+      get paused() { return rt.hostPaused; },
       destroy: () => rt.destroy(),
     };
   }
@@ -590,6 +746,9 @@ class HostRuntime {
     if (this.destroyed) return;
     this.destroyed = true;
     for (const c of this.cleanups.splice(0)) c();
+    this.unhold?.();
+    this.unhold = null;
+    if (this.record) this.record.still = undefined;
     this.frames.remove();
     this.plugins.destroy();
     this.provider.dispose();

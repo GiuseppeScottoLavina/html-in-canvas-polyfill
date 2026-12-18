@@ -5,6 +5,7 @@
 
 import { BUS } from '../../contracts/events.js';
 import { typingDeferred } from './input-observer.js';
+import { inHeldLayer } from '../../util/held-layers.js';
 
 /** @typedef {import('../../contracts/types.js').CanvasRecord} CanvasRecord */
 /** @typedef {import('../../contracts/types.js').HicEnv} HicEnv */
@@ -113,6 +114,7 @@ export function observeScroll(env, record) {
     const target = /** @type {Element|null} */ (ev.target);
     if (!target || target.nodeType !== 1) return;
     const drawable = layer.nearestDrawable(target);
+    if (!drawable && inHeldLayer(target, root)) return; // a nested canvas on hold: its bitmap, all that shows here, does not change
     if (drawable) sync(target, true);
     // a text field scrolled by its own typing while the text overlay shows that typing (the overlay draws the live scrollLeft): the overlay is painted again at the new
     // offset and the snapshot keeps waiting for the typing pause, instead of one build per key (a field whose overlay fails is damaged by the store)

@@ -1,6 +1,6 @@
 # Frequently asked questions
 
-Short answers to the questions people ask first, with links to the evidence. Where something was not measured, this page says so. Figures describe the current code (`1.0.7`) unless dated.
+Short answers to the questions people ask first, with links to the evidence. Where something was not measured, this page says so. Figures describe the current code (`1.1.0`) unless dated.
 
 ## What is this?
 
@@ -30,22 +30,22 @@ What that means, measured on Chromium ([API-CONTRACT.md, section 8](../API-CONTR
 
 Yes, and this is the main structural difference from native. The children of the canvas are moved into the layer, a sibling of the canvas. `children`, `parentNode`, `firstChild` and similar properties answer as if nothing had moved, and `canvas.querySelector()` and similar queries search the layer. CSS `:last-child`, `:nth-child`, the `+` combinator, live collections and `MutationObserver`s on the canvas can still see the layer. The polyfill also writes `data-hic-canvas` on the canvas, a merged `aria-owns`, and an `id` on a top-level drawable that has none. See [Known limitations](../../README.md#known-limitations) and [FRAMEWORKS.md, section 2](FRAMEWORKS.md#2-what-a-framework-sees).
 
-## Why is the core about 387 KB minified (133 KB gzipped)?
+## Why is the core about 391 KB minified (134 KB gzipped)?
 
-In the current build, 387,014 bytes minified and 132,672 gzipped ([BUNDLES.md](../BUNDLES.md)). That is large for a polyfill. The two other packages on npm are smaller and pass fewer of the WPT tests: `@underglass/html-in-canvas-polyfill` 0.5.0 is about 65 KB minified (99 of 270 files), `html-in-canvas-polyfill` 1.0.1 about 33 KB (83 of 270 files; [README](../../README.md#compared-with-the-alternatives)).
+In the current build, 390,801 bytes minified and 133,958 gzipped ([BUNDLES.md](../BUNDLES.md)). That is large for a polyfill. The two other packages on npm are smaller and pass fewer of the WPT tests: `@underglass/html-in-canvas-polyfill` 0.5.0 is about 65 KB minified (99 of 270 files), `html-in-canvas-polyfill` 1.0.1 about 33 KB (83 of 270 files; [README](../../README.md#compared-with-the-alternatives)).
 
-Where the bytes go: the bytes esbuild attributes to each source module of the minified core (`node scripts/build.mjs --analyze`), grouped by function. The shares were measured on 0.1.0-preview.15 (341,671 bytes); the kilobytes apply each share to the current 387 KB, so they are approximate.
+Where the bytes go: the bytes esbuild attributes to each source module of the minified core (`node scripts/build.mjs --analyze`), grouped by function. The shares were measured on 0.1.0-preview.15 (341,671 bytes); the kilobytes apply each share to the current 391 KB, so they are approximate.
 
 | part | share | about |
 |---|---|---|
-| snapshot capture: the clone with its live state, CSS collection and rewriting, resource inlining, SVG building | 22.6 % | 87 KB |
-| API surface: the canvas, 2D, OffscreenCanvas and worker patches, argument checks, `ElementImage`, the `paint` event, options, `report()` | 16.8 % | 65 KB |
+| snapshot capture: the clone with its live state, CSS collection and rewriting, resource inlining, SVG building | 22.6 % | 88 KB |
+| API surface: the canvas, 2D, OffscreenCanvas and worker patches, argument checks, `ElementImage`, the `paint` event, options, `report()` | 16.8 % | 66 KB |
 | live layer: relocation, DOM facades, geometry and hit testing, event bridging, the accessibility link | 13.4 % | 52 KB |
-| scrolling: scroll offsets and classic scrollbars in snapshots, the scroll compositor and its planner | 12.7 % | 49 KB |
-| change detection: mutation, input, style sheet, animation, image and video observers | 11.3 % | 43 KB |
+| scrolling: scroll offsets and classic scrollbars in snapshots, the scroll compositor and its planner | 12.7 % | 50 KB |
+| change detection: mutation, input, style sheet, animation, image and video observers | 11.3 % | 44 KB |
 | snapshot store: retained surfaces, versions, damage, the decode pump, the runaway guard | 9.8 % | 38 KB |
 | caret, text selection and typed text | 5.4 % | 21 KB |
-| scheduler and frame cap | 3.5 % | 13 KB |
+| scheduler and frame cap | 3.5 % | 14 KB |
 | native detection | 2.4 % | 9 KB |
 | utilities | 2.1 % | 8 KB |
 
@@ -77,7 +77,7 @@ Two caveats:
 
 ## Does Chrome 157 download the polyfill?
 
-With the core's script tag, yes: 387,014 bytes (132,672 gzipped), and then the core steps aside. With the loader, no: `hic-live-loader.iife.min.js` (17,454 bytes, 6,320 gzipped) makes the same decision as `install()` and, on Chrome 157, settles `status: 'native'` without requesting the core, the engines bundle or the bridge (measured on Chrome 157.0.8103.39, `test/native-effects/g-native-loader.mjs`). Where the polyfill runs, the loader then fetches the core, which costs one extra request before it (+10 ms to the first paint from a local server, +45 ms with 40 ms of latency per request, measured headless). The page's own code waits for `await HicLiveLoader.load()` (or `load()` from `.../loader` with a bundler). On Chrome 157 there is no `HicInstalled`, so `whenPainted` is not available: draw from the `paint` event of the browser's own API ([GETTING-STARTED](GETTING-STARTED.md#loading-the-polyfill-only-where-it-runs), [API-CONTRACT section 2.4](../API-CONTRACT.md#24-the-loader-loadoptions---promiseloadresult)).
+With the core's script tag, yes: 390,801 bytes (133,958 gzipped), and then the core steps aside. With the loader, no: `hic-live-loader.iife.min.js` (17,510 bytes, 6,354 gzipped) makes the same decision as `install()` and, on Chrome 157, settles `status: 'native'` without requesting the core, the engines bundle or the bridge (measured on Chrome 157.0.8103.39, `test/native-effects/g-native-loader.mjs`). Where the polyfill runs, the loader then fetches the core, which costs one extra request before it (+10 ms to the first paint from a local server, +45 ms with 40 ms of latency per request, measured headless). The page's own code waits for `await HicLiveLoader.load()` (or `load()` from `.../loader` with a bundler). On Chrome 157 there is no `HicInstalled`, so `whenPainted` is not available: draw from the `paint` event of the browser's own API ([GETTING-STARTED](GETTING-STARTED.md#loading-the-polyfill-only-where-it-runs), [API-CONTRACT section 2.4](../API-CONTRACT.md#24-the-loader-loadoptions---promiseloadresult)).
 
 ## Which browsers and devices are verified, and how?
 
@@ -135,17 +135,17 @@ Yes, for what was tested. A real app in each of React 19, Vue 3, Svelte 5 and Li
 
 ## Is it production-ready?
 
-It is a stable release of a polyfill for a proposed standard (`1.0.7` on npm; a new release goes to the `next` tag first and to `latest` once checked). The API it implements may still change: its stable rows follow Semantic Versioning, so a change of the standard that a page can observe comes in a major version, and the two extensions are experimental. What 1.0.0 promises, row by row, and the versioning policy: [STABILITY.md](../STABILITY.md). Use it where a wrong frame or a missing feature is acceptable, and test your own pages on your own target devices.
+It is a stable release of a polyfill for a proposed standard (`1.1.0` on npm; a new release goes to the `next` tag first and to `latest` once checked). The API it implements may still change: its stable rows follow Semantic Versioning, so a change of the standard that a page can observe comes in a major version, and the two extensions are experimental. What 1.0.0 promises, row by row, and the versioning policy: [STABILITY.md](../STABILITY.md). Use it where a wrong frame or a missing feature is acceptable, and test your own pages on your own target devices.
 
 What is tested:
 
-- 893 unit tests in Node and 1,382 in headless Chrome, with type, module-boundary and bundle-size checks;
-- 20 browser gates in real Chrome (18 of them headed) that compare the canvas with the plain page or with native Chrome (pixels, hit testing, typing, resizing, scrolling and its cadence, the accessibility tree), each with a positive control;
+- 896 unit tests in Node and 1,399 in headless Chrome, with type, module-boundary and bundle-size checks;
+- 21 browser gates in real Chrome (19 of them headed) that compare the canvas with the plain page or with native Chrome (pixels, hit testing, typing, resizing, scrolling and its cadence, the accessibility tree), each with a positive control;
 - a gate that runs mode `native-bridged` end to end over the earlier draft of Chrome 154 and 155 (G-bridged-translation);
-- a mutation suite of 103 seeded bugs, every one of which must be caught;
+- a mutation suite of 111 seeded bugs, every one of which must be caught;
 - the official WPT tests, the four framework apps, and Firefox and Safari through WebDriver.
 
-CI runs the unit tests on Linux and Windows, G-bridged-translation on Linux, and 15 of the 21 gates, 44 of the 103 mutants, the framework apps and Firefox on macOS. What needs a 120 Hz display, a fast machine, continuous WebGPU frames, Safari 27, Chrome Canary (the WPT oracle) or the phone simulators runs on the maintainer's machine ([CONTRIBUTING.md](../../CONTRIBUTING.md#where-the-suites-run), [TEST-PLAN.md](../TEST-PLAN.md)).
+CI runs the unit tests on Linux and Windows, G-bridged-translation on Linux, and 16 of the 22 gates, 52 of the 111 mutants, the framework apps and Firefox on macOS. What needs a 120 Hz display, a fast machine, continuous WebGPU frames, Safari 27, Chrome Canary (the WPT oracle) or the phone simulators runs on the maintainer's machine ([CONTRIBUTING.md](../../CONTRIBUTING.md#where-the-suites-run), [TEST-PLAN.md](../TEST-PLAN.md)).
 
 ## How was it developed?
 
@@ -154,7 +154,7 @@ With an AI coding assistant. The code, tests and documentation were written with
 Who or what wrote a line says nothing about whether it is correct, so the project relies on checks that do not depend on it:
 
 - changes reach `main` through pull requests (every change since 2026-10-22, except one changelog edit that morning), which CI checks on Linux and Windows (unit tests, type, module-boundary and bundle checks) and, since 2026-10-26, on macOS (now 15 of the 21 browser gates, with their controls; G-bridged-translation runs in the Linux job); the other gates, the WPT run and the phone suites run on the maintainer's Mac;
-- every gate has a positive control (a deliberately broken renderer that must make it fail), and a mutation suite of 103 seeded bugs checks that the gates catch them, so a check that passes vacuously is itself caught;
+- every gate has a positive control (a deliberately broken renderer that must make it fail), and a mutation suite of 111 seeded bugs checks that the gates catch them, so a check that passes vacuously is itself caught;
 - fidelity is judged against the plain page and against Chrome's native implementation, and conformance against the official WPT tests;
 - the numbers in these docs are measured and dated, including the ones that got worse, and the limits are listed;
 - the behaviour was checked on physical devices, not only in simulators.

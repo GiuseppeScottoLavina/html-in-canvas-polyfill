@@ -50,7 +50,7 @@ function makeUnderRig() {
   const env = {
     window, document, options: { maxDpr: 1, defaultFrameCap: 0 }, bus, store,
     reporter: { caught: (error, where) => reports.push({ error, where }), unsupported: (entry) => reports.push({ unsupported: entry }) },
-    registry: { get: (c) => (c === canvas ? record : undefined) },
+    registry: { get: (c) => (c === canvas ? record : undefined), retain: () => () => {} },
     now: () => performance.now(),
   };
   const hooks = [];

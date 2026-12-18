@@ -17,7 +17,7 @@ import { appendInlineStyle, setInlineStyle } from './inline-style.js';
  * @property {string} display
  */
 
-const CANVAS_ONLY_ATTRS = ['width', 'height', 'content', 'layoutsubtree', 'drawable', 'framecap', 'aria-owns'];
+const CANVAS_ONLY_ATTRS = ['width', 'height', 'content', 'layoutsubtree', 'drawable', 'framecap', 'livefirst', 'aria-owns'];
 /** Sibling stubs never load or show anything: these attributes could make the image document fetch a resource. */
 const LOADING_ATTRS = ['src', 'srcset', 'href', 'poster', 'data', 'action'];
 const CONTAINMENT = /(?:^|\s)(?:layout|paint|size|inline-size|style|strict|content)(?:\s|$)/;

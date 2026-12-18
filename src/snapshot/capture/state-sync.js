@@ -250,16 +250,17 @@ function syncImage(env, src, clone, req, unsupported) {
 }
 
 /**
- * @param {Element} src canvas @param {Element} clone @param {UnsupportedEntry[]} unsupported
+ * @param {HicEnv} env @param {Element} src canvas @param {Element} clone @param {UnsupportedEntry[]} unsupported
  * @returns {Element|false}
  */
-function syncCanvas(src, clone, unsupported) {
+function syncCanvas(env, src, clone, unsupported) {
   const c = /** @type {HTMLCanvasElement} */ (src);
   const doc = clone.ownerDocument;
   if (c.width * c.height > MAX_CANVAS_PIXELS) return refuse(unsupported, src, 'canvas-child', `canvas of ${c.width}x${c.height} exceeds the size budget`, 'Draw large canvases outside the drawable or reduce their size.');
   let url;
   try {
-    url = offscreenDataUrl(c) ?? (c.width && c.height ? c.toDataURL('image/png') : ''); // a main-thread OffscreenCanvas holds its frame before the placeholder shows it
+    // a nested canvas whose effect host gives its picture (a WebGPU canvas may read back blank once its frame was presented), then
+    url = env.registry.get(c)?.still?.take() ?? offscreenDataUrl(c) ?? (c.width && c.height ? c.toDataURL('image/png') : ''); // a main-thread OffscreenCanvas holds its frame before the placeholder shows it
   } catch {
     return refuse(unsupported, src, 'canvas-child', 'tainted canvas cannot be read', 'Load the images drawn into it with CORS (crossorigin="anonymous").');
   }
@@ -490,7 +491,7 @@ export function syncNodeState(env, src, clone, req, unsupported, cs) {
       clone.toggleAttribute('open', /** @type {HTMLDialogElement} */ (src).open);
       break;
     case 'img': if (!syncImage(env, /** @type {HTMLImageElement} */ (src), clone, req, unsupported)) return false; break;
-    case 'canvas': return syncCanvas(src, clone, unsupported);
+    case 'canvas': return syncCanvas(env, src, clone, unsupported);
     case 'video': return syncVideo(src, clone, unsupported, req);
     case 'image':
       if (src.namespaceURI === 'http://www.w3.org/2000/svg') {
