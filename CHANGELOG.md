@@ -11,7 +11,8 @@ A release for apps that turn pages, or open panels, through an effect host: the 
 - **Not passing on this machine, with 1.0.7's code either:** G-f1-form-effect (too few usable trials: a new frame was presented before the click, or the native hit test gave the same answer) and three demo tests that time out at 5 s (liquid-glass, glitch, holo-card).
 - **Unit tests in Chrome:** 1,392 of 1,399 passed, 1 skipped: the three demo tests above, and three GPU-time tests that passed when the GPU was free.
 - **WPT:** 240 of the 270 files and 363 of the 408 subtests on Chrome 159 in the full run, 0 bug, 0 unexplained. Two files varied between repetitions: `privacy/filtered-outside-subtree-ignored` passed 24 runs of 24 alone; `onpaint-post-tree-order` (a declared difference) passes 1 to 2 of its 5 subtests, with 1.0.7's code too.
-- **Mutants:** @@MUTANTS@@
+- **Mutants:** 109 of the 111 seeded bugs are caught. The two `webkit-system-knob-*` were not run: they need macOS to show its scroll bars always.
+- **Mobile:** its known Android listbox row (`L-lb`) failed, as on 1.0.6 (16.2 % of the region against a limit of 15 %). The Android keyboard scenario failed once in the full run (a draw before the first snapshot, on a slow emulator) and passed when run again; the time to the first picture of its page is 1.0.7's (52 and 53 ms at the median with the CPU slowed 20 times). 5 cases were skipped, among them the iOS 27.2 Simulator, which could not be driven.
 
 ### Added
 
