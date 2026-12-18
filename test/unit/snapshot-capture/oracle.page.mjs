@@ -7,6 +7,7 @@ import { fakeLayer } from './_support.mjs';
 const reported = [];
 const env = {
   window, document, options: { nodeBudget: { soft: 350, hard: 3000, absolute: 20000 }, inkMargin: 24 }, bus: createBus(),
+  registry: { get: () => undefined },
   reporter: { unsupported: (e) => reported.push(e), deviation() {}, caught: (e, w) => reported.push({ feature: 'caught', message: `${w}: ${e}` }), entries: () => reported },
   now: () => performance.now(), isManagedLayerNode: (el) => el.hasAttribute('data-hic-node'),
 };

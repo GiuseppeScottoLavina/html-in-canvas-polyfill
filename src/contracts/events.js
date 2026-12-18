@@ -67,6 +67,8 @@ export const MARK = /* @__PURE__ */ Object.freeze({
   HIT_ATTR: 'data-hic-hit',
   /** on a LIVE scroller inside a drawable while it scrolls (Chromium): a rule of the polyfill sheet gives it a main-thread repaint reason, so the compositor waits for the frame that redraws the canvas (live/scroll-sync.js). Value = a per-root rule key. */
   SCROLL_ATTR: 'data-hic-scroll',
+  /** on a live layer that is shown: its canvas has not drawn its content yet (EXT.LIVE_FIRST_ATTR) */
+  SHOWN_ATTR: 'data-hic-shown',
   /** on every polyfill-created node (layer, placeholders, caret overlay) */
   NODE_ATTR: 'data-hic-node',
   /** classes written ONLY into the clone, never into live DOM */
@@ -89,6 +91,8 @@ export const MARK = /* @__PURE__ */ Object.freeze({
  */
 export const EXT = /* @__PURE__ */ Object.freeze({
   FRAME_CAP_ATTR: 'framecap',
+  /** on a canvas: a drawable that enters it stays visible and interactive as plain HTML until the canvas first draws one (live/live-layer.js showLive) */
+  LIVE_FIRST_ATTR: 'livefirst',
   FRAME_CAP_PROP: 'frameCap',
   FRAME_CAP_MIN: 1,
   FRAME_CAP_MAX: 240,

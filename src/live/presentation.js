@@ -4,7 +4,7 @@
  */
 
 import { INHERITED_PROPS } from '../util/inherited-props.js';
-import { BUS } from '../contracts/events.js';
+import { BUS, MARK } from '../contracts/events.js';
 import { layoutSize, styleOf } from './measure.js';
 import { layerOpacity } from './layer-style.js';
 import { objectRect } from './object-rect.js';
@@ -214,6 +214,7 @@ export function syncPresentation(env, record, layerEl) {
   const cs = styleOf(canvas);
   /** @type {Map<string, string>} */
   const wanted = new Map([['position-anchor', `--hic-${record.id}`], ...Object.entries(PINNED)]);
+  if (layerEl.hasAttribute(MARK.SHOWN_ATTR)) wanted.set('opacity', '1');
   if (canvas.isConnected && cs.display !== '') {
     const parent = inheritanceParent(canvas);
     const parentStyle = parent ? styleOf(parent) : null;
@@ -234,6 +235,18 @@ export function syncPresentation(env, record, layerEl) {
     if (previous.width > 0 || previous.height > 0) env.bus.emit(BUS.RESIZE, { record, contentBox: next, previous });
   }
   return record.contentBox;
+}
+
+/**
+ * Show the layer as plain HTML over the canvas (EXT.LIVE_FIRST_ATTR), or hide it again: two writes on the layer, in effect in the frame the canvas draws in.
+ * @param {HTMLElement} layerEl @param {boolean} on
+ */
+export function setLayerShown(layerEl, on) {
+  if (layerEl.hasAttribute(MARK.SHOWN_ATTR) === on) return;
+  layerEl.toggleAttribute(MARK.SHOWN_ATTR, on);
+  const value = on ? '1' : PINNED.opacity;
+  layerEl.style.setProperty('opacity', value, 'important');
+  inlineState(layerEl).written.set('opacity', value);
 }
 
 /** @param {HTMLElement} layerEl forget what was written and clear the inline style (a re-mounted layer starts clean) */

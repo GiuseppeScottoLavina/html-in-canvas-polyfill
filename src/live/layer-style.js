@@ -33,6 +33,7 @@ hic-layer[data-hic-layer] [data-hic-hit]{pointer-events:var(--hic-pointer-events
 :host [data-hic-hit]{pointer-events:var(--hic-pointer-events, auto)}
 hic-layer[data-hic-layer] [drawable]{isolation:isolate !important;contain:layout}
 :where(hic-layer[data-hic-layer] > *){position:static !important;grid-area:1 / 1 !important;margin:0 !important;justify-self:start !important;align-self:start !important}
+hic-layer[data-hic-shown] > *{pointer-events:var(--hic-pointer-events, auto)}
 @media print{hic-layer[data-hic-layer]{display:none !important}}
 `;
 

@@ -45,7 +45,7 @@ test('quietUntil (control): null while the host is busy or does not say, a build
     ['host without busy()', () => {}, { busy: null }],
     ['a decode in flight', (t) => { t.deps.jobs.add({}); }],
     ['a split decode not started yet', (t) => { t.entries[1].decoding = 1; }, { drawables: 2 }],
-    ['a landed result', (t) => { t.deps.landed.push({}); }],
+    ['a landed result', (t) => { t.deps.landed.push({ entry: t.entries[0] }); }],
     ['a refused drawable', (t) => { t.entries[1].refused = true; }, { drawables: 2 }],
     ['a drawable that is not laid out', (t) => { const el = t.entries[1].el; const laid = t.entries[0].record.layer.isLaidOut; t.entries[0].record.layer.isLaidOut = (e) => e !== el && laid(e); }, { drawables: 2 }],
   ];

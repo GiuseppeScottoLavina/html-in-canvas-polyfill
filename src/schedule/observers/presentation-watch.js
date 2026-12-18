@@ -26,7 +26,7 @@ const POINTER_EVENTS = ['pointerover', 'pointerout'];
 const STATE_EVENTS = ['pointerdown', 'pointerup', 'focusin', 'focusout'];
 const ANIMATION_START = ['transitionrun', 'animationstart'];
 /** canvas attributes written by the polyfill or owned by other observers */
-const OWN_ATTRIBUTE = /^(data-hic-|aria-owns$|content$|drawable$|layoutsubtree$|framecap$)/;
+const OWN_ATTRIBUTE = /^(data-hic-|aria-owns$|content$|drawable$|layoutsubtree$|framecap$|livefirst$)/;
 
 /** @param {Element} canvas @returns {Element[]} the canvas and the elements above it, through shadow hosts up to <html> */
 function chainOf(canvas) {

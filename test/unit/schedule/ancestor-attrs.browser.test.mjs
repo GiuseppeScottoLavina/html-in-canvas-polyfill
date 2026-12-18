@@ -103,3 +103,30 @@ for (const [name, value, expected] of /** @type {Array<[string, string, boolean]
     assert.equal(paints > p0, expected, `paints ${p0} -> ${paints}`);
   });
 }
+
+test('ancestor attributes: a class whose rules only set view-transition-* repaints nothing; next to a rule that paints, or in one with another property, it does', async t => {
+  const i = inst(t);
+  const style = document.createElement('style');
+  style.textContent = 'html.swap .vt{view-transition-name:page}html.swap .vt2{view-transition-name:a;view-transition-class:b}html.mixed #d{view-transition-name:x;color:rgb(1,2,3)}';
+  document.head.append(style);
+  const c = document.createElement('canvas');
+  c.setAttribute('content', 'drawable');
+  c.innerHTML = '<div id="d" drawable style="width:100px;height:50px">x</div>';
+  document.body.append(c);
+  const html = document.documentElement;
+  t.cleanup(() => { html.classList.remove('swap', 'mixed'); style.remove(); c.remove(); });
+  let paints = 0;
+  c.onpaint = () => { paints++; /** @type {any} */ (c.getContext('2d')).drawElementImage(c.firstElementChild, 0, 0); };
+  c.requestPaint();
+  await i.whenPainted(c);
+  await sleep(500);
+  const before = paints;
+  html.classList.add('swap');
+  await sleep(400);
+  html.classList.remove('swap');
+  await sleep(400);
+  assert.equal(paints, before, 'only view-transition-*: no paint');
+  html.classList.add('mixed');
+  await sleep(500);
+  assert.ok(paints > before, 'a rule that also sets a color: painted');
+});

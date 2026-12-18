@@ -17,6 +17,7 @@ export function makeEnv(opts = {}) {
   };
   const env = {
     window, document, options: { nodeBudget: { ...NODE_BUDGET, ...(opts.nodeBudget ?? {}) }, inkMargin: 24 }, bus: createBus(), reporter, now: () => performance.now(),
+    registry: { get: () => undefined },
     isManagedLayerNode: (el) => el.hasAttribute('data-hic-node'),
   };
   return { env, reported, caught, consoleOnce };

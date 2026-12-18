@@ -127,7 +127,7 @@ const OWN_ATTRS = new Set(['data-hic-canvas', 'aria-owns']);
  * Attributes an app writes on a canvas all the time (a resize, an animation of its box) and that almost no selector reads: they rebuild the mirrored sheet only where an author's compound names them.
  * A rebuild reads every rule of the page: 45 ms for 2,900 rules in Safari on an iPad Pro.
  */
-const QUIET_ATTRS = new Set(['style', 'width', 'height', 'framecap']);
+const QUIET_ATTRS = new Set(['style', 'width', 'height', 'framecap', 'livefirst']);
 const ATTR_NAME = /\[\s*(?:[^\s\]=|]*\|(?!=))?([\w-]+)/g;
 
 /** @param {Node} a @param {Node} b @returns {number} document order comparator */
