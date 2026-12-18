@@ -64,6 +64,8 @@ const SETTLE_MS = 100;
  * @throws InvalidStateError (source not eligible / canvas context conflict), HicUnsupportedError (no WebGPU)
  */
 export async function createEffectHost(env, deps, canvas, source, options = {}) {
+  // a canvas put into the page in this very task is not found by the registry yet: without its record the host took the browser's own HTML-in-Canvas for granted and never drew
+  env.adopt?.(canvas);
   const record = env.registry.get(canvas) ?? null;
   assertEligible(canvas, source, record);
   if (options.under != null) {

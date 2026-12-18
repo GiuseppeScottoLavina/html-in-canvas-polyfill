@@ -171,3 +171,27 @@ gtest('50 re-entries leave no texture, listener, record or rule behind', async (
   await sleep(300);
   assert.deepEqual(state(), before);
 }, 40000);
+
+gtest('a host created in the task that puts its canvas into the page, and the source into the canvas, draws like any other', async (t) => {
+  const installed = install();
+  t.cleanup(() => installed.uninstall());
+  const root = fixture('<div id="at"></div><section id="pg" style="width:200px;height:100px;background:rgb(0,128,0)">page</section>');
+  const api = installEffects();
+  await frames(2);
+  const page = root.querySelector('#pg'), c = document.createElement('canvas');
+  c.setAttribute('content', 'drawable');
+  c.width = 200; c.height = 100;
+  c.style.cssText = 'display:block;width:200px;height:100px';
+  page.setAttribute('drawable', '');
+  root.querySelector('#at').append(c);
+  c.append(page);
+  const host = await api.createHost(c, page, { maxDpr: 1 });
+  t.cleanup(() => host.destroy());
+  let shown = null;
+  c.addEventListener(EVENTS.EFFECT_FRAME, (e) => { shown = e.detail.sourceVersion; });
+  for (let i = 0; i < 60 && !shown; i++) await frames(1);
+  assert.ok(shown, 'drawn');
+  // not as over a browser's own HTML-in-Canvas (it needs the GPU bundle, has no pause of the canvas and no snapshots to share)
+  host.pause();
+  assert.equal(window[EXT.INSTALLED_KEY][EXT.EFFECTS_SEAM_KEY].env.registry.get(c).holds, 1, 'the host knows the canvas of the polyfill');
+});
