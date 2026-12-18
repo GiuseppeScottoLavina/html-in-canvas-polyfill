@@ -296,8 +296,8 @@ export {};
  * @property {number} dpr                     owner: schedule (observers)
  * @property {Set<OffscreenCanvas>} offscreen owner: api (transferControlToOffscreen links)
  * @property {number} [holds]                 owner: schedule (Scheduler.hold): above 0 the canvas is on hold, nothing of it is built or painted
- * @property {() => (string|null)} [still]    owner: effects: a data: URL of what the canvas shows now, for the snapshot of a canvas around it (a WebGPU canvas may read back
- *           blank once its frame was presented); null = read the canvas
+ * @property {{take: () => (string|null), ready: () => boolean}} [still]  owner: effects, while its host is paused: `take` gives a data: URL of what the canvas shows, for the
+ *           snapshot of a canvas around it (a WebGPU canvas may read back blank once its frame was presented); null = read the canvas. `ready`: the picture is already made
  */
 
 // ---------------------------------------------------------------------------------------------- live layer (module: live)

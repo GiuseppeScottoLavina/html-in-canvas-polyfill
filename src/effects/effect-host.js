@@ -34,6 +34,8 @@ import { watchVisibility } from '../util/visibility.js';
 const MAX_LOSSES = 3;
 const LOSS_WINDOW_MS = 10000;
 const FPS_WINDOW = 32;
+/** ms: an upload of the whole source at least this long is a frame's work by itself (uploadApart) */
+const UPLOAD_APART_MS = 4;
 /** While the canvas cannot be seen, an action that somebody awaits still advances: one frame every SETTLE_MS (10 per second). */
 const SETTLE_MS = 100;
 
@@ -189,6 +191,7 @@ class HostRuntime {
     this.outerTold = false;
     /** the newest presented frame, and its picture while paused (still()) @type {EffectPresentationFrame|null} */ this.lastFrame = null;
     /** @type {string|null} */ this.stillUrl = null;
+    /** the source was uploaded in the last frame and waits for its render (uploadApart) */ this.uploadedApart = false;
     this.chain = createMapperChain({ under: !!this.under });
     /** the plugins of the newest presented frame, in chain order @type {Slot[]} */ this.presentedOrder = [];
     /** @type {{stats: () => {remapped: number, passedThrough: number}}|null} */ this.interposer = null;
@@ -367,7 +370,8 @@ class HostRuntime {
       const paused = !this.isVisible();
       // paused: the work waits for the resume (the source is uploaded and the clock read then), except a settle frame
       if (paused && !this.settleDue) { this.armSettle(); return false; }
-      if (!info.due) return true;
+      if (!info.due && !this.uploadedApart) return true;
+      if (this.uploadApart(v)) return true;
       this.renderFrame(now, info.frameCap);
       if (paused) {
         this.counters.offscreenFrames += 1;
@@ -380,6 +384,26 @@ class HostRuntime {
       this.env.reporter.caught(error, 'effects:frame');
       return false;
     }
+  }
+
+  /**
+   * A whole new picture of the source whose upload took UPLOAD_APART_MS or more is rendered in the next frame: the commit of the picture, its upload, and the render with the
+   * geometry and style it changes made one task of 27 ms on an iPad Pro (a page of 1146 x 725). Meanwhile the canvas keeps the frame it shows. One frame at most: the next
+   * frame renders whatever arrived, so a source that changes every frame is not held back.
+   * @param {number|null} v @returns {boolean} uploaded, to be rendered in the next frame
+   */
+  uploadApart(v) {
+    if (this.uploadedApart) { this.uploadedApart = false; return false; }
+    if (!this.record || this.under || v === null || v === this.uploaded || /** @type {{dirty?: unknown}|null} */ (this.env.store.version(this.source))?.dirty) return false;
+    const t0 = this.env.now();
+    this.presenter.syncSize();
+    const uploaded = this.presenter.uploadSource(this.provider);
+    if (!uploaded) return false;
+    this.uploaded = uploaded;
+    this.counters.uploads += 1;
+    this.uploadedApart = this.env.now() - t0 >= UPLOAD_APART_MS;
+    if (this.uploadedApart) this.renderRequested = true;
+    return this.uploadedApart;
   }
 
   /** @param {number} now @param {number} frameCap */
@@ -428,7 +452,7 @@ class HostRuntime {
     this.clearSettle();
     if (!this.record) return;
     this.unhold = this.deps.scheduler.hold(this.record);
-    this.record.still = () => this.still();
+    this.record.still = { take: () => this.still(), ready: () => this.stillUrl !== null };
   }
 
   /** EffectHost.resume. */
@@ -465,14 +489,16 @@ class HostRuntime {
    */
   tellOuter(newSource) {
     const { env, record, canvas } = this;
-    if (record && (!this.outerTold || newSource)) {
-      const outer = env.registry.logicalCanvasAncestor?.(canvas);
-      const around = outer ? env.registry.get(outer) : undefined;
+    const outer = record ? env.registry.logicalCanvasAncestor?.(canvas) : null;
+    // not nested: nobody to tell (isFresh below reads the layout, 14 ms on an iPad Pro for a page just moved in)
+    if (!record || !outer) { this.catchingUp = false; return; }
+    if (!this.outerTold || newSource) {
+      const around = env.registry.get(outer);
       const drawable = around?.layer?.nearestDrawable(canvas);
       if (around && drawable) this.deps.scheduler.damage(around, 'mutation', drawable, around.layer?.frameRect(canvas) ?? null);
       this.outerTold = true;
     }
-    if (!record || env.store.isFresh(record)) this.catchingUp = false;
+    if (env.store.isFresh(record)) this.catchingUp = false;
   }
 
   /**

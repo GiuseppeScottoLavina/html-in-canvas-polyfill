@@ -57,6 +57,8 @@ import { newVersion, parseTransformOrigin, reviseVersion } from './versions.js';
 
 /** Consecutive failures back off 100, 200, ... ms up to this cap. */
 const MAX_BACKOFF_MS = 5000;
+/** ms of work done ahead of a build (PumpHost.prepare) that fill a task of their own */
+const PREPARE_MS = 4;
 /** Weight of the newest sample in the per-drawable tile cost EMA. */
 const COST_EMA_WEIGHT = 0.3;
 const SAMPLES = 64;
@@ -438,6 +440,16 @@ export function createSnapshotStore(env, capture, extras = {}) {
     busy() {
       if (side.length) return true;
       for (const entry of entries.values()) if (backdrops.busy(entry) || compositor.busy(entry)) return true;
+      return false;
+    },
+    prepare(entry) {
+      let spent = 0;
+      for (const { canvas, still } of env.registry.all()) {
+        if (!still || still.ready() || !entry.el.contains(canvas)) continue;
+        const t0 = env.now();
+        still.take();
+        if (still.ready() && (spent += env.now() - t0) >= PREPARE_MS) return true; // a picture that could not be made is the build's to handle
+      }
       return false;
     },
     usedBytes: (entry) => retainedBytes(entry),

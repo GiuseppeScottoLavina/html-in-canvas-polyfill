@@ -25,8 +25,8 @@ function setup({ busy = () => false, drawables = 1 } = {}) {
     capture: () => { captures++; return { url: 'data:image/svg+xml,test' }; },
     decode: () => new Promise(() => {}), resources: {}, interaction: () => ({}), maxPerDrawable: 1,
   };
-  const pump = (at = clock) => { clock = at; return runPump({ options, window: { devicePixelRatio: 1 }, now: () => clock }, deps, at, BUDGET); };
-  return { entries, deps, pump, captures: () => captures };
+  const pump = (at = clock, urgent = false) => { clock = at; return runPump({ options, window: { devicePixelRatio: 1 }, now: () => clock }, deps, at, { ...BUDGET, urgent }); };
+  return { entries, deps, pump, advance: (ms) => { clock += ms; }, captures: () => captures };
 }
 
 test('quietUntil: a drawable held by the node budget (next build at t=1250) and nothing else in progress', () => {
@@ -74,4 +74,29 @@ test('quietUntil (control): null when a build started, and when nothing is pendi
   const idle = t.pump(1400);
   assert.equal(idle.moreWork, false);
   assert.equal(idle.quietUntil, null);
+});
+
+test('PumpHost.prepare: work done ahead fills the pump, the build starts in the next one; an urgent pump asks only for a drawable never shown', () => {
+  const t = setup();
+  t.entries[0].lastNodes = 10;
+  const asked = [];
+  let left = 1;
+  t.deps.host.prepare = (e) => { asked.push(e); return left-- > 0; };
+  const out = t.pump(1010);
+  assert.deepEqual([out.started, t.captures(), out.moreWork, out.nextDueAt], [0, 0, true, 1010], 'prepared: no build, again at the next frame');
+  assert.equal(t.pump(1018).started, 1);
+  assert.equal(asked.length, 2);
+});
+
+test('a first build of a frame or more decodes in a later task, also in an urgent pump; control: with an older picture the urgent build decodes at once', () => {
+  for (const [version, syncMs, later] of [[null, 10, 1], [{}, 10, 0], [null, 2, 0]]) {
+    const t = setup();
+    Object.assign(t.entries[0], { version, lastNodes: 10 });
+    const tasks = [];
+    t.deps.nextTask = (fn) => tasks.push(fn);
+    t.deps.capture = () => { t.advance(syncMs); return { url: 'data:image/svg+xml,test' }; };
+    t.pump(1010, true);
+    assert.equal(tasks.length, later, `version ${!!version}, ${syncMs} ms`);
+    assert.equal(t.deps.jobs.size, later ? 0 : 1);
+  }
 });

@@ -154,11 +154,11 @@ export function installSelectorBridge(env, ledger) {
   const mounted = () => env.registry.all().filter((r) => r.layer?.isMounted());
   const platformMatches = /** @type {Function} */ (/** @type {any} */ (env.window).Element.prototype.matches);
   const mirror = mode === 'css' || mode === 'both' ? createMirror(env, mounted, (el, selector) => Reflect.apply(platformMatches, el, [selector])) : null;
-  const watcher = watchCanvases(env, mounted, (names) => {
+  const watcher = watchCanvases(env, mounted, (names, canvases) => {
     epoch++;
     cache.clear();
-    if (!names || names.some((name) => !QUIET_ATTRS.has(name) || mirror?.reads(name))) mirror?.schedule();
-  });
+    if (!names || names.some((name) => !QUIET_ATTRS.has(name) || mirror?.reads(name))) mirror?.schedule(canvases ?? []);
+  }, (record) => mirror?.forget(record));
 
   /** Rewritten selectors, one per canvas where the rewrite changed something. */
   function rewrites(/** @type {string} */ selector) {
@@ -266,22 +266,28 @@ function closestThroughLayer(el, selector, base, original, rewrites, records) {
  * Observe the attributes of every mounted canvas (class, id, lang, dir, data-*: they decide which compounds match the canvas) and report a change.
  * @param {HicEnv} env
  * @param {() => CanvasRecord[]} mounted
- * @param {(names?: string[]) => void} changed  with the names of the attributes written, without them when the set of canvases changed
+ * @param {(names?: string[], canvases?: Element[]) => void} changed  with the names of the attributes written and their canvases, without them when the set of canvases changed
+ * @param {(record: CanvasRecord) => void} gone  a canvas was unmounted
  * @returns {() => void}
  */
-function watchCanvases(env, mounted, changed) {
+function watchCanvases(env, mounted, changed, gone) {
   const observer = new MutationObserver((records) => {
     const names = records.map((r) => /** @type {string} */ (r.attributeName)).filter((name) => !OWN_ATTRS.has(name));
-    if (names.length) changed(names);
+    if (names.length) changed(names, records.map((r) => /** @type {Element} */ (r.target)));
   });
   const refresh = () => {
     observer.disconnect();
     for (const r of mounted()) observer.observe(r.canvas, { attributes: true });
     changed();
   };
-  const offs = [env.bus.on(BUS.CANVAS_MOUNTED, refresh), env.bus.on(BUS.CANVAS_UNMOUNTING, () => queueMicrotask(refresh))];
+  const offs = [env.bus.on(BUS.CANVAS_MOUNTED, refresh), env.bus.on(BUS.CANVAS_UNMOUNTING, (/** @type {{record: CanvasRecord}} */ e) => queueMicrotask(() => { gone(e.record); refresh(); }))];
   refresh();
   return () => { observer.disconnect(); for (const off of offs) off(); };
+}
+
+/** @param {CSSStyleSheet} sheet @returns {number} its rules, -1 when they cannot be read (cross-origin without CORS) */
+function ruleCount(sheet) {
+  try { return sheet.cssRules.length; } catch { return -1; }
 }
 
 /**
@@ -289,20 +295,24 @@ function watchCanvases(env, mounted, changed) {
  * @param {HicEnv} env
  * @param {() => CanvasRecord[]} mounted
  * @param {Matcher} matches
- * @returns {{schedule: () => void, reads: (attribute: string) => boolean, dispose: () => void}}  `reads`: whether a compound that the last build tested on a canvas names the attribute
+ * @returns {{schedule: (canvases?: Element[]) => void, forget: (record: CanvasRecord) => void, reads: (attribute: string) => boolean, dispose: () => void}}  `reads`: whether a compound that the last build tested on a canvas names the attribute
  */
 function createMirror(env, mounted, matches) {
   /** @type {Map<Document|ShadowRoot, CSSStyleSheet>} */
   const sheets = new Map();
   /** @type {Map<Document|ShadowRoot, string>} what each sheet holds: writing the same text again restyles the page for nothing */
   const written = new Map();
-  /** @type {Set<string>} attribute names in the compounds tested on a canvas */
-  const attributes = new Set();
+  /**
+   * The rules made for each canvas, with the attribute names in the compounds tested on it and the sheets they were made from: a canvas that comes, goes or changes a class
+   * costs its own rules, not those of every other canvas of the page (2-5 ms per build in Safari on an iPad Pro, 45 ms for 2,900 rules).
+   * @type {Map<CanvasRecord, {css: string, attributes: Set<string>, sheets: CSSStyleSheet[], sizes: string}>}
+   */
+  const made = new Map();
   let queued = false;
   let live = true;
 
-  /** One build of one canvas: every compound is tested once, whatever the number of rules that name it (a selector the browser refuses matches nothing). @returns {Matcher} */
-  function tester() {
+  /** One build of one canvas: every compound is tested once, whatever the number of rules that name it (a selector the browser refuses matches nothing). @param {Set<string>} attributes @returns {Matcher} */
+  function tester(attributes) {
     /** @type {Map<string, boolean>} */
     const known = new Map();
     return (el, selector) => {
@@ -316,7 +326,9 @@ function createMirror(env, mounted, matches) {
     };
   }
 
-  function schedule() {
+  /** @param {Element[]} [canvases]  the canvases whose rules are made again, next to those never made; absent: all */
+  function schedule(canvases) {
+    for (const record of [...made.keys()]) if (!canvases || canvases.includes(record.canvas)) made.delete(record);
     if (queued || !live) return;
     queued = true;
     queueMicrotask(() => { queued = false; if (live) rebuild(); });
@@ -327,12 +339,24 @@ function createMirror(env, mounted, matches) {
     return [...root.styleSheets, ...root.adoptedStyleSheets].filter((s) => !isOwnedSheet(s));
   }
 
+  /** @param {CanvasRecord} record @param {CSSStyleSheet[]} from @param {string} sizes  the number of rules of each: rules inserted by script raise no event @returns {string} */
+  function rulesOf(record, from, sizes) {
+    const known = made.get(record);
+    if (known && known.sizes === sizes && known.sheets.length === from.length && from.every((s, i) => s === known.sheets[i])) return known.css;
+    /** @type {Set<string>} */
+    const attributes = new Set();
+    const css = buildMirroredCss(from, record.canvas, layerSelector(record.id), tester(attributes));
+    made.set(record, { css, attributes, sheets: from, sizes });
+    return css;
+  }
+
   function rebuild() {
     const records = mounted();
-    attributes.clear();
     for (const root of new Set([...sheets.keys(), ...records.map((r) => r.root)])) {
       const mine = records.filter((r) => r.root === root);
-      const css = mine.map((r) => buildMirroredCss(authorSheets(root), r.canvas, layerSelector(r.id), tester())).filter(Boolean).join('\n');
+      const from = mine.length ? authorSheets(root) : [];
+      const sizes = from.map(ruleCount).join();
+      const css = mine.map((r) => rulesOf(r, from, sizes)).filter(Boolean).join('\n');
       let sheet = sheets.get(root);
       if (!css && !sheet) continue;
       if (!sheet) {
@@ -357,11 +381,12 @@ function createMirror(env, mounted, matches) {
 
   const offs = [
     env.bus.on(BUS.DAMAGE, (d) => { if (d?.cause === 'stylesheet') schedule(); }),
-    env.bus.on(BUS.ROOT_ADDED, schedule),
+    env.bus.on(BUS.ROOT_ADDED, () => schedule()),
   ];
   return {
     schedule,
-    reads: (attribute) => attributes.has(attribute),
+    forget: (record) => { made.delete(record); },
+    reads: (attribute) => [...made.values()].some((m) => m.attributes.has(attribute)),
     dispose() {
       live = false;
       for (const off of offs) off();

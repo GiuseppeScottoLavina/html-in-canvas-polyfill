@@ -1,5 +1,6 @@
 import { test, assert, frames, microtasks } from '/test/unit/lib/t.js';
 import { setup, page } from '/test/unit/live/lib.mjs';
+import { BUS } from '/src/contracts/events.js';
 import { installSelectorBridge, buildMirroredCss } from '/src/live/selector-bridge.js';
 
 const KIDS = '<p class="x" id="p">hello</p><p class="y" id="q">there</p>';
@@ -220,4 +221,37 @@ test('remover stops the wrappers; modes queries, css and off', async (t) => {
     r.layer.dispose();
   }
   assert.ok(frames);
+});
+
+test('a canvas that comes, goes or changes a class has its own rules made again, not those of the other canvases; a rule inserted by script reaches all at the next change', async (t) => {
+  const s = setup({ t });
+  const style = document.createElement('style');
+  style.textContent = 'canvas.a > .x{color:rgb(1,0,0)} canvas.b > .x{color:rgb(2,0,0)} canvas.c > .x{color:rgb(3,0,0)}';
+  document.head.append(style);
+  const { matches } = Element.prototype;
+  const tested = new Set();
+  Element.prototype.matches = function spy(sel) { if (this.localName === 'canvas') tested.add(this); return matches.call(this, sel); };
+  t.cleanup(() => { Element.prototype.matches = matches; style.remove(); });
+  const [a, b, c] = [1, 2, 3].map(() => page('<p class="x">hi</p>', 'display:block;width:100px;height:50px').canvas);
+  a.className = 'a'; b.className = 'b'; c.className = 'c';
+  const color = (canvas) => getComputedStyle(s.env.registry.get(canvas).layer.element.querySelector('.x')).color;
+  s.managed(a); s.managed(b);
+  const off = installSelectorBridge(s.env, s.ledger);
+  t.cleanup(off);
+  await microtasks(); await frames(1);
+  assert.deepEqual([color(a), color(b)], ['rgb(1, 0, 0)', 'rgb(2, 0, 0)']);
+  tested.clear();
+  s.bus.emit(BUS.CANVAS_MOUNTED, { record: s.managed(c) });
+  await frames(1);
+  assert.equal(color(c), 'rgb(3, 0, 0)');
+  assert.deepEqual([tested.has(a), tested.has(b), tested.has(c)], [false, false, true], 'mounted: its own only');
+  tested.clear();
+  a.className = 'c';
+  await frames(1);
+  assert.equal(color(a), 'rgb(3, 0, 0)');
+  assert.deepEqual([tested.has(a), tested.has(b), tested.has(c)], [true, false, false], 'a class: its own only');
+  style.sheet.insertRule('canvas.b > .x{color:rgb(9,0,0)}', 3);
+  a.className = 'a';
+  await frames(1);
+  assert.equal(color(b), 'rgb(9, 0, 0)', 'a rule inserted by script');
 });

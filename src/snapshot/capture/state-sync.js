@@ -260,7 +260,7 @@ function syncCanvas(env, src, clone, unsupported) {
   let url;
   try {
     // a nested canvas whose effect host gives its picture (a WebGPU canvas may read back blank once its frame was presented), then
-    url = env.registry.get(c)?.still?.() ?? offscreenDataUrl(c) ?? (c.width && c.height ? c.toDataURL('image/png') : ''); // a main-thread OffscreenCanvas holds its frame before the placeholder shows it
+    url = env.registry.get(c)?.still?.take() ?? offscreenDataUrl(c) ?? (c.width && c.height ? c.toDataURL('image/png') : ''); // a main-thread OffscreenCanvas holds its frame before the placeholder shows it
   } catch {
     return refuse(unsupported, src, 'canvas-child', 'tainted canvas cannot be read', 'Load the images drawn into it with CORS (crossorigin="anonymous").');
   }

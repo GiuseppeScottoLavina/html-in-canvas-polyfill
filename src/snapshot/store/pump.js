@@ -160,6 +160,8 @@ const LAND_DEVS = 2;
  * @property {(job: Job, err: unknown, stage: 'capture'|'decode') => void} fail
  * @property {(entry: Entry) => Element[]} [scrollers]  composed scrollers of the drawable (their offsets are recorded per build)
  * @property {() => number} [scrollSeq]  the scroll compositor's damage sequence number (recorded per build)
+ * @property {(entry: Entry) => boolean} [prepare]  do ahead, in this task, work the next build of the drawable would do in its own (the pictures of paused canvases inside it);
+ *   true = enough for one task, the build waits for the next pump
  * @property {() => boolean} [busy]  the store has work outside the builds of this pump that lands without an event (a side build queued, a scroll page or overlay
  *   backdrop decoding): PumpResult.quietUntil stays null (absent: busy)
  */
@@ -487,6 +489,7 @@ function pumpRecord(env, deps, record, list, now, budget, out) {
       if (!first || pumpBorrowed || !state.bucket.canBorrow(budget.mainThreadShare)) { later(out, now + state.bucket.waitMs(budget.mainThreadShare)); continue; }
       borrowed = true;
     }
+    if ((!budget.urgent || !entry.version) && deps.host.prepare?.(entry)) { later(out, now); continue; }
     batch ||= ++state.batchSeq;
     const spent = startBuild(env, deps, entry, now, batch, borrowed);
     if (borrowed && spent !== null) pumpBorrowed = true;
@@ -544,7 +547,9 @@ function startBuild(env, deps, entry, now, batch, borrowed = false) {
   // scroll damage decodes at once: while the browser animates a wheel scroll it runs rendering updates back to back and a posted task waits for the animation to end
   // (measured: the first wheel tick of a stream drawn 150-180 ms late)
   const landMs = entry.landRate === null ? 0 : (entry.landRate + LAND_DEVS * entry.landDev) * (result.url?.length ?? 0);
-  if (deps.nextTask && !budgetUrgent && (job.syncMs >= SPLIT_DECODE_MS || env.now() - pumpStart + pumpLand + landMs >= LONG_TASK_MS) && !job.causes.includes('scroll')) {
+  // a first build has no older picture to keep in step with the frame: urgent or not, one that took a frame by itself decodes in a later task
+  const urgent = budgetUrgent && !(entry.version === null && job.syncMs >= LONG_TASK_MS);
+  if (deps.nextTask && !urgent && (job.syncMs >= SPLIT_DECODE_MS || env.now() - pumpStart + pumpLand + landMs >= LONG_TASK_MS) && !job.causes.includes('scroll')) {
     const later = () => { if (job.incarnation === entry.incarnation) startDecode(env, deps, job, result); else deps.host.fail(job, new Error('drawable dropped before its decode started'), 'decode'); };
     entry.decoding++;
     deps.nextTask(() => { entry.decoding--; later(); });
