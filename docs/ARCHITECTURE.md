@@ -263,7 +263,7 @@ Tick RUN(now), for each canvas record in reverse tree order:
    canvas whose page another canvas's rebuilds had drained the bucket waited 130 to 390 ms for its first picture (Safari, iPad Pro, an app that turns pages by moving the page into
    a new canvas).
    The steps of a heavy first build are spread over tasks and frames: in a pump that serves input, a first build with more nodes than the soft node budget, or with paused canvases
-   whose picture is not read yet, starts one frame later (once; `PumpHost.heavy`, `prepare`), its decode starts in a later task, and an effect host renders an upload that took
+   whose picture is not read yet, starts one frame later (once; `PumpHost.heavy`, `prepare`), its decode starts in a later task (only for these: on a slow machine the decodes of a page of many canvases would all wait for the last build, past `paintGateMaxWaitMs`), and an effect host renders an upload that took
    4 ms or more in the next frame. The snapshot itself stays whole: cut into bands, each band parses the page's CSS again and lays the content out again (iPad Pro 11", a section of 750
    nodes: 32 ms of main thread whole, 56 in 3 bands, 93 in 6).
    A canvas on hold (`scheduler.hold`, from `EffectHost.pause()`) takes part in none of these steps, and damage inside it stops at it.

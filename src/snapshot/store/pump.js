@@ -551,8 +551,9 @@ function startBuild(env, deps, entry, now, batch, borrowed = false) {
   // scroll damage decodes at once: while the browser animates a wheel scroll it runs rendering updates back to back and a posted task waits for the animation to end
   // (measured: the first wheel tick of a stream drawn 150-180 ms late)
   const landMs = entry.landRate === null ? 0 : (entry.landRate + LAND_DEVS * entry.landDev) * (result.url?.length ?? 0);
-  // a first build has no older picture to keep in step with the frame: urgent or not, one that took a frame by itself decodes in a later task
-  const urgent = budgetUrgent && !(entry.version === null && job.syncMs >= LONG_TASK_MS);
+  // a heavy first build (put off above) has no older picture to keep in step with the frame: urgent or not, one that took a frame by itself decodes in a later task. Not
+  // the others: on a slow machine the decodes of a page of many canvases would all wait for the last build, past the paint gate's cap (a draw that finds no picture throws)
+  const urgent = budgetUrgent && !(entry.version === null && entry.putOff && job.syncMs >= LONG_TASK_MS);
   if (deps.nextTask && !urgent && (job.syncMs >= SPLIT_DECODE_MS || env.now() - pumpStart + pumpLand + landMs >= LONG_TASK_MS) && !job.causes.includes('scroll')) {
     const later = () => { if (job.incarnation === entry.incarnation) startDecode(env, deps, job, result); else deps.host.fail(job, new Error('drawable dropped before its decode started'), 'decode'); };
     entry.decoding++;

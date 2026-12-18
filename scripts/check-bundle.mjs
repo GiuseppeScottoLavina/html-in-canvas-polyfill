@@ -261,7 +261,7 @@ const LIMITS = {
   // rewritten once for the canvases that share it
   // 386.25 -> 387.25 KB, gzip 132.5 -> 132.75 KB (2026-12-17, measured 387,014 / 132,672, +961 / +302): a first build borrows from the cost bucket and goes first, a resize
   // that keeps the raster is no damage, writes on managed layer nodes and attribute writes of the same value not observed
-  // 387.25 -> 391 KB, gzip 132.75 -> 134.25 KB (2026-12-18, measured 390,791 / 133,957, +3,777 / +1,285): canvases on hold and their pictures, a canvas that comes back with
+  // 387.25 -> 391 KB, gzip 132.75 -> 134.25 KB (2026-12-18, measured 390,801 / 133,958, +3,787 / +1,286): canvases on hold and their pictures, a canvas that comes back with
   // its source, `livefirst`, the first picture spread over frames, the mirrored rules kept per canvas
   'hic-live-polyfill.iife.min.js': { target: 150 * KB, ceiling: 391 * KB, gzip: 134.25 * KB },
   // 27 -> 27.5 KB (+432 bytes, 2026-10-14): NO_TARGET of the effects ABI (mapper chain and interposer); 27.5 -> 27.25 KB (-347 bytes): plugin ABI 1 removed (measured 27,037 / 10,540)

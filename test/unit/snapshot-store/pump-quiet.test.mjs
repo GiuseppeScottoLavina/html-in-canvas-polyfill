@@ -88,15 +88,15 @@ test('PumpHost.prepare: work done ahead fills the pump, the build starts in the 
   assert.equal(asked.length, 2);
 });
 
-test('a first build of a frame or more decodes in a later task, also in an urgent pump; control: with an older picture the urgent build decodes at once', () => {
-  for (const [version, syncMs, later] of [[null, 10, 1], [{}, 10, 0], [null, 2, 0]]) {
+test('in an urgent pump a heavy first build (put off) of a frame or more decodes in a later task; any other first build at once (their decodes would pile up behind the last build, past the cap of the paint gate), as a build with an older picture', () => {
+  for (const [version, syncMs, later, putOff] of [[null, 10, 1, true], [null, 10, 0, false], [{}, 10, 0, true], [null, 2, 0, true]]) {
     const t = setup();
-    Object.assign(t.entries[0], { version, lastNodes: 10 });
+    Object.assign(t.entries[0], { version, putOff, lastNodes: 10 });
     const tasks = [];
     t.deps.nextTask = (fn) => tasks.push(fn);
     t.deps.capture = () => { t.advance(syncMs); return { url: 'data:image/svg+xml,test' }; };
     t.pump(1010, true);
-    assert.equal(tasks.length, later, `version ${!!version}, ${syncMs} ms`);
+    assert.equal(tasks.length, later, `version ${!!version}, ${syncMs} ms, put off ${putOff}`);
     assert.equal(t.deps.jobs.size, later ? 0 : 1);
   }
 });
