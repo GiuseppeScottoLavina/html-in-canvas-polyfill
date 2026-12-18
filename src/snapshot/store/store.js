@@ -20,7 +20,7 @@ import { rasterSourceFor } from './raster-source.js';
 import { createRunawayGuard } from './runaway.js';
 import { createBackdropCache, paintTextOverlay } from './text-paint.js';
 import { createScrollCompositor } from './scroll-compose.js';
-import { allocateSurface, forkSurface, makeCanvas, sameRaster, surfaceBytes, watchSurfaceLoss } from './surfaces.js';
+import { allocateSurface, forkSurface, gridRasterScale, makeCanvas, sameRaster, surfaceBytes, watchSurfaceLoss } from './surfaces.js';
 import { newVersion, parseTransformOrigin, reviseVersion } from './versions.js';
 
 /** @typedef {import('../../contracts/types.js').CanvasRecord} CanvasRecord */
@@ -432,6 +432,9 @@ export function createSnapshotStore(env, capture, extras = {}) {
   /** @param {Entry} entry @returns {string} */
   const describe = (entry) => `${entry.el.localName ?? 'drawable'}${entry.el.id ? '#' + entry.el.id : ''}`;
 
+  /** @param {CanvasRecord} record @returns {number} the raster scale of its tiles, before the surface budgets (surfaces.js chooseScale) */
+  const rasterScale = (record) => Math.min(env.options.maxDpr, Math.max(1, gridRasterScale(record.contentBox, env.window?.devicePixelRatio ?? 0) || 1));
+
   /** @type {import('./pump.js').PumpHost} */
   const host = {
     entries: () => entries.values(),
@@ -442,13 +445,17 @@ export function createSnapshotStore(env, capture, extras = {}) {
       for (const entry of entries.values()) if (backdrops.busy(entry) || compositor.busy(entry)) return true;
       return false;
     },
+    heavy: (entry) => entry.el.getElementsByTagName('*').length > env.options.nodeBudget.soft || env.registry.all().some(({ canvas, still }) => !!still && !still.ready(rasterScale(entry.record)) && entry.el.contains(canvas)),
     prepare(entry) {
+      const scale = rasterScale(entry.record);
       let spent = 0;
       for (const { canvas, still } of env.registry.all()) {
-        if (!still || still.ready() || !entry.el.contains(canvas)) continue;
-        const t0 = env.now();
-        still.take();
-        if (still.ready() && (spent += env.now() - t0) >= PREPARE_MS) return true; // a picture that could not be made is the build's to handle
+        if (!still || still.ready(scale) || !entry.el.contains(canvas)) continue;
+        while (!still.ready(scale)) {
+          const t0 = env.now();
+          if (!still.step(scale)) break; // a picture that cannot be made is the build's to handle
+          if ((spent += env.now() - t0) >= PREPARE_MS) return true;
+        }
       }
       return false;
     },

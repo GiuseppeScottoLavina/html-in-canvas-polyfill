@@ -100,3 +100,15 @@ test('a first build of a frame or more decodes in a later task, also in an urgen
     assert.equal(t.deps.jobs.size, later ? 0 : 1);
   }
 });
+
+test('PumpHost.heavy: the first build in an urgent pump is put off once; control: an older picture, or a light drawable, is not', () => {
+  const run = (version, costEma, heavy) => {
+    const t = setup();
+    Object.assign(t.entries[0], { version, costEma, lastNodes: 10 });
+    t.deps.host.heavy = () => heavy;
+    return [t.pump(1010, true).started, t.pump(1018, true).started];
+  };
+  assert.deepEqual(run(null, null, true), [0, 1], 'the next pump builds it, urgent or not');
+  assert.deepEqual(run({}, 2, true)[0], 1);
+  assert.deepEqual(run(null, null, false)[0], 1);
+});

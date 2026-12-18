@@ -193,6 +193,8 @@ class HostRuntime {
     this.outerTold = false;
     /** the newest presented frame, and its picture while paused (still()) @type {EffectPresentationFrame|null} */ this.lastFrame = null;
     /** @type {string|null} */ this.stillUrl = null;
+    /** its share of the bitmap's size, and the reduced copy not yet encoded */ this.stillShare = 0;
+    /** @type {HTMLCanvasElement|null} */ this.stillCopy = null;
     /** the source was uploaded in the last frame and waits for its render (uploadApart) */ this.uploadedApart = false;
     this.chain = createMapperChain({ under: !!this.under });
     /** the plugins of the newest presented frame, in chain order @type {Slot[]} */ this.presentedOrder = [];
@@ -454,14 +456,22 @@ class HostRuntime {
     this.clearSettle();
     if (!this.record) return;
     this.unhold = this.deps.scheduler.hold(this.record);
-    this.record.still = { take: () => this.still(), ready: () => this.stillUrl !== null };
+    this.record.still = {
+      take: () => {
+        if (!this.hostPaused) this.stillUrl = this.stillCopy = null; // resumed: what it shows now, not kept
+        while (!this.stillUrl && this.stillStep(0));
+        return this.stillUrl;
+      },
+      ready: (scale) => !this.hostPaused || (this.stillUrl !== null && this.stillShare >= this.shareAt(scale)),
+      step: (scale) => this.stillStep(scale),
+    };
   }
 
   /** EffectHost.resume. */
   resume() {
     if (this.destroyed || !this.hostPaused) return;
     this.hostPaused = false;
-    this.stillUrl = null;
+    this.stillUrl = this.stillCopy = null;
     this.catchingUp = !!this.record;
     this.outerTold = false;
     this.unhold?.();
@@ -469,19 +479,39 @@ class HostRuntime {
     this.requestRender();
   }
 
+  /** @param {number} scale  device px per css px of the snapshot around the canvas, 0 = the whole bitmap @returns {number} the share of the bitmap's size it can show, at most 1 */
+  shareAt(scale) {
+    const { cssWidth } = this.presenter.viewport();
+    return scale > 0 && this.canvas.width > 0 ? Math.min(1, Math.round(cssWidth * scale) / this.canvas.width) : 1;
+  }
+
   /**
-   * CanvasRecord.still: what the canvas shows, for the snapshot of a canvas around it. The last frame is drawn again and read in the same task (its clock does not
-   * move: same `now`, delta 0): once presented, a WebGPU canvas may read back blank. While paused the picture is made once.
-   * @returns {string|null}
+   * CanvasRecord.still: one step towards the picture of what the paused canvas shows, for the snapshot of a canvas around it. The last frame is drawn again and read in
+   * the same task (its clock does not move: same `now`, delta 0): once presented, a WebGPU canvas may read back blank. The PNG costs by the pixel (1468 x 550: 56 ms on an
+   * iPad Pro), so a snapshot that shows fewer is given a copy of its size, read in one step and encoded in the next. Made once per pause.
+   * @param {number} scale  see shareAt @returns {boolean} a step was made; false: there is no picture to make
    */
-  still() {
-    if (this.stillUrl) return this.stillUrl;
-    if (!this.lastFrame || this.destroyed || this.recovering) return null;
-    const { canvas } = this;
-    if (this.presenter.renderChain(this.plugins.stages(), { ...this.lastFrame, delta: 0 })) return null;
-    const url = canvas.toDataURL('image/png');
-    if (this.hostPaused) this.stillUrl = url;
-    return url;
+  stillStep(scale) {
+    if (!this.stillCopy) {
+      if (!this.lastFrame || this.destroyed || this.recovering) return false;
+      if (this.presenter.renderChain(this.plugins.stages(), { ...this.lastFrame, delta: 0 })) return false;
+      const { canvas } = this, share = this.shareAt(scale);
+      this.stillShare = share;
+      if (share === 1) { this.stillUrl = canvas.toDataURL('image/png'); return true; }
+      const copy = canvas.ownerDocument.createElement('canvas');
+      copy.width = Math.round(canvas.width * share);
+      copy.height = Math.max(1, Math.round(canvas.height * share));
+      const ctx = copy.getContext('2d', { willReadFrequently: true });
+      if (!ctx) return false;
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(canvas, 0, 0, copy.width, copy.height);
+      this.stillUrl = null;
+      this.stillCopy = copy;
+      return true;
+    }
+    this.stillUrl = this.stillCopy.toDataURL('image/png');
+    this.stillCopy = null;
+    return true;
   }
 
   /**

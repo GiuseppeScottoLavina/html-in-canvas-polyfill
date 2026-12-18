@@ -76,6 +76,7 @@ const LAND_DEVS = 2;
  * @property {Element} el
  * @property {CanvasRecord} record
  * @property {number} incarnation  bumped by drop(): results of an older incarnation are discarded
+ * @property {boolean} [putOff]  its first build was put off by a frame (PumpHost.heavy)
  * @property {boolean} [topLayer]  in the top layer below its canvas when the pump last saw it: no snapshot, and the first paint does not wait for one
  * @property {Surface|null} surface
  * @property {Geometry|null} geo   geometry of `surface`
@@ -160,6 +161,7 @@ const LAND_DEVS = 2;
  * @property {(job: Job, err: unknown, stage: 'capture'|'decode') => void} fail
  * @property {(entry: Entry) => Element[]} [scrollers]  composed scrollers of the drawable (their offsets are recorded per build)
  * @property {() => number} [scrollSeq]  the scroll compositor's damage sequence number (recorded per build)
+ * @property {(entry: Entry) => boolean} [heavy]  the first build of the drawable is work for a frame of its own (many nodes, or paused canvases inside to be read)
  * @property {(entry: Entry) => boolean} [prepare]  do ahead, in this task, work the next build of the drawable would do in its own (the pictures of paused canvases inside it);
  *   true = enough for one task, the build waits for the next pump
  * @property {() => boolean} [busy]  the store has work outside the builds of this pump that lands without an event (a side build queued, a scroll page or overlay
@@ -489,6 +491,8 @@ function pumpRecord(env, deps, record, list, now, budget, out) {
       if (!first || pumpBorrowed || !state.bucket.canBorrow(budget.mainThreadShare)) { later(out, now + state.bucket.waitMs(budget.mainThreadShare)); continue; }
       borrowed = true;
     }
+    // a large drawable that just came in: its first build waits for the next frame, the browser lays it out in this one (once: a resize may keep every pump urgent)
+    if (budget.urgent && first && !entry.putOff && deps.host.heavy?.(entry)) { entry.putOff = true; later(out, now); continue; }
     if ((!budget.urgent || !entry.version) && deps.host.prepare?.(entry)) { later(out, now); continue; }
     batch ||= ++state.batchSeq;
     const spent = startBuild(env, deps, entry, now, batch, borrowed);

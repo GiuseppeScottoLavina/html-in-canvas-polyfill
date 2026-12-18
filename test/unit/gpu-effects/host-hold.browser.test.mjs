@@ -116,3 +116,24 @@ gtest('destroy() of a paused host releases the canvas: its snapshots and the out
   await sleep(300);
   assert.ok(count.built > 0);
 });
+
+gtest('the picture of a paused canvas is made once, in steps, at the size the snapshot around it shows; a finer snapshot has it made again', async (t) => {
+  const { env, $, hosts } = await scene(t);
+  const c = $('n1'), { still } = (hosts[0].pause(), env.registry.get(c));
+  const size = async (url) => { const i = new Image(); i.src = url; await i.decode(); const g = new OffscreenCanvas(i.naturalWidth, i.naturalHeight).getContext('2d'); g.drawImage(i, 0, 0); return [i.naturalWidth, i.naturalHeight, [...g.getImageData(i.naturalWidth - 4, 4, 1, 1).data].join()]; };
+  const half = 0.5 * c.width / 300;
+  let encoded = 0;
+  const { toDataURL } = HTMLCanvasElement.prototype;
+  HTMLCanvasElement.prototype.toDataURL = function spy(...a) { encoded++; return toDataURL.apply(this, a); };
+  t.cleanup(() => { HTMLCanvasElement.prototype.toDataURL = toDataURL; });
+  assert.equal(still.ready(half), false);
+  assert.equal(still.step(half), true);
+  assert.deepEqual([encoded, still.ready(half)], [0, false], 'read, not encoded yet');
+  still.step(half);
+  assert.deepEqual([encoded, still.ready(half), still.ready(half * 2)], [1, true, false]);
+  assert.deepEqual(await size(still.take()), [c.width / 2, c.height / 2, '0,0,255,255']);
+  still.step(half * 2);
+  assert.deepEqual([encoded, still.ready(half * 2)], [2, true], 'the whole bitmap takes one step');
+  assert.deepEqual(await size(still.take()), [c.width, c.height, '0,0,255,255']);
+  assert.equal(encoded, 2, 'and is kept');
+});
