@@ -3,7 +3,7 @@
  * Module: snapshot-capture (src/snapshot/capture/*). No DOM, runs in node:test.
  */
 
-import { rewriteSelectorForCanvas } from '../../util/selector-rewrite.js';
+import { replaceScope, rewriteSelectorForCanvas, scopeOf } from '../../util/selector-rewrite.js';
 
 /** @typedef {import('../../contracts/types.js').CssBundle} CssBundle */
 
@@ -153,24 +153,32 @@ export function splitSelectorList(list) {
 /**
  * Rewrite the selector list of every style rule (also nested ones and those inside @media/@layer/...).
  * @param {string} css
- * @param {(selectorList: string) => string|null} fn  return null to drop the whole rule
+ * @param {(selectorList: string, scope: string) => string|null} fn  return null to drop the whole rule; `scope`: what `:scope` stands for there (`:root` outside `@scope`)
+ * @param {string} [scope]
  * @returns {string}
  */
-export function mapSelectors(css, fn) {
-  return serializeRules(mapNodes(parseRules(css), fn));
+export function mapSelectors(css, fn, scope = ':root') {
+  return serializeRules(mapNodes(parseRules(css), fn, scope));
 }
 
-/** @param {RuleNode[]} nodes @param {(s: string) => string|null} fn @returns {RuleNode[]} */
-function mapNodes(nodes, fn) {
+/** @param {string} pre  the prelude of a grouping rule @param {string} scope  that of the rules around it @returns {string} that of the rules inside */
+function scopeInside(pre, scope) {
+  if (atName(pre) !== 'scope') return scope;
+  const open = /^\s*@scope\s*\(/i.exec(pre)?.[0].length;
+  return scopeOf(open ? pre.slice(open, skipParens(pre, open - 1) - 1) : null, scope);
+}
+
+/** @param {RuleNode[]} nodes @param {(s: string, scope: string) => string|null} fn @param {string} scope @returns {RuleNode[]} */
+function mapNodes(nodes, fn, scope) {
   /** @type {RuleNode[]} */
   const out = [];
   for (const node of nodes) {
-    if (node.k === 'group') { out.push({ ...node, kids: mapNodes(node.kids ?? [], fn) }); continue; }
+    if (node.k === 'group') { out.push({ ...node, kids: mapNodes(node.kids ?? [], fn, scopeInside(node.pre, scope)) }); continue; }
     if (node.k !== 'style') { out.push(node); continue; }
     const lead = /^\s*/.exec(node.pre)?.[0] ?? '';
-    const next = fn(node.pre.trim());
+    const next = fn(node.pre.trim(), scope);
     if (next === null) continue;
-    const body = node.body.includes('{') ? mapSelectors(node.body, fn) : node.body;
+    const body = node.body.includes('{') ? mapSelectors(node.body, fn, scope) : node.body;
     out.push({ ...node, pre: lead + next, body });
   }
   return out;
@@ -230,12 +238,12 @@ function rootSelector(sel) {
 }
 
 /**
- * html|body|:root -> .hic-root (`html body` collapses to one root).
+ * html|body|:root -> .hic-root (`html body` collapses to one root), and `:scope` outside `@scope`, which is the same element (in the snapshot it would be the <svg>).
  * @param {string} css
  * @returns {string}
  */
 export function rewriteRootSelectors(css) {
-  return mapSelectors(css, rootSelector);
+  return mapSelectors(css, (sel, scope) => rootSelector(scope === ':root' ? replaceScope(sel, scope) : sel));
 }
 
 const LINK_PSEUDO = /(?<![\\:]):(?:any-link|link)(?![\w-])/g;
@@ -462,7 +470,7 @@ export function dropUnclonableSelectors(css) {
  * @returns {string}
  */
 export function rewriteCanvasSelectors(css, canvas) {
-  return mapSelectors(css, (list) => rewriteSelectorForCanvas(list, /** @type {Element} */ (canvas), '[data-hic-root]') ?? list);
+  return mapSelectors(css, (list, scope) => rewriteSelectorForCanvas(list, /** @type {Element} */ (canvas), '[data-hic-root]', (el, compound) => el.matches(replaceScope(compound, scope))) ?? list);
 }
 
 /**

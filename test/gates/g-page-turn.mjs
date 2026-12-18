@@ -8,7 +8,8 @@
 //   reuse    the page leaves, changes its colour, its height and the place of its button, and comes back into the same canvas with the same host: the same layer, the
 //            new colour in the canvas and, in the frames before (its decode is held for 150 ms), no older picture, and a trusted click reaches the button where it is drawn now.
 //            No rule is inserted or deleted for the trip: in WebKit each one restyles the whole document
-// Positive control: no `livefirst`, the inner host not paused, a class whose rule paints, and the page not changed: every class goes red.
+//   input    a plugin that displaces the page, then another trip: until the first picture of the new visit the host maps nothing, so that a press reaches what `livefirst` shows
+// Positive control: no `livefirst`, the inner host not paused, a class whose rule paints, the page not changed, and no second trip: every class goes red.
 import { runGate, H } from './lib/gate.mjs';
 import { openRegress } from './lib/regress.mjs';
 import { compositorShot } from './lib/pixel.mjs';
@@ -60,7 +61,11 @@ runGate('G-page-turn', async (ctx) => {
   const clicks = await page.evaluate('window.__clicks');
   ctx.check('reuse: a trusted click reaches the button where it is drawn now', clicks === 1, { clicks, at, under }, 'reuse');
 
+  const shifted = await page.evaluate('window.__shift()');
+  const away = await page.evaluate('window.__away()');
+  ctx.check('input: a kept host maps no point with the picture of the last visit', shifted === 150 && away === 50, { shifted, away }, 'input');
+
   const errs = [...page.errors({ includeWarnings: false }).slice(errors0), ...(await page.evaluate('window.__errors'))];
   ctx.check('no page error', errs.length === 0, errs.slice(0, 3), 'surface');
   return { numbers: { first, swap, inner, innerPx, again, colour } };
-}, { controlClasses: ['first', 'quiet', 'reuse'] });
+}, { controlClasses: ['first', 'quiet', 'reuse', 'input'] });

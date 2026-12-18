@@ -6,7 +6,7 @@
 import { BUS } from '../contracts/events.js';
 import { isLayerElement, nativeDom } from './drawables.js';
 import { isOwnedSheet, markOwnedSheet } from './geometry-sheet.js';
-import { compoundSpec, padReplacement, rewriteSelectorForCanvas } from '../util/selector-rewrite.js';
+import { compoundSpec, hasScope, padReplacement, replaceScope, rewriteSelectorForCanvas, scopeOf } from '../util/selector-rewrite.js';
 
 /** @typedef {import('../contracts/types.js').CanvasRecord} CanvasRecord */
 /** @typedef {import('../contracts/types.js').HicEnv} HicEnv */
@@ -75,8 +75,10 @@ function twinRule(rule, canvas, matches) {
   return twins.length ? `${twins.map((t) => t.twin).join(', ')}{${rule.style.cssText}}` : null;
 }
 
-/** @param {CSSRuleList} rules @param {Element} canvas @param {string} replacement @param {string[]} out @param {Matcher} matches */
-function mirrorRules(rules, canvas, replacement, out, matches) {
+/** @param {CSSRuleList} rules @param {Element} canvas @param {string} replacement @param {string[]} out @param {Matcher} platform @param {string} [scope]  what `:scope` stands for in these rules */
+function mirrorRules(rules, canvas, replacement, out, platform, scope = ':root') {
+  /** @type {Matcher} */
+  const matches = (el, selector) => platform(el, replaceScope(selector, scope));
   for (const rule of rules) {
     if (isStyleRule(rule)) {
       const rewritten = rewriteSelectorForCanvas(rule.selectorText, canvas, replacement, matches);
@@ -84,10 +86,11 @@ function mirrorRules(rules, canvas, replacement, out, matches) {
       const twin = twinRule(rule, canvas, matches);
       if (twin) out.push(twin);
     } else if ('styleSheet' in rule && rule.styleSheet) {
-      mirrorSheet(/** @type {CSSStyleSheet} */ (rule.styleSheet), canvas, replacement, out, matches);
+      mirrorSheet(/** @type {CSSStyleSheet} */ (rule.styleSheet), canvas, replacement, out, platform);
     } else if ('cssRules' in rule && rule.cssRules) {
       const inner = /** @type {string[]} */ ([]);
-      mirrorRules(/** @type {CSSRuleList} */ (rule.cssRules), canvas, replacement, inner, matches);
+      const within = 'start' in rule ? scopeOf(/** @type {string|null} */ (rule.start), scope) : scope; // a CSSScopeRule
+      mirrorRules(/** @type {CSSRuleList} */ (rule.cssRules), canvas, replacement, inner, platform, within);
       if (inner.length) out.push(`${rule.cssText.slice(0, rule.cssText.indexOf('{'))}{${inner.join('\n')}}`);
     }
   }
@@ -160,23 +163,30 @@ export function installSelectorBridge(env, ledger) {
     if (!names || names.some((name) => !QUIET_ATTRS.has(name) || mirror?.reads(name))) mirror?.schedule(canvases ?? []);
   }, (record) => mirror?.forget(record));
 
-  /** Rewritten selectors, one per canvas where the rewrite changed something. */
-  function rewrites(/** @type {string} */ selector) {
+  /**
+   * Rewritten selectors, one per canvas where the rewrite changed something. A selector with `:scope` means something else for every node it is asked from: never kept.
+   * @param {string} selector @param {Node} from  the node the query is called on
+   */
+  function rewrites(selector, from) {
     if (bypass || !live || !QUERY_GATE.test(selector)) return [];
     const records = mounted();
     if (!records.length) return [];
+    const scoped = hasScope(selector);
     const key = `${epoch}|${records.map((r) => r.id).join(',')}|${selector}`;
-    const hit = cache.get(key);
+    const hit = scoped ? undefined : cache.get(key);
     if (hit) return hit;
+    // a query on a canvas runs on its layer (tree-facade.js)
+    const scope = scoped ? records.find((r) => r.layer?.element === from)?.canvas ?? from : from;
     bypass = true;
     /** @type {string[]} */
     const out = [];
     try {
       for (const r of records) {
-        const rewritten = rewriteSelectorForCanvas(selector, r.canvas, layerSelector(r.id));
+        const rewritten = rewriteSelectorForCanvas(selector, r.canvas, layerSelector(r.id), scoped && scope !== r.canvas ? (el, compound) => matchesWithin(el, compound, scope) : undefined);
         if (rewritten) out.push(rewritten);
       }
     } finally { bypass = false; }
+    if (scoped) return out;
     if (cache.size > 400) cache.clear();
     cache.set(key, out);
     return out;
@@ -191,9 +201,19 @@ export function installSelectorBridge(env, ledger) {
 }
 
 /**
+ * Whether `canvas` matches a compound whose `:scope` is another node. Only a combinator inside the compound (`:is(:scope > .a)`) can make it depend on where that node is, and
+ * the browser answers that as a query from the node; everywhere else `:scope` is an element that the canvas is not.
+ * @param {Element} canvas @param {string} compound @param {Node} scope @returns {boolean}
+ */
+function matchesWithin(canvas, compound, scope) {
+  if (hasScope(compound) && /[\s>+~]/.test(compound) && scope.contains(canvas)) return [.../** @type {ParentNode} */ (/** @type {unknown} */ (scope)).querySelectorAll(compound)].includes(canvas);
+  return canvas.matches(replaceScope(compound, ':not(*)'));
+}
+
+/**
  * @param {Window} win
  * @param {PatchLedger} ledger
- * @param {(selector: string) => string[]} rewrites
+ * @param {(selector: string, from: Node) => string[]} rewrites
  * @param {() => boolean} on
  * @param {() => CanvasRecord[]} records
  */
@@ -203,7 +223,7 @@ function installQueries(win, ledger, rewrites, on, records) {
     ledger.wrap(proto, 'querySelectorAll', (original) => /** @this {ParentNode} */ function querySelectorAll(/** @type {string} */ selector) {
       const base = original.call(this, selector);
       if (!on()) return base;
-      const extra = rewrites(String(selector));
+      const extra = rewrites(String(selector), this);
       if (!extra.length) return base;
       /** @type {Set<Element>} */
       const found = new Set(base);
@@ -214,7 +234,7 @@ function installQueries(win, ledger, rewrites, on, records) {
       const base = original.call(this, selector);
       if (!on()) return base;
       let best = base;
-      for (const rewritten of rewrites(String(selector))) {
+      for (const rewritten of rewrites(String(selector), this)) {
         const candidate = original.call(this, rewritten);
         if (candidate && (!best || byDocumentOrder(candidate, best) < 0)) best = candidate;
       }
@@ -223,7 +243,7 @@ function installQueries(win, ledger, rewrites, on, records) {
   }
   ledger.wrap(w.Element.prototype, 'matches', (original) => /** @this {Element} */ function matches(/** @type {string} */ selector) {
     if (original.call(this, selector)) return true;
-    return on() && rewrites(String(selector)).some((rewritten) => original.call(this, rewritten));
+    return on() && rewrites(String(selector), this).some((rewritten) => original.call(this, rewritten));
   });
   ledger.wrap(w.Element.prototype, 'closest', (original) => /** @this {Element} */ function closest(/** @type {string} */ selector) {
     const base = original.call(this, selector);
@@ -246,7 +266,7 @@ function recordAbove(el, records) {
  * @param {string} selector
  * @param {Element|null} base  native result
  * @param {Function} original  the native closest
- * @param {(selector: string) => string[]} rewrites
+ * @param {(selector: string, from: Node) => string[]} rewrites
  * @param {CanvasRecord[]} records
  * @returns {Element|null}
  */
@@ -254,8 +274,9 @@ function closestThroughLayer(el, selector, base, original, rewrites, records) {
   const record = recordAbove(el, records);
   if (!record) return base;
   const layer = /** @type {Element} */ (record.layer?.element);
-  const candidates = [layer.contains(base) && base !== layer ? base : /** @type {Element|null} */ (original.call(record.canvas, selector))];
-  for (const rewritten of rewrites(selector)) candidates.push(original.call(el, rewritten));
+  const candidates = [layer.contains(base) && base !== layer ? base : /** @type {Element|null} */ (original.call(record.canvas, replaceScope(selector, ':not(*)')))];
+  if (base && base !== layer && hasScope(selector)) candidates.push(base); // above the canvas, found with `el` as its `:scope`
+  for (const rewritten of rewrites(selector, el)) candidates.push(original.call(el, rewritten));
   /** @type {Element|null} */
   let best = null;
   for (const c of candidates) if (c && (!best || best.contains(c))) best = c;

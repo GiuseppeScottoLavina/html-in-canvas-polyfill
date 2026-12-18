@@ -195,3 +195,126 @@ gtest('a host created in the task that puts its canvas into the page, and the so
   host.pause();
   assert.equal(window[EXT.INSTALLED_KEY][EXT.EFFECTS_SEAM_KEY].env.registry.get(c).holds, 1, 'the host knows the canvas of the polyfill');
 });
+
+// ---------------------------------------------------------------------------------------------- input at a re-entry
+/** Two buttons 200 px apart on a page of 400 x 120, and a plugin that shows the page `shift` px to the left: the pixel at x is the page's x + shift. */
+async function shifted(t, { livefirst = true, more = '' } = {}) {
+  const { api, env, here, park } = setup(t);
+  const c = makeCanvas(400, 120), page = document.createElement('div');
+  if (livefirst) c.setAttribute('livefirst', '');
+  page.className = 'page';
+  page.setAttribute('drawable', '');
+  page.style.cssText = 'position:relative;width:400px;height:120px';
+  page.innerHTML = '<button id="a" style="position:absolute;left:20px;top:40px;width:80px;height:40px">A</button><button id="b" style="position:absolute;left:220px;top:40px;width:80px;height:40px">B</button>' + more;
+  const state = { shift: 200, clicks: [], frames: 0 };
+  const onClick = (e) => state.clicks.push(e.target.id || e.target.localName);
+  document.addEventListener('click', onClick, true); // not on the window: what the page adds there before the host runs ahead of the click guard
+  t.cleanup(() => document.removeEventListener('click', onClick, true));
+  const def = api.definePlugin({ type: 'shift', apiVersion: 2, version: 1, create: () => ({
+    spatial: true,
+    render(f) { f.encoder.beginRenderPass({ colorAttachments: [{ view: f.destinationView, loadOp: 'clear', storeOp: 'store' }] }).end(); },
+    captureInputMapper() { const s = state.shift; return (p) => ({ x: p.x + s, y: p.y }); },
+  }) });
+  c.addEventListener(EVENTS.EFFECT_FRAME, () => state.frames++);
+  here.append(c); c.append(page);
+  await frames(2);
+  const host = await api.createHost(c, page, OPTS);
+  t.cleanup(() => host.destroy());
+  await settled(c, () => { void host.addPlugin(def, {}); page.style.color = 'rgb(1, 2, 3)'; });
+  return {
+    api, env, host, c, page, state, here, park,
+    at: (x) => host.mapPoint({ x, y: 60 })?.x,
+    fire(type, x) {
+      const r = c.getBoundingClientRect(), init = { bubbles: true, cancelable: true, composed: true, clientX: r.left + x, clientY: r.top + 60 };
+      const el = document.elementFromPoint(init.clientX, init.clientY);
+      el.dispatchEvent(type === 'click' ? new MouseEvent(type, { ...init, detail: 1 }) : new PointerEvent(type, { ...init, pointerId: 1, pointerType: 'mouse', isPrimary: true, button: 0, buttons: type === 'pointerup' ? 0 : 1 }));
+      return el;
+    },
+    /** what a press of the mouse clicks: the browser sends its own click to the element it hit */
+    click(x) { state.clicks.length = 0; for (const type of ['pointerdown', 'pointerup', 'click']) this.fire(type, x); return [...state.clicks]; },
+    async away() { host.pause(); park.append(page); c.remove(); await sleep(120); },
+    back() { here.append(c); c.append(page); host.resume(); },
+  };
+}
+
+gtest('input at a re-entry: no map of the last visit, for mapPoint, and for a press, until the first frame with the new picture', async (t) => {
+  const s = await shifted(t);
+  assert.equal(s.at(60), 260, 'the first visit shows B at A');
+  assert.deepEqual(s.click(60), ['b'], 'and a press there clicks it');
+  await s.away();
+  s.state.shift = 0;
+  const frame = s.state.frames;
+  s.back();
+  await null; await null;
+  assert.equal(s.state.frames, frame, 'no frame yet');
+  assert.equal(s.at(60), 60);
+  assert.deepEqual(s.click(60), ['a'], 'the HTML that livefirst shows gets its own click, once');
+  assert.deepEqual(s.click(260), ['b']);
+  await settled(s.c, () => { s.page.style.color = 'rgb(3, 2, 1)'; });
+  assert.equal(s.at(60), 60);
+  assert.deepEqual(s.click(60), ['a']);
+});
+
+gtest('a frame without the new picture maps nothing: what is under the pointer is the HTML where it lies; the frame with the picture maps again', async (t) => {
+  const s = await shifted(t, { more: `<div style="position:absolute;top:100px;height:20px;overflow:hidden">${'<i>x</i> '.repeat(1200)}</div>` }); // a picture that takes more than a frame
+  s.park.append(s.page); // the canvas stays, its host runs
+  await sleep(120);
+  const seen = [];
+  s.c.addEventListener(EVENTS.EFFECT_FRAME, (e) => queueMicrotask(() => seen.push([e.detail.sourceVersion !== null, s.at(60), s.click(60).join()])));
+  s.c.append(s.page);
+  for (let i = 0; i < 200 && !seen.some(([picture]) => picture); i++) await frames(1);
+  const blank = seen.filter(([picture]) => !picture), drawn = seen.filter(([picture]) => picture);
+  assert.ok(blank.length > 0, 'control: frames were presented before the picture');
+  assert.deepEqual(blank.filter(([, x, clicked]) => x !== 60 || clicked !== 'a'), []);
+  assert.ok(drawn.length > 0);
+  assert.deepEqual(drawn.filter(([, x, clicked]) => x !== 260 || clicked !== 'b'), []);
+});
+
+gtest('a press that began before the re-entry ends in nothing: no click, neither where it was shown nor where the browser hit', async (t) => {
+  const s = await shifted(t);
+  assert.equal(s.fire('pointerdown', 60).id, 'a', 'the browser hits A, the picture shows B');
+  await s.away();
+  s.back();
+  await null; await null;
+  s.state.clicks.length = 0;
+  s.fire('pointerup', 60); s.fire('click', 60);
+  assert.deepEqual(s.state.clicks, [], 'neither A, nor B of the last visit');
+  assert.deepEqual(s.click(60), ['a'], 'the next press is a press like any other');
+});
+
+gtest('without livefirst nothing is shown before the first picture, and a re-entry clicks what a new host would', async (t) => {
+  const s = await shifted(t, { livefirst: false });
+  await s.away();
+  s.back();
+  await null; await null;
+  const again = s.click(60);
+  s.host.destroy();
+  const s2 = { c: makeCanvas(400, 120) };
+  const copy = /** @type {HTMLElement} */ (s.page.cloneNode(true));
+  s.here.replaceChildren(s2.c); s2.c.append(copy);
+  await null; await null;
+  const r = s2.c.getBoundingClientRect();
+  const fresh = document.elementFromPoint(r.left + 60, r.top + 60);
+  assert.deepEqual(again, [fresh.id || fresh.localName]);
+});
+
+gtest('a canvas taken out and back with its source inside starts over too; pause() and resume() with the source in place keep the map', async (t) => {
+  const s = await shifted(t);
+  s.host.pause();
+  s.state.shift = 0;
+  assert.equal(s.at(60), 260, 'paused: the canvas shows its last frame');
+  assert.deepEqual(s.click(60), ['b']);
+  const frame = s.state.frames;
+  s.host.resume();
+  assert.equal(s.state.frames, frame);
+  assert.equal(s.at(60), 260, 'resumed, not yet drawn: still that frame');
+  assert.deepEqual(s.click(60), ['b']);
+  s.state.shift = 200;
+  await settled(s.c, () => { s.page.style.color = 'rgb(5, 5, 5)'; });
+  // the content attribute off and on: unmounted and mounted again (HostRuntime.remounted)
+  s.c.removeAttribute('content');
+  await frames(2);
+  s.c.setAttribute('content', 'drawable');
+  await null; await null;
+  assert.equal(s.at(60), 60, 'mounted again: no picture, no map');
+});

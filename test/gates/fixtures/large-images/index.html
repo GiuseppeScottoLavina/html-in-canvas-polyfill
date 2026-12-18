@@ -1,0 +1,45 @@
+<!doctype html><meta charset="utf-8"><title>G-xbrowser images</title>
+<!-- G-xbrowser images (test/xbrowser/scenarios.mjs): one canvas per kind of picture inside a drawable, 640 x 400, and one of 300 x 200. WebKit decodes a bitmap of more than
+     128,000 pixels after it painted the box, off the main thread, and a snapshot is painted once: the picture was missing from it for good. Every paint logs what the canvas
+     shows in the middle of the picture. No DOM change follows the first picture. -->
+<script>
+  for (const src of (new URLSearchParams(location.search).get('bundle') || '').split(',').filter(Boolean)) document.write('<script src="' + src + '"><\/script>');
+</script>
+<style>body { margin: 0; background: #fff; } canvas, iframe { display: block; border: 0; } .src { width: 640px; height: 400px; background: #fff; }</style>
+<div id="at"></div>
+<script>
+  const W = 640, H = 400;
+  const bitmap = (i, w = W, h = H) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'); g.fillStyle = `rgb(200,30,${i})`; g.fillRect(0, 0, w, h); return c; };
+  const image = async (url) => { const e = new Image(); e.src = url; await e.decode(); return e; };
+  const KINDS = {
+    small: (i) => image(bitmap(i, 300, 200).toDataURL()),
+    png: (i) => image(bitmap(i).toDataURL()),
+    jpeg: (i) => image(bitmap(i).toDataURL('image/jpeg', 0.9)),
+    canvas: (i) => bitmap(i),
+    poster: (i) => { const v = document.createElement('video'); v.width = W; v.height = H; v.poster = bitmap(i).toDataURL(); return v; },
+    frame: async (i) => { const f = document.createElement('iframe'); f.width = W; f.height = H; f.srcdoc = `<body style="margin:0"><img style="display:block" src="${bitmap(i).toDataURL()}">`; document.body.append(f); await new Promise((r) => { f.onload = r; }); return f; },
+  };
+  window.__images = { log: {}, errors: [], done: false };
+  addEventListener('error', (e) => window.__images.errors.push(e.message));
+  (async () => {
+    let i = 0;
+    for (const [kind, make] of Object.entries(KINDS)) {
+      i += 20;
+      const c = document.createElement('canvas'), d = document.createElement('div'), log = (window.__images.log[kind] = []);
+      c.width = W; c.height = H; c.style.cssText = `width:${W}px;height:${H}px`;
+      c.setAttribute('content', 'drawable');
+      d.setAttribute('drawable', ''); d.className = 'src';
+      d.append(await make(i));
+      const g = c.getContext('2d', { willReadFrequently: true });
+      c.onpaint = () => {
+        g.reset();
+        try { g.drawElementImage(d, 0, 0); } catch (e) { if (e.name !== 'InvalidStateError') window.__images.errors.push(`${kind}: ${e.name}`); return; }
+        log.push([...g.getImageData(100, 100, 1, 1).data].slice(0, 3));
+      };
+      c.append(d);
+      document.getElementById('at').replaceChildren(c);
+      for (let n = 0; n < 30 && !log.some((p) => p[0] > 150 && p[1] < 90); n++) await new Promise((r) => setTimeout(r, 50));
+    }
+    window.__images.done = true;
+  })().catch((e) => { window.__images.errors.push(String(e)); window.__images.done = true; });
+</script>

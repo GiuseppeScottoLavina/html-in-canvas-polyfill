@@ -73,5 +73,20 @@ html.paint #page p{color:rgb(0,90,0)}
     Object.defineProperty(P, 'complete', { ...complete, get: () => false });
     P.decode = function slow() { return new Promise((r) => setTimeout(r, 150)).then(() => { Object.defineProperty(P, 'complete', complete); P.decode = decode; return decode.call(this); }); };
   };
+  // a plugin that shows the page 100 px to the left; `window.__away()` is a trip out of the canvas and back in, seen before the first picture of the new visit
+  window.__shift = async () => {
+    const def = HTMLInCanvasEffects.definePlugin({ type: 'shift', apiVersion: 2, version: 1, create: () => ({ spatial: true,
+      render(f) { f.encoder.beginRenderPass({ colorAttachments: [{ view: f.destinationView, loadOp: 'clear', storeOp: 'store' }] }).end(); },
+      captureInputMapper: () => (p) => ({ x: p.x + 100, y: p.y }) }) });
+    await host.addPlugin(def, {});
+    page.style.color = 'rgb(1,1,1)';
+    await new Promise((r) => setTimeout(r, 500));
+    return host.mapPoint({ x: 50, y: 50 }).x;
+  };
+  window.__away = async () => {
+    if (!control) { window.__out(); await new Promise((r) => setTimeout(r, 200)); page.setAttribute('drawable', ''); stage.append(canvas); canvas.append(page); host.resume(); }
+    await null;
+    return host.mapPoint({ x: 50, y: 50 }).x;
+  };
   window.__change = () => { page.style.background = 'rgb(20,160,90)'; page.style.height = '260px'; $('go').style.top = '140px'; };
 </script></body></html>

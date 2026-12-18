@@ -256,7 +256,9 @@ if (!docsOnly) {
   //   re-entry of a source (src/effects/effect-host.js, gpu-presenter.js, src/util/held-layers.js, src/schedule/scheduler.js hold, the observers, api/canvas-registry.js
   //   retain, api/geometry.js), `livefirst` (src/live/live-layer.js, presentation.js), the first picture spread over frames (src/snapshot/store/pump.js, store.js),
   //   the mirrored rules kept per canvas (src/live/selector-bridge.js), the geometry rule of an element that comes back (geometry-apply.js)
-  if (total > 18732) problems.push(`G-size: core is ${total} code lines (> 18732)`);
+  // 18732 -> 18784 (2026-12-18, measured 18,784, +52): `:scope` in queries, rules and the clone (src/util/selector-rewrite.js, live/selector-bridge.js, capture/css-rewrite.js), the
+  //   input of a host whose source comes back (src/effects/), images decoded in the paint of a WebKit snapshot (capture/svg-builder.js)
+  if (total > 18784) problems.push(`G-size: core is ${total} code lines (> 18784)`);
   console.log(`checked ${files.length} files, ${total} code lines (comments and blanks not counted)`);
 
   // G-plugins: every folder of plugins/ (the template included, the shared test kit excluded) satisfies the folder contract of plugins/README.md

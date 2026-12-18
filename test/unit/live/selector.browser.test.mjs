@@ -1,4 +1,4 @@
-import { test, assert, frames, microtasks } from '/test/unit/lib/t.js';
+import { test, assert, fixture, frames, microtasks } from '/test/unit/lib/t.js';
 import { setup, page } from '/test/unit/live/lib.mjs';
 import { BUS } from '/src/contracts/events.js';
 import { installSelectorBridge, buildMirroredCss } from '/src/live/selector-bridge.js';
@@ -254,4 +254,80 @@ test('a canvas that comes, goes or changes a class has its own rules made again,
   a.className = 'a';
   await frames(1);
   assert.equal(color(b), 'rgb(9, 0, 0)', 'a rule inserted by script');
+});
+
+// ---------------------------------------------------------------------------------------------- :scope
+/** #box > canvas > #child, with a second canvas-less twin of the same shape (`div` in place of the canvas): what the browser answers there is what must come out here. */
+function scopeScene(t) {
+  const s = setup({ t });
+  const root = fixture('<div id="box" class="card"><canvas id="cv" class="cv" content="drawable" style="display:block;width:100px;height:50px"><div id="child" class="x" drawable><b id="deep">Hi</b></div></canvas></div>');
+  const twin = fixture('<div id="box2" class="card"><div id="cv2" class="cv"><div id="child2" class="x"><b id="deep2">Hi</b></div></div></div>');
+  const canvas = /** @type {HTMLCanvasElement} */ (root.querySelector('#cv'));
+  const r = s.managed(canvas);
+  const off = installSelectorBridge(s.env, s.ledger);
+  t.cleanup(off);
+  return { s, r, canvas, root, twin, $: (/** @type {string} */ id) => /** @type {Element} */ (document.getElementById(id)) };
+}
+
+test(':scope in a query is the node it is called on, not the canvas: the answers of the same tree without a canvas', async (t) => {
+  const { $ } = scopeScene(t);
+  assert.equal($('box').querySelector(':scope > #child'), null);
+  assert.equal($('box').querySelector(':scope > .cv > #child'), $('child'));
+  assert.equal($('box').querySelector(':scope > canvas > #child'), $('child'));
+  assert.equal($('cv').querySelector(':scope > #child'), $('child'), 'the canvas is the scope');
+  assert.equal($('cv').querySelector('.cv:scope > #child'), $('child'));
+  const lists = [':scope > .x', ':scope .x', ':scope > .cv > .x', ':scope > .cv .x', ':is(:scope) > .x', ':is(:scope) .x', ':not(:scope) > .x', ':not(:scope) > .cv > .x', ':where(.cv:not(:scope)) > .x', ':is(:scope, .cv) > .x',
+    ':is(:scope > .cv) > .x', ':is(.nope :scope > .cv) > .x', ':is(:scope.card > .cv) .x', ':scope > .x > b', '.cv:scope > .x', '.cv[title=":scope"] > .x', '.cv:not([title=":scope"]) > .x', ':SCOPE > .x', ':scope > .cv > .x, :scope > b'];
+  const ids = (/** @type {Iterable<Element>} */ found) => [...found].map((e) => e.id.replace('2', ''));
+  for (const from of ['box', 'cv', 'child', 'deep']) {
+    for (const list of lists) {
+      assert.deepEqual(ids($(from).querySelectorAll(list)), ids($(`${from}2`).querySelectorAll(list)), `#${from}.querySelectorAll('${list}')`);
+      assert.equal($(from).querySelector(list)?.id ?? null, $(`${from}2`).querySelector(list)?.id.replace('2', '') ?? null, `#${from}.querySelector('${list}')`);
+      if (from === 'cv') continue; // what the canvas itself answers to matches() and closest() is the browser's own
+      assert.equal($(from).matches(list), $(`${from}2`).matches(list), `#${from}.matches('${list}')`);
+      assert.equal($(from).closest(list)?.id ?? null, $(`${from}2`).closest(list)?.id.replace('2', '') ?? null, `#${from}.closest('${list}')`);
+    }
+  }
+  for (const list of [':scope', ':not(:scope)', '.cv > :scope', '.cv :scope', '.card:has(:scope)', ':scope > .x', '.x:scope']) {
+    for (const from of ['child', 'deep']) {
+      assert.equal($(from).matches(list), $(`${from}2`).matches(list), `#${from}.matches('${list}')`);
+      assert.equal($(from).closest(list)?.id ?? null, $(`${from}2`).closest(list)?.id.replace('2', '') ?? null, `#${from}.closest('${list}')`);
+    }
+  }
+  // the document: :scope is the root element
+  assert.equal(document.querySelector(':scope > #child'), null);
+  assert.equal(document.querySelector(':scope > body .cv > #child'), $('child'));
+  assert.equal(document.querySelector(':is(:scope .cv) > #child'), $('child'));
+});
+
+test('the same selector asked from two places gets two answers: none is kept for the other', async (t) => {
+  const { $ } = scopeScene(t);
+  const list = ':is(:scope > .cv) > .x';
+  for (let i = 0; i < 2; i++) {
+    assert.equal($('box').querySelector(list), $('child'));
+    assert.equal(/** @type {Element} */ ($('box').parentElement).querySelector(list), null);
+    assert.equal($('child').matches(list), false);
+  }
+});
+
+test(':scope in a stylesheet: the root element outside @scope, the scoping root inside; never the canvas by itself', async (t) => {
+  const { s, r, $ } = scopeScene(t);
+  const style = document.createElement('style');
+  style.textContent = `
+    :scope > .x { color: rgb(200, 0, 0); }
+    :scope .cv > .x { background-color: rgb(0, 100, 0); }
+    :is(:scope) > .x { outline-color: rgb(200, 0, 0); }
+    @scope (.card) {
+      :scope > .x { border-top-color: rgb(200, 0, 0); }
+      :scope > .cv > .x { border-left-color: rgb(0, 100, 0); }
+      @scope (:scope > .cv) { :scope > .x { border-right-color: rgb(1, 2, 3); } }
+    }`;
+  document.head.append(style);
+  t.cleanup(() => style.remove());
+  s.bus.emit('canvas:mounted', { record: r });
+  await microtasks();
+  const [mine, plain] = [getComputedStyle($('child')), getComputedStyle($('child2'))];
+  for (const p of ['color', 'backgroundColor', 'outlineColor', 'borderTopColor', 'borderLeftColor']) assert.equal(mine[p], plain[p], p);
+  assert.equal(mine.backgroundColor, 'rgb(0, 100, 0)', 'control: the rules that reach through the canvas do');
+  assert.equal(mine.borderLeftColor, 'rgb(0, 100, 0)');
 });

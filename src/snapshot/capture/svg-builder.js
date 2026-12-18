@@ -114,6 +114,17 @@ export function encodeSvgDataUrl(svg) {
 }
 
 /**
+ * WebKit decodes a bitmap of more than 512,000 bytes (128,000 pixels, whatever the size of the file) off the main thread, after it painted the box without it, and asks for
+ * another paint. An SVG image is painted once, into the surface: the picture was missing from the snapshot until the next build, and from that one too (Safari 27.2 on macOS, with
+ * or without a wait after the SVG's own decode(), and with the same picture decoded by the page). `decoding="sync"` has an <img> decoded in the paint that needs it.
+ * @param {Element} root  the clone, about to be serialised
+ */
+export function decodeInPaint(root) {
+  if (currentEngine().engine !== 'webkit') return;
+  for (const img of root.querySelectorAll('img')) img.setAttribute('decoding', 'sync');
+}
+
+/**
  * viewBox crops the damage rect at scale s; layout at physical-pixel scale through zoom:s inside the image; percent-encoded data:image/svg+xml;charset=utf-8.
  * `crop` is relative to the top-left of the frame (the laid-out root); `root` gets its zoom written here.
  * @param {Element} root
@@ -136,6 +147,7 @@ export function buildSvgDataUrl(root, css, crop, frame, scale, simpleCss = null,
     /** @type {HTMLElement} */ (root).style.setProperty('transform', transform, 'important');
     /** @type {HTMLElement} */ (root).style.setProperty('transform-origin', '0 0', 'important');
   }
+  decodeInPaint(root);
   const markup = new XMLSerializer().serializeToString(root);
   const usedCss = simpleCss !== null && simpleFontMarkup(markup, extraCss) ? simpleCss + extraCss : css;
   const url = encodeSvgDataUrl(buildSvgMarkup(markup, usedCss, crop, frame, scale, mode, rootFont));

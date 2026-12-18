@@ -4,9 +4,11 @@
 canvas .q{background:rgb(200,0,0)}
 canvas[height="210"] .q{background:rgb(0,150,0)}
 canvas.late .q{background:rgb(200,0,0)}
+:scope > div > .q{background:rgb(90,0,90)}
+@scope (#holder){:scope > div > .q{background:rgb(90,0,90)}}
 body{margin:8px;background:#fff} canvas{display:block;width:300px;height:100px;margin-bottom:8px} .q{display:block;width:120px;height:60px}
 </style></head><body>
-<canvas id="a" width="300" height="100" content="drawable"><div drawable><i class="q"></i></div></canvas>
+<div id="holder"><canvas id="a" width="300" height="100" content="drawable"><div drawable><i class="q"></i></div></canvas></div>
 <script>
   window.__paints = 0; window.__errors = [];
   const paint = (canvas) => { const ctx = canvas.getContext('2d'); canvas.onpaint = () => { if (canvas.id === 'a') window.__paints++; ctx.reset(); try { ctx.drawElementImage(canvas.firstElementChild, 0, 0); } catch (e) { window.__errors.push(canvas.id + ':' + e.name); } }; };
@@ -16,6 +18,8 @@ body{margin:8px;background:#fff} canvas{display:block;width:300px;height:100px;m
   const turn = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
   window.__live = (id) => getComputedStyle(document.getElementById(id).querySelector('.q')).backgroundColor;
   window.__drawn = (id) => 'rgb(' + [...document.getElementById(id).getContext('2d').getImageData(20, 20, 1, 1).data].slice(0, 3).join(', ') + ')';
+  // `:scope` is the node a query is called on: the holder reaches the element through the canvas only
+  window.__scope = (from) => [':scope > div > .q', ':scope > canvas > div > .q'].map((list) => document.getElementById(from).querySelectorAll(list).length);
   // how often the rules of the author's sheet are read while the canvas is resized in width (no selector names `width` or `style`)
   window.__resizeReads = async () => {
     const d = Object.getOwnPropertyDescriptor(CSSStyleSheet.prototype, 'cssRules');

@@ -6,9 +6,9 @@
 //   listbox     a listbox select under the canvas is scrolled to its selected option exactly as the engine scrolls the same select on the plain page (scrollTop within 0.01 px),
 //               one of fractional height among them (Chrome for Android, DPR 2.625: a scale read from the rounded offsetHeight scrolled it 34.78 px instead of 34)
 //   rules       rules that name the canvas (no twin: the page declares the colours): one that reads its `height` attribute follows a resize, a resize that no rule reads
-//               reads no rule of the page, and a canvas that arrives after a rule was edited unseen is drawn with the rules of that moment
+//               reads no rule of the page, `:scope` (in a query, in a rule, in an @scope rule) is never the canvas unless the canvas is asked, and a canvas that arrives after a rule was edited unseen is drawn with the rules of that moment
 // Positive control: a black renderer (pixel pages), a sibling inserted after the canvas (layout pages), the redraw skipped on the polyfill page only (child canvas),
-// the polyfill page's listboxes scrolled 2 css px further (listbox), the resize and the rule edit skipped (rules).
+// the polyfill page's listboxes scrolled 2 css px further (listbox), the resize and the rule edit skipped, the canvas asked in place of its parent (rules).
 import { runGate, H } from './lib/gate.mjs';
 import { compareToTwin, dumpFailure } from './lib/pixel.mjs';
 import { REGRESS, openRegress, regressUrl } from './lib/regress.mjs';
@@ -79,9 +79,11 @@ async function canvasRules(ctx, numbers) {
   await page.evaluate(`window.__late(${!ctx.control})`);
   await H.sleep(700);
   const late = await state('b');
+  const scope = await page.evaluate(`window.__scope('${ctx.control ? 'a' : 'holder'}')`);
   const errors = await page.evaluate('window.__errors');
-  numbers.canvasRules = { start, reads, resized, late, errors };
+  numbers.canvasRules = { start, scope, reads, resized, late, errors };
   ctx.check('canvas rules: a rule that names the canvas reaches the layer and the picture', start.live === 'rgb(200, 0, 0)' && start.drawn === start.live, start, 'rules-start');
+  ctx.check('canvas rules: `:scope` in a query is the node it is called on, not the canvas', scope[0] === 0 && scope[1] === 1, { scope }, 'rules');
   ctx.check('canvas rules: a resize that no selector reads reads no rule of the page (and another attribute does)', reads.resize === 0 && reads.control > 0, reads, 'rules-cost');
   ctx.check('canvas rules: a rule that reads the height attribute follows canvas.height', resized === 'rgb(0, 150, 0)', { resized }, 'rules');
   ctx.check('canvas rules: a canvas that arrives after a rule was edited unseen is drawn with the edited rule', late.live === 'rgb(0, 0, 200)' && late.drawn === late.live && errors.length === 0, { ...late, errors }, 'rules');
