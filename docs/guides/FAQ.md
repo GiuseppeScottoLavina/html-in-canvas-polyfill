@@ -139,7 +139,7 @@ It is a stable release of a polyfill for a proposed standard (`1.1.0` on npm; a 
 
 What is tested:
 
-- 893 unit tests in Node and 1,382 in headless Chrome, with type, module-boundary and bundle-size checks;
+- 896 unit tests in Node and 1,399 in headless Chrome, with type, module-boundary and bundle-size checks;
 - 21 browser gates in real Chrome (19 of them headed) that compare the canvas with the plain page or with native Chrome (pixels, hit testing, typing, resizing, scrolling and its cadence, the accessibility tree), each with a positive control;
 - a gate that runs mode `native-bridged` end to end over the earlier draft of Chrome 154 and 155 (G-bridged-translation);
 - a mutation suite of 111 seeded bugs, every one of which must be caught;
