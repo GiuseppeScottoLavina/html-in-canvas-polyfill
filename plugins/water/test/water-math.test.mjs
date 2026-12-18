@@ -9,6 +9,14 @@ import { HDR_PEAK, SHOULDER_WGSL } from '../../_lib/hdr.js';
 
 contractTest(import.meta.url);
 
+// performance.now() stands still during a test (the plugin's clock too): the tests give every frame its time, so the age of a drop in a frame is the
+// one written in the test. On the running clock a pause of the machine between an event and its frame changed it: 8 ms are one simulation step, and
+// the same drop was then 5.56 css px deep instead of 6.73 (1 failure in CI). A busy wait in a test must read another clock (process.hrtime).
+test.beforeEach((t) => {
+  const held = performance.now();
+  /** @type {import('node:test').TestContext} */ (t).mock.method(performance, 'now', () => held);
+});
+
 // ---- an independent oracle: the centred cubic B-spline basis, its gradient by central differences, the ambient waves by central differences ----
 const B3 = (t) => { const a = Math.abs(t); return a < 1 ? 2 / 3 - a * a + (a * a * a) / 2 : a < 2 ? ((2 - a) ** 3) / 6 : 0; };
 /** height of the B-spline surface at padded grid coordinate (gx, gy) */
@@ -951,7 +959,6 @@ test('the action drop with swell: true raises one broad ring with a crown on the
   assert.ok(crown > 5, `a crown of more than 5 css px (${crown.toFixed(2)})`);
   w.handle.remove();
   const c = await handleOf();
-  // its own time: created later than t0 (more than 10 ms later on a slow runner), a frame at t0 + 10 would come before its drop (1 failure on Windows)
   const t1 = performance.now();
   c.handle.trigger('drop', { point: { x: 200, y: 150 }, strength: 2 });
   c.inst.render(c.frame(t1 + 10));
