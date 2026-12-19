@@ -115,8 +115,8 @@ export function encodeSvgDataUrl(svg) {
 
 /**
  * WebKit decodes a bitmap of more than 512,000 bytes (128,000 pixels, whatever the size of the file) off the main thread, after it painted the box without it, and asks for
- * another paint. An SVG image is painted once, into the surface: the picture was missing from the snapshot until the next build, and from that one too (Safari 27.2 on macOS, with
- * or without a wait after the SVG's own decode(), and with the same picture decoded by the page). `decoding="sync"` has an <img> decoded in the paint that needs it.
+ * another paint. An SVG image is painted once, into the surface: the picture was missing from the snapshot, for good on a page where nothing changes afterwards (Safari 27.2 on
+ * macOS; a wait after the SVG's own decode() and an Image of the page with the same picture do not help). `decoding="sync"` has an <img> decoded in the paint that needs it.
  * @param {Element} root  the clone, about to be serialised
  */
 export function decodeInPaint(root) {
