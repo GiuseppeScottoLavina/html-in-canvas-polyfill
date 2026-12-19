@@ -67,8 +67,8 @@ Sizes of the last build. This block is rewritten by `npm run build` from `dist/s
 |---|---|---|
 | `hic-live-polyfill.iife.js` | 775,852 | 197,456 |
 | `hic-live-polyfill.iife.min.js` | 391,848 | 134,359 |
-| `hic-live-effects.iife.js` | 106,624 | 27,823 |
-| `hic-live-effects.iife.min.js` | 52,068 | 17,825 |
+| `hic-live-effects.iife.js` | 106,591 | 27,818 |
+| `hic-live-effects.iife.min.js` | 52,038 | 17,819 |
 | `hic-live-native-bridge.iife.js` | 31,689 | 8,332 |
 | `hic-live-native-bridge.iife.min.js` | 14,067 | 5,115 |
 | `hic-live-engines.iife.js` | 76,503 | 22,782 |
@@ -78,9 +78,9 @@ Sizes of the last build. This block is rewritten by `npm run build` from `dist/s
 | `hic-live-worker.iife.js` | 18,256 | 5,470 |
 | `hic-live-worker.iife.min.js` | 9,181 | 3,689 |
 | `hic-live-loader.iife.js` | 30,747 | 9,231 |
-| `hic-live-loader.iife.min.js` | 17,510 | 6,353 |
-| `esm/index.js` | 43,668 | 14,991 |
-| `esm/effects.js` | 94,930 | 25,328 |
+| `hic-live-loader.iife.min.js` | 17,510 | 6,354 |
+| `esm/index.js` | 43,668 | 14,992 |
+| `esm/effects.js` | 94,899 | 25,322 |
 | `esm/native-bridge.js` | 23,215 | 6,077 |
 | `esm/worker.js` | 7,056 | 2,436 |
 | `esm/loader.js` | 4,976 | 1,829 |
