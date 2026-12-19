@@ -205,11 +205,41 @@ export function padReplacement(replacement, original) {
     + ':not(hic-pad)'.repeat(Math.max(0, want[2] - have[2]));
 }
 
+// ---------------------------------------------------------------------------------------------- :scope
+/** @param {string} selector @returns {boolean} it may name `:scope` (also true for one inside a string) */
+export const hasScope = (selector) => /:scope(?![\w-])/i.test(selector);
+
+/**
+ * PURE. Every `:scope` of a selector (not one inside a string or an attribute selector) replaced by `by`. A canvas that is asked whether it matches a compound is its own `:scope`,
+ * which is right in a query on the canvas only: elsewhere it is the node the query is called on, and in a stylesheet the scoping root of `@scope`, or `:root` outside one.
+ * @param {string} selector @param {string} by @returns {string}
+ */
+export function replaceScope(selector, by) {
+  if (!hasScope(selector)) return selector;
+  let out = '';
+  let from = 0;
+  for (let i = 0; i < selector.length; i++) {
+    const c = selector[i];
+    if (c === '\\') i++;
+    else if (c === '"' || c === "'") i = skipString(selector, i);
+    else if (c === '[') i = skipGroup(selector, i);
+    else if (c === ':' && /^:scope(?![\w-])/i.test(selector.slice(i, i + 7))) {
+      out += selector.slice(from, i) + by;
+      from = i + 6;
+      i = from - 1;
+    }
+  }
+  return out + selector.slice(from);
+}
+
+/** What `:scope` stands for in a stylesheet: `outer` is that of the rules around the `@scope`, `start` its scope start (none: the parent of the style element, never a canvas of the light tree). @param {string|null|undefined} start @param {string} outer @returns {string} */
+export const scopeOf = (start, outer) => (start ? `:is(${replaceScope(start, outer)})` : ':not(*)');
+
 // ---------------------------------------------------------------------------------------------- pure rewriter
 /**
  * PURE. Split the selector list at top-level commas, each complex selector into compounds at combinators (respect (), [], strings, escapes); replace every compound that sits before a descendant or child combinator
  * and for which canvas.matches(compound) is true by `replacement`.
- * Returns null when nothing changed. Sibling combinators after the canvas, and the subject compound, are left alone (limitation).
+ * A selector with several such compounds is given once per compound, each time with that one replaced. Returns null when nothing changed. Sibling combinators after the canvas, and the subject compound, are left alone (limitation).
  * SPECIFICITY IS PRESERVED: the replacement compound is padded with `:not(.hic-pad)` per missing class-level unit (and `:not(#hic-pad)` per id unit) so `canvas.chart .x` (0,2,1) keeps outranking `.x` after the rewrite. Pure and unit-tested.
  * @param {string} selector
  * @param {Element} canvas
@@ -221,20 +251,18 @@ export function rewriteSelectorForCanvas(selector, canvas, replacement, matches 
   const members = parseList(selector);
   if (!members) return null;
   let changed = false;
-  const list = members.map(({ text: complex, parts }) => {
+  const list = members.flatMap(({ text: complex, parts }) => {
     if (!parts) return complex;
-    let touched = false;
-    const compounds = parts.compounds.map((compound, i) => {
-      if (!leads(parts.combinators[i])) return compound;
-      let hit = false;
-      try { hit = matches(canvas, compound); } catch { /* pseudo-element or unsupported syntax: leave it */ }
-      if (!hit) return compound;
-      touched = true;
-      return padReplacement(replacement, compound);
+    const { compounds, combinators } = parts;
+    const hits = compounds.flatMap((compound, i) => {
+      if (!leads(combinators[i])) return [];
+      try { return matches(canvas, compound) ? [i] : []; } catch { return []; /* pseudo-element or unsupported syntax: leave it */ }
     });
-    if (!touched) return complex;
+    if (!hits.length) return complex;
     changed = true;
-    return compounds.map((compound, i) => compound + (i < parts.combinators.length ? (parts.combinators[i] === ' ' ? ' ' : ` ${parts.combinators[i]} `) : '')).join('');
+    // the canvas is one of the ancestors, so one compound is it: `* > canvas > .x` gives two selectors, not one that asks for two canvases
+    return hits.map((hit) => compounds.map((compound, i) => (i === hit ? padReplacement(replacement, compound) : compound)
+      + (i < combinators.length ? (combinators[i] === ' ' ? ' ' : ` ${combinators[i]} `) : '')).join(''));
   });
   return changed ? list.join(', ') : null;
 }

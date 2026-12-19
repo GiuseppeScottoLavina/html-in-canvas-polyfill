@@ -37,7 +37,7 @@ const TYPES = /** @type {const} */ (['pointermove', 'pointerdown', 'pointerup', 
  * @param {Element} source
  * @param {import('./input-mapper.js').MapperChain} chain
  * @param {NativeGeometry} geometry
- * @returns {{dispose: () => void, stats: () => {remapped: number, passedThrough: number}}}
+ * @returns {{dispose: () => void, reset: () => void, stats: () => {remapped: number, passedThrough: number}}}
  */
 export function createNativeInterposer(env, canvas, source, chain, geometry) {
   const win = /** @type {Window & typeof globalThis} */ (env.window);
@@ -175,6 +175,8 @@ export function createNativeInterposer(env, canvas, source, chain, geometry) {
   canvas.addEventListener('pointerleave', onLeave);
 
   return {
+    /** The host over a native implementation is not told that its source left and came back. */
+    reset() {},
     dispose() {
       for (const type of TYPES) canvas.removeEventListener(type, handlers[type], { capture: true });
       canvas.removeEventListener('pointerleave', onLeave);

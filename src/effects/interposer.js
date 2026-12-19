@@ -43,7 +43,7 @@ const TYPES = /** @type {const} */ (['pointermove', 'pointerdown', 'pointerup', 
  * @param {import('./input-mapper.js').MapperChain} chain
  * @param {InteractionTracker} tracker
  * @param {Element|null} [under]  the under page of the host
- * @returns {{dispose: () => void, stats: () => {remapped: number, passedThrough: number}}}
+ * @returns {{dispose: () => void, reset: () => void, stats: () => {remapped: number, passedThrough: number}}}  reset: the page left the canvas and is back
  */
 export function createInterposer(env, record, chain, tracker, under = null) {
   const layer = record.layer;
@@ -230,6 +230,17 @@ export function createInterposer(env, record, chain, tracker, under = null) {
   layerEl.addEventListener('pointerleave', onLeave);
 
   return {
+    /** A press in progress was on a picture that is gone: it ends in nothing, and the click the browser may still send for a re-targeted one is swallowed. Hover and cursor are native again. */
+    reset() {
+      const g = gesture;
+      gesture = null;
+      if (g?.retargeted) {
+        clicks.release(null);
+        tracker.setMappedPress?.(record, null);
+        try { layerEl.releasePointerCapture(g.pointerId); } catch { /* not captured */ }
+      }
+      follow(null);
+    },
     dispose() {
       for (const type of TYPES) layerEl.removeEventListener(type, handlers[type], { capture: true });
       layerEl.removeEventListener('pointerleave', onLeave);

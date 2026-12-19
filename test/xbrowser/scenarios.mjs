@@ -675,6 +675,25 @@ export async function cssVar(ctx) {
   await noErrors(ctx, 'cssVar');
 }
 
+/**
+ * Pictures of more than 128,000 pixels inside a drawable: an <img>, a nested canvas, a video poster, a same-origin frame. WebKit decodes them after the one paint a snapshot gets,
+ * and the first picture stayed without them (seen on an iPad with a nested canvas of 734 x 275; 1.0.7 too). Judged in the last paint, with nothing changing afterwards.
+ */
+export async function images(ctx) {
+  const { s } = ctx;
+  await s.navigate(url(ctx, '/test/gates/fixtures/large-images/index.html', { bundle: ctx.bundle }));
+  await until(s, 'window.__images?.done', 30000);
+  const r = await s.evaluate('({ mode: window.__HIC__?.installed?.mode ?? null, ...window.__images })');
+  ctx.numbers.images = r;
+  ctx.check('images: the polyfill drew the page (mode polyfill)', r.mode === 'polyfill', r.mode, 'surface');
+  for (const [kind, log] of Object.entries(r.log)) {
+    const last = log.at(-1);
+    ctx.check(`images ${kind}: the picture is in the drawn element`, !!last && last[0] > 150 && last[1] < 90, log.slice(-3), 'image');
+  }
+  ctx.check('images: no error on the page', r.errors.length === 0, r.errors, 'surface');
+  await noErrors(ctx, 'images');
+}
+
 /** Pixels with a channel delta > tol OUTSIDE `ex` (device px rect), and the image size; a, b same size. */
 function outsideDiff(a, b, ex, tol = 16) {
   if (a.width !== b.width || a.height !== b.height) return { count: -1, fraction: 1 };
@@ -1038,7 +1057,7 @@ export async function nativeExamples(ctx) {
 /** Run instead of SCENARIOS on an engine whose native implementation is usable. */
 export const NATIVE_SCENARIOS = { nativeSurface, nativeExplainer, nativeForm, nativeUninstall, nativeExamples };
 
-export const SCENARIOS = { explainer, form, clickEffect, controls, interaction, inactive, resize, scroll, scrollCompose, unsupported, uninstall, decodeTiming, cssVar };
+export const SCENARIOS = { explainer, form, clickEffect, controls, interaction, inactive, resize, scroll, scrollCompose, unsupported, uninstall, decodeTiming, cssVar, images };
 /** classes each scenario's control must turn red; scrollCompose: on Safari (styled bars, a `share` check) the composed frames, the composed share and the cover check under an overlay (`cover`), with the system's classic bars also the knob against the twin (`bar-look`), on Firefox the composition classes only where the real run composed (DPR 1, overlay bars), else the refusal */
-export const CONTROL_CLASSES = { explainer: ['pixel', 'hit', 'typing'], form: ['pixel', 'hit', 'typing'], clickEffect: ['hit', 'misplaced'], controls: ['control-look'], interaction: ['interaction-look'], inactive: ['inactive-look'], resize: ['pixel', 'blank', 'hit'], scroll: ['pixel', 'scroll'], scrollCompose: (row) => (row.checks.some((c) => c.cls === 'share') ? ['grid', 'share', 'cover', ...(row.checks.some((c) => c.cls === 'bar-look') ? ['bar-look'] : [])] : row.checks.some((c) => c.cls === 'grid') ? ['grid', 'refusal'] : ['refusal']), unsupported: ['report'], uninstall: ['identity'], decodeTiming: [], cssVar: ['css-var'], nativeSurface: [], nativeExplainer: ['pixel', 'typing'], nativeForm: ['pixel', 'hit', 'typing'], nativeUninstall: ['identity'], nativeExamples: ['pixel'] };
+export const CONTROL_CLASSES = { explainer: ['pixel', 'hit', 'typing'], form: ['pixel', 'hit', 'typing'], clickEffect: ['hit', 'misplaced'], controls: ['control-look'], interaction: ['interaction-look'], inactive: ['inactive-look'], resize: ['pixel', 'blank', 'hit'], scroll: ['pixel', 'scroll'], scrollCompose: (row) => (row.checks.some((c) => c.cls === 'share') ? ['grid', 'share', 'cover', ...(row.checks.some((c) => c.cls === 'bar-look') ? ['bar-look'] : [])] : row.checks.some((c) => c.cls === 'grid') ? ['grid', 'refusal'] : ['refusal']), unsupported: ['report'], uninstall: ['identity'], decodeTiming: [], cssVar: ['css-var'], images: ['image'], nativeSurface: [], nativeExplainer: ['pixel', 'typing'], nativeForm: ['pixel', 'hit', 'typing'], nativeUninstall: ['identity'], nativeExamples: ['pixel'] };
 export { KEYS };

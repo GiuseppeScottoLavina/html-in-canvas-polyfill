@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { rewriteSelectorForCanvas, compoundSpec, padReplacement, structuralTwins } from '../../../src/live/selector-bridge.js';
+import { replaceScope, scopeOf } from '../../../src/util/selector-rewrite.js';
 import { correctionTransform } from '../../../src/live/geometry-apply.js';
 
 /** A canvas stand-in: <canvas id="app" class="chart big" data-x="1" lang="en"> */
@@ -95,4 +96,17 @@ test('structuralTwins: end-counting pseudo-classes become blind to the live laye
   assert.deepEqual(structuralTwins('.a:first-child, .b:nth-child(2)'), []);
   assert.deepEqual(structuralTwins('.a, .b:last-child').map((t) => t.relaxed), ['.b:is(*)'], 'only the members that count from the end');
   assert.deepEqual(structuralTwins('a[title="x,:last-child"]:last-child, b').length, 1, 'commas inside brackets and strings do not split');
+});
+
+test('several compounds match the canvas: one selector for each, never one that asks for two canvases', () => {
+  assert.equal(rw('* > canvas > .x'), `${L} > canvas > .x, * > ${L} > .x`);
+  assert.equal(rw('.a, canvas .chart .x'), `.a, ${L} .chart .x, canvas ${L} .x`);
+});
+
+test(':scope is replaced outside strings and attribute selectors only', () => {
+  assert.equal(replaceScope(':scope > .a:not(:SCOPE)', ':root'), ':root > .a:not(:root)');
+  for (const same of ['[title=":scope"] .x', '.a\\:scope .x', ':scoped .x', ':scope-x', '.x::before']) assert.equal(replaceScope(same, 'X'), same);
+  assert.equal(scopeOf('.card', ':root'), ':is(.card)');
+  assert.equal(scopeOf(':scope > .b', ':is(.card)'), ':is(:is(.card) > .b)');
+  assert.equal(scopeOf(null, ':root'), ':not(*)');
 });

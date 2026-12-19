@@ -233,6 +233,7 @@ These are the gates that exist today (`test/gates/g-*.mjs`, helpers in `test/gat
 | live-first-ignored, live-first-kept | G-page-turn `first`: the page is not shown before the first picture, or is still shown with it |
 | view-transition-rule-damages, paused-canvas-damages | G-page-turn `quiet`: a rule of `view-transition-*` alone, or a change inside a paused canvas, builds the page again |
 | resume-untold | G-page-turn `resume`: the page's picture does not follow a canvas resumed inside it |
+| reentry-old-map | G-page-turn `input`: a kept host maps points with the picture of its last visit |
 | reentry-old-picture, reentry-geometry-kept, reentry-rule-rewritten | G-page-turn `reuse`: a kept host shows the picture of its last visit, an element that came back is not hit, or its trip writes rules in a style sheet |
 | dyn-append-never-painted, width-write-paint-loop | review M1 and M3 |
 | superseded-whole-tile-dropped | a whole tile overtaken by a DOM mutation while it decoded is still committed: a 60 Hz counter in proportional digits paints at the tabular rate instead of freezing (G-regress-paint-rate M5, the counter in a line of text) |
@@ -241,6 +242,8 @@ These are the gates that exist today (`test/gates/g-*.mjs`, helpers in `test/gat
 | damage-ignores-paint-ink | a damage rect covers the ink an element paints past its box (text-shadow, box-shadow, outline): no ghost of older digits on a transparent drawable (G-regress-paint M4) |
 | ancestor-css-lost, wrapper-vars-lost, last-child-twins-off, child-canvas-redraw-ignored | browser M1 (ancestor CSS, wrapper custom properties), M3, M4 |
 | listbox-reveal-rounded-scale | a listbox under the canvas is scrolled with the scale of its fractional box: the rounded `offsetHeight / rect height` scrolls G-regress-capture's fractional-height listbox 2 css px too far (Chrome for Android at DPR 2.625 drew the options 2 device px high) |
+| scope-is-the-canvas, scope-rule-is-the-canvas | `:scope` taken for the canvas that is asked whether it matches, in a query or in a rule of the page (G-regress-capture, `canvas-rules.html`) |
+| images-decoded-late | a picture of more than 128,000 pixels is missing from a WebKit snapshot (G-xbrowser `images`, Safari) |
 | mirror-size-attr-unread, mirror-rebuilt-on-resize, prepared-css-kept | a resize rebuilds the mirrored sheet exactly where a selector reads the attribute written, and the style text prepared for one canvas serves the next one only while the page's rules are the same (G-regress-capture, `canvas-rules.html`) |
 | stacking-audit-never-called | browser M2 |
 | email-caret-missing | a reported regression: type=email caret drawn and blinking (G-f1-form) |
@@ -300,6 +303,7 @@ scroll-and-resize canvas is recorded, not asserted, on Technology Preview 27.x: 
 | uninstall | install patches > 10 descriptors; uninstall restores every descriptor and the DOM (members that return a new object on every read without install are excluded by a double baseline) | leaked property: identity red |
 | decodeTiming | informative: raw foreignObject decode of an F1-size snapshot | none |
 | cssVar | `test/gates/fixtures/css-var-shorthand` (G-css-var-shorthand's page, loaded with `?bundle=`): each case with a `var()` shorthand partly overridden by a longhand (the chevron of the report and its variants, a linked sheet in `@media`, margin, font) against the same look written without `var()`, both through the polyfill in the same engine; Firefox 160 and Safari 27.2 serialise such a rule with empty declarations as Chrome does (on 1.0.2: 16-34 px of border missing, a margin box 800 px apart, a font 375-411 px) | <= 2 px apart, both drawn; control (`?xbsab=1`, nothing drawn): `css-var` |
+| images | `test/gates/fixtures/large-images`: an `<img>` (PNG, JPEG), a nested canvas, a video poster and a same-origin frame of 640 x 400, and an `<img>` of 300 x 200: the picture is in the drawn element with no DOM change after the first paint (WebKit decodes a bitmap of more than 128,000 pixels after the one paint of a snapshot) | drawElementImage draws nothing: image red |
 
 Oracle: `shiftTolerant` <= 5 % of pixels over 16 and <= 1 % over 100, a pixel may match the reference one device row above or below; both images non-blank
 (>= 0.2 % non-dominant pixels); strict fraction reported. A run passes only when every scenario passes AND its control turned every declared class red; `--no-control` never passes.

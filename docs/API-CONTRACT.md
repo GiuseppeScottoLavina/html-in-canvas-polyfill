@@ -475,7 +475,7 @@ where the plugins show nothing of it; `{x, y, under: true}` where they show the 
   then built again. An action of a plugin that is pending waits for the resume. Over a native implementation the host alone pauses.
 - The host outlives an absence of its source, and of its canvas. The source may leave the canvas, and the canvas the document, and come back with another size and content: the host
   starts over by itself (the old picture is wiped in the task of the return; frames before the first new upload have `sourceVersion: null` and `sourceReady: false`, as those of a
-  new host), and the live layer, the observers and the mirrored rules of the canvas are the same. After 5 s out of the document the snapshots are dropped, not the host. Nothing has
+  new host; until then no point is mapped, so a press reaches the HTML that `livefirst` shows where it lies, and a press that began before the return clicks nothing), and the live layer, the observers and the mirrored rules of the canvas are the same. After 5 s out of the document the snapshots are dropped, not the host. Nothing has
   to be called; `pause()` the host while it is not in use. Write the new `width` / `height` style of the canvas before or after the return, in the same task.
 - A whole new picture of the source whose upload took 4 ms or more is rendered in the frame after its upload. A partial update (typing) never waits.
 - Presented-frame events on the canvas: `effectframe` (CustomEvent, detail `EffectPresentationFrame`) and `effecterror` (CustomEvent,

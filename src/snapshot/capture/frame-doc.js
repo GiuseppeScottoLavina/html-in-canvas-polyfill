@@ -9,7 +9,7 @@
 
 import { MARK } from '../../contracts/events.js';
 import { inlineCssUrls, resolveResource } from './inline-resources.js';
-import { encodeSvgDataUrl } from './svg-builder.js';
+import { decodeInPaint, encodeSvgDataUrl } from './svg-builder.js';
 import { appendInlineStyle } from './inline-style.js';
 import { dropUnclonableSelectors, rewriteLinkPseudos } from './css-rewrite.js';
 
@@ -170,6 +170,7 @@ export function frameImage(frame, doc, cache, state, depth = 1) {
   if (bg) /** @type {HTMLElement|null} */ (owner)?.style.setProperty('background-color', 'transparent', 'important');
   const css = documentCss(fdoc, cache, state);
   const style = css ? `<style>${css.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</style>` : '';
+  decodeInPaint(root);
   const markup = new XMLSerializer().serializeToString(root);
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}">${style}<foreignObject width="${width}" height="${height}">`
     + `<div xmlns="${XHTML}" style="position:relative;overflow:hidden;width:${width}px;height:${height}px;${viewportBg}">${markup}</div></foreignObject></svg>`;

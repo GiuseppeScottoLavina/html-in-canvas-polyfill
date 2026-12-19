@@ -198,7 +198,7 @@ class HostRuntime {
     /** the source was uploaded in the last frame and waits for its render (uploadApart) */ this.uploadedApart = false;
     this.chain = createMapperChain({ under: !!this.under });
     /** the plugins of the newest presented frame, in chain order @type {Slot[]} */ this.presentedOrder = [];
-    /** @type {{stats: () => {remapped: number, passedThrough: number}}|null} */ this.interposer = null;
+    /** @type {{stats: () => {remapped: number, passedThrough: number}, reset: () => void}|null} */ this.interposer = null;
     /** @type {Presenter} */ this.presenter = /** @type {any} */ (null);
     this.provider = record ? createStoreSourceProvider(env, record, source) : createNativeSourceProvider(env, canvas, source);
     /** the provider of the under page: none without one @type {import('../contracts/types.js').SourceProvider|null} */
@@ -288,7 +288,7 @@ class HostRuntime {
   /**
    * The source (or the under page) left the canvas and is in it again, with the size and the content it has now: everything the host keeps of it is void. The live layer
    * dropped its geometry, the texture shows what it was, and so does the canvas, which is cleared in this task (before the page is painted with the source in it). Up to
-   * the next upload the frames are those of a host just created (`sourceReady` false).
+   * the next upload the frames are those of a host just created (`sourceReady` false). So is its input: no map of the last visit, and no press of it.
    */
   reenter() {
     if (this.destroyed || !this.presenter) return;
@@ -297,6 +297,9 @@ class HostRuntime {
     this.uploaded = this.underUploaded = null;
     this.sizeChecked = false;
     this.stillUrl = null;
+    this.chain.clear();
+    this.presentedOrder = [];
+    this.interposer?.reset();
     if (!this.recovering) this.presenter.forgetSource();
     this.requestRender();
   }
@@ -443,7 +446,9 @@ class HostRuntime {
     const captured = this.captureMappers(presented, frame);
     this.presentedOrder = presented.map((s) => s.slot);
     if (this.under) this.setUnderShown(presented.some((s) => s.instance.revealsUnder === true));
-    this.chain.push(frame.frameIndex, captured.mappers, captured.places);
+    // a frame without any picture displaces nothing: what is under the pointer is the plain HTML of `livefirst`, where it lies
+    const pictured = this.uploaded !== null || this.underUploaded !== null;
+    this.chain.push(frame.frameIndex, pictured ? captured.mappers : [], pictured ? captured.places : []);
     this.canvas.dispatchEvent(new CustomEvent(EVENTS.EFFECT_FRAME, { detail: Object.freeze({ ...frame }) }));
     if (this.catchingUp) this.tellOuter(newSource);
   }

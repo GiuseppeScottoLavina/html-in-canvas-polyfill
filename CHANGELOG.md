@@ -4,6 +4,33 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [1.1.1] - 2026-12-19
+
+Three defects found by an app that turns its pages on 1.1.0. No API changes.
+
+The core bundle is 391,848 bytes minified (134,359 gzip), 1,047 and 401 bytes more than 1.1.0's; the effects 52,068 (17,825), 283 and 59 more.
+
+The checks on this candidate (2026-12-18 and 19, Apple silicon Mac, some runs DEGRADED by load):
+- **Passing:** the unit tests in Node; 1,406 unit tests in Chrome (1 skipped); all 26 gate runs; the examples, the plugins, the gallery, the pages, the framework apps, the stress test, the field test, the effects on Canary's own implementation; G-xbrowser on Firefox, Safari 27.2 and Safari Technology Preview, with the Safari listener and ancestor-move matrices. The holo-card gallery test ran past its 240 s limit in the full run and passed alone.
+- **WPT:** 241 of the 270 files and 365 of the 408 subtests on Chrome 159, 0 bug, 0 unexplained.
+- **Mutants:** 113 of the 115 seeded bugs are caught. The two `webkit-system-knob-*` do not apply here: they need macOS to show its scroll bars always.
+- **Mobile:** 20 passed, 5 skipped; the known Android listbox row (`L-lb`) failed, as on 1.1.0.
+
+### Fixed
+
+- **Input after a re-entry.** A kept host whose source came back used the input map of its last visit until the new picture: with `livefirst` the page was on screen as plain HTML, and a click on one button was given to another. The host now drops the map, the older frames it keeps for a gesture, and the hover it had mapped; a press that began before the return clicks nothing. A frame presented before the first picture maps nothing either, on a new host too: `mapPoint()` returns the point it is given. `pause()` and `resume()` with the source in place keep the map, since the canvas still shows its last frame.
+- **`:scope` was taken for the canvas.** A canvas asked whether it matches `:scope` always says yes. In `querySelector`, `querySelectorAll`, `matches` and `closest` it is now the node the method is called on, `:is(:scope)` and `:not(:scope)` included; in a style sheet, and in the snapshot, it is the root element, or the scoping root inside `@scope`. `box.querySelector(':scope > #child')` found the child of a canvas inside the box, and a rule `:scope > .x` styled the children of every canvas.
+- A selector with two compounds that match the canvas (`* > canvas > .x`, `:scope > canvas > .x`) asked for two canvases, one inside the other, and matched nothing.
+- **Large pictures in Safari.** WebKit decodes a bitmap of more than 128,000 pixels (512,000 bytes decoded, whatever the size of the file) after it painted the box without it, and a snapshot is painted once: an `<img>`, a nested canvas, a paused effect host, a video poster or a same-origin frame with such a picture was missing from the drawn element, with 1.0.7 too. They are now decoded in that paint. On an iPad Pro 11" (3rd generation, iPadOS 27.2.1) the threshold is the same, and the decode adds 4 to 5 ms to the draw of a picture of 734 x 275 pixels and 12 to 13 ms to one of 1468 x 550. A view of about 800 nodes with a paused host of 734 x 275 CSS pixels, moved into a canvas with a host (`maxDpr: 1`), 16 times with each version: the inner canvas was missing from the first picture 16 times on 1.1.0 and never now; the longest block of the main thread is 29 ms against 29.5, the first picture comes after 124 ms against 125 (medians). CSS backgrounds, masks, `content: url()` and `<input type=image>` of that size are still missing there: docs/guides/TROUBLESHOOTING.md, section 6.
+
+### Page changes
+
+- No slower than 1.1.0. Same iPad, the app of that entry, the host kept, 1.1.0 against this version: on its largest page (36 uses each) the longest block is 6.8 against 5.6 ms on average and 21 against 24 at most, above 18 ms in 3 uses against 4, and the first picture comes after 86 ms with both (medians); on the other two (8 uses each) no block is above 13 against 17 ms. The first use: the longest block 28 to 54 against 29 to 55 ms, the first picture after 48 to 179 against 50 to 190.
+
+### Documentation
+
+- docs/guides/EFFECTS-PLUGINS.md 2.2: put the canvas and its page back in the same task, or keep the canvas transparent until the page is in it.
+
 ## [1.1.0] - 2026-12-18
 
 A release for apps that turn pages, or open panels, through an effect host: the element stays on screen as plain HTML until the canvas has its picture, a host can be paused and used again, and the steps of a heavy first picture no longer share one task. Nothing changes for a page that uses none of it, except the fixes below. The core bundle is 390,801 bytes minified (133,958 gzip), 3,787 and 1,286 bytes more than 1.0.7's; the effects 51,785 (17,766), 3,802 and 1,107 more. The checks on this candidate (2026-12-18, Apple silicon Mac with another program using the GPU for most of the day: the gates marked their runs DEGRADED):
