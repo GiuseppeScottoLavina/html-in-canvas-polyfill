@@ -6,7 +6,7 @@ with its own implementation switched off), the **other package** (the unscoped n
 `test/bench/compare/underglass/build.mjs` and run as published: it implements the current API) and **native** (Chrome Canary + `--enable-blink-features=CanvasDrawElement`, no bundle).
 Pages: the explainer example, F1 water form (effect off), F2 scroll, F3 resize, F4 large app (200-2000 nodes). All four were measured on 2026-12-21 in one session on one machine,
 every row once, on a quiet machine (the Environment table: no scenario of any subject under load), the three polyfills on Chrome 159.0.8154.108, native on Canary 162.0.8229.0;
-ours with the code of main after 1.1.2 (the WPT of 2026-12-20, the top-layer and SVG resource fixes of the CHANGELOG's Unreleased section).
+ours with the code of 1.1.3 (the WPT of 2026-12-20, the top-layer and SVG resource fixes of its CHANGELOG section).
 
 A run the night before, with the code of 1.1.2, ran under load (a browser tab outside the test used 37 to 86 % of a CPU core); its first paints of the F1 form were within 2.2 ms of these for every subject. The click row is two-moded (the focus shows one or two frames after the click): ours had p50 7.5 ms that night, 13.3 ms on a quiet machine on
 2026-12-16 with the code of 1.0.6, and 14.1 ms here; the p95 is 15 ms in all three.
