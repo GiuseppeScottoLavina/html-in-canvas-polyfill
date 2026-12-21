@@ -403,7 +403,7 @@ class HostRuntime {
     if (this.uploadedApart) { this.uploadedApart = false; return false; }
     if (!this.record || this.under || v === null || v === this.uploaded || /** @type {{dirty?: unknown}|null} */ (this.env.store.version(this.source))?.dirty) return false;
     const t0 = this.env.now();
-    this.presenter.syncSize();
+    // The texture uses provider dimensions. Resize the displayed bitmap only with its draw in renderFrame.
     const uploaded = this.presenter.uploadSource(this.provider);
     if (!uploaded) return false;
     this.uploaded = uploaded;

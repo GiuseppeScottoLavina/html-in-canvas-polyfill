@@ -4,6 +4,18 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+No change to the library.
+
+### Fixed
+
+- Tests: G-xbrowser `images` loaded its frame in the body and then moved it into the drawable. A frame that moves loads again, and on Firefox 162 a snapshot taken meanwhile found no document and reported the frame as not drawable (a `console.error`): the CI of the `v1.1.2` tag failed there. The frame now loads where it is drawn.
+
+## [1.1.2] - 2026-12-19
+
+### Fixed
+
+- A WebGPU effect canvas could briefly stretch or squash the previous picture on Safari for iPad when a disclosure opened or closed. The host now keeps the displayed bitmap intact during a slow source upload and resizes it in the frame that draws the new picture. The upload threshold, frame cap and public API are unchanged.
+
 ## [1.1.1] - 2026-12-19
 
 Three defects found by an app that turns its pages on 1.1.0. No API changes.
@@ -1095,7 +1107,9 @@ First preview, published as `@giuseppe-scotto-lavina/html-in-canvas-polyfill` un
 
 See the README and `docs/SUPPORT-MATRIX.md` for the full list.
 
-[Unreleased]: https://github.com/GiuseppeScottoLavina/html-in-canvas-polyfill/compare/v1.1.0...HEAD
+[Unreleased]: https://github.com/GiuseppeScottoLavina/html-in-canvas-polyfill/compare/v1.1.2...HEAD
+[1.1.2]: https://github.com/GiuseppeScottoLavina/html-in-canvas-polyfill/compare/v1.1.1...v1.1.2
+[1.1.1]: https://github.com/GiuseppeScottoLavina/html-in-canvas-polyfill/compare/v1.1.0...v1.1.1
 [1.1.0]: https://github.com/GiuseppeScottoLavina/html-in-canvas-polyfill/compare/v1.0.7...v1.1.0
 [1.0.7]: https://github.com/GiuseppeScottoLavina/html-in-canvas-polyfill/compare/v1.0.6...v1.0.7
 [1.0.6]: https://github.com/GiuseppeScottoLavina/html-in-canvas-polyfill/compare/v1.0.5...v1.0.6
