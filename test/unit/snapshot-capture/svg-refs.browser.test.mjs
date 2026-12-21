@@ -103,12 +103,12 @@ const REFS_EXPECT = {
   'chain: clipped on the right': [[215, 10], [0, 0, 0, 0]],
   'control: the page\'s own #g inside the drawable draws': [[5, 30], [255, 0, 0, 255]],
   'the external <style> does not reach the page\'s .inner': [[25, 30], [0, 0, 0, 255]],
-  'a clip path outside the drawable applies (left half)': [[45, 30], [0, 0, 0, 255]],
-  'a clip path outside the drawable applies (right half clipped)': [[55, 30], [0, 0, 0, 0]],
+  'a clip path outside every drawable canvas is ignored (left half)': [[45, 30], [0, 0, 0, 255]],
+  'a clip path outside every drawable canvas is ignored (right half drawn too; Canary 162)': [[55, 30], [0, 0, 0, 255]],
   'the paint server inside an outside <use> target is ignored': [[65, 30], [0, 0, 0, 0]],
 };
 
-test('the references inside an external SVG document resolve against that document, under the read-back rules of the native oracle: paint servers and filters ignored (fallback kept, drawn unfiltered), masks mask away, clip paths and the document\'s own <style> rules apply; no id, class or rule crosses between the page and the document', async (t) => {
+test('the references inside an external SVG document resolve against that document, under the read-back rules of the native oracle: paint servers and filters ignored (fallback kept, drawn unfiltered), masks mask away, clip paths and the document\'s own <style> rules apply (a clip path of the page outside every canvas does not); no id, class or rule crosses between the page and the document', async (t) => {
   const outside = document.createElement('div');
   outside.innerHTML = REFS_PAGE;
   document.body.appendChild(outside);
@@ -126,7 +126,7 @@ test('the references inside an external SVG document resolve against that docume
   assert.deepEqual(bad, []);
 });
 
-test('an HTML box clipped by `clip-path: url(#id)` whose <clipPath> is outside the drawable is clipped, as on the native oracle (Chrome Canary 158)', async (t) => {
+test('an HTML box clipped by `clip-path: url(#id)` whose <clipPath> is outside every drawable canvas is not clipped, as on the native oracle (Chrome Canary 162; Canary 158 clipped it)', async (t) => {
   const outside = document.createElement('div');
   outside.innerHTML = '<svg width="0" height="0" style="position:absolute"><defs><clipPath id="u-oc" clipPathUnits="objectBoundingBox"><rect width="0.5" height="1"/></clipPath></defs></svg>';
   document.body.appendChild(outside);
@@ -134,7 +134,7 @@ test('an HTML box clipped by `clip-path: url(#id)` whose <clipPath> is outside t
   const m = mount('<div class="d" drawable style="width:40px;height:20px;background:rgb(0,0,255);clip-path:url(#u-oc)"></div>');
   const got = await rasterize(m.capture(m.request(m.layerEl.firstElementChild)));
   assert.deepEqual(Array.from(got.getImageData(10, 10, 1, 1).data), [0, 0, 255, 255], 'control: the left half is drawn');
-  assert.equal(got.getImageData(30, 10, 1, 1).data[3], 0, 'the right half is clipped away');
+  assert.deepEqual(Array.from(got.getImageData(30, 10, 1, 1).data), [0, 0, 255, 255], 'the right half too: the clip path is ignored');
 });
 
 test('a <use> of a page target outside the drawable draws it under the read-back rules of the native oracle (Chrome Canary 158, same pixels on 159): its own mask masks it away, its clip path applies, its filter does not, its marker and pattern are ignored (fallback kept)', async (t) => {
@@ -175,13 +175,14 @@ const scopeRow = (p, y) => `<rect y="${y}" width="20" height="20" clip-path="url
   + `<rect x="40" y="${y}" width="20" height="20" fill="url(#${p}-grad) rgb(0,0,128)"/><rect x="60" y="${y}" width="20" height="20" fill="url(#${p}-pat) rgb(1,2,3)"/>`
   + `<path d="M80,${y} L81,${y}" marker-start="url(#${p}-mark)"/><rect x="100" y="${y}" width="20" height="20" filter="url(#${p}-flood)"/><use x="120" y="${y}" href="#${p}-use"/>`;
 const SCOPE_WANT = {
-  // clip (left, right), mask (left, right), gradient, pattern (its content filtered), marker, filter, use (a gradient INSIDE the canvas, the target's filter)
+  // clip (left, right), mask (left, right), gradient, pattern (its content filtered), marker, filter, use (a gradient INSIDE the canvas, the target's filter); measured on
+  // the native oracle, Canary 162.0.8228.0 (2026-12-21): the same pixels as on Canary 159 except the clip path outside every canvas, now ignored
   'sc-in': ['0,0,0,255', '0,0,0,0', '0,0,0,255', '0,0,0,0', '0,255,0,255', '0,100,200,255', '150,0,150,255', '200,100,0,255', '200,100,0,255'],
-  'sc-out': ['0,0,0,255', '0,0,0,0', '0,0,0,0', '0,0,0,0', '0,0,128,255', '1,2,3,255', '0,0,0,0', '0,0,0,255', '0,255,0,255'],
+  'sc-out': ['0,0,0,255', '0,0,0,255', '0,0,0,0', '0,0,0,0', '0,0,128,255', '1,2,3,255', '0,0,0,0', '0,0,0,255', '0,255,0,255'],
   'sc-other': ['0,0,0,255', '0,0,0,0', '0,0,0,255', '0,0,0,0', '0,255,0,255', '0,100,200,255', '150,0,150,255', '200,100,0,255', '200,100,0,255'],
 };
 
-test('a resource outside the drawable applies when it lies inside a drawable canvas (this one or another) and follows the read-back rules outside every one: clip applies, mask masks away, filter, paint server and marker are ignored (native oracle, Canary 159)', async (t) => {
+test('a resource outside the drawable applies when it lies inside a drawable canvas (this one or another) and follows the read-back rules outside every one: mask masks away, clip path, filter, paint server and marker are ignored (native oracle, Canary 162)', async (t) => {
   const outside = document.createElement('div');
   outside.innerHTML = SCOPE_DEFS('sc-out') + `<canvas content="drawable" width="1" height="1">${SCOPE_DEFS('sc-other')}</canvas>`;
   document.body.appendChild(outside);
@@ -189,7 +190,7 @@ test('a resource outside the drawable applies when it lies inside a drawable can
   const m = mount(`${SCOPE_DEFS('sc-in')}<svg drawable width="140" height="60" style="display:block">${scopeRow('sc-in', 0)}${scopeRow('sc-out', 20)}${scopeRow('sc-other', 40)}</svg>`);
   const r = m.capture(m.request(m.layerEl.querySelector('[drawable]')));
   const svg = decodeURIComponent(r.url.slice(r.url.indexOf(',') + 1));
-  assert.ok(!svg.includes('id="sc-out-flood"') && !svg.includes('id="sc-out-grad"') && !svg.includes('id="sc-out-mark"'), 'no filter, paint server or marker outside every drawable canvas is copied');
+  assert.ok(!svg.includes('id="sc-out-flood"') && !svg.includes('id="sc-out-grad"') && !svg.includes('id="sc-out-mark"') && !svg.includes('id="sc-out-clip"'), 'no clip path, filter, paint server or marker outside every drawable canvas is copied');
   const got = await rasterize(r);
   const px = (x, y) => Array.from(got.getImageData(x, y, 1, 1).data).join();
   const row = (y) => [px(5, y), px(15, y), px(25, y), px(35, y), px(45, y), px(65, y), px(85, y), px(105, y), px(125, y)];
@@ -208,9 +209,10 @@ test('a resource copied from outside the drawable keeps the computed style of it
   assert.deepEqual(Array.from(got.getImageData(30, 10, 1, 1).data), [0, 0, 255, 255], 'the stop colour of a rule that selects the gradient by its ancestor');
 });
 
-// Measured on the native oracle (Canary 159): in a mask copied from outside the drawable, `g[filter=cross-origin] > rect black[filter=flood white]` masks its element away
-// (the inner filter is stripped with the outer one), the same mask inside the drawable draws it (the inner flood applies), and a sibling of the tainted group keeps its filter.
-test('in a mask copied from outside the drawable, an element whose filter is ignored for a cross-origin feImage also loses the filters of its descendants (WPT privacy/svg/svg-mask-nested-filter); controls: the same mask inside the drawable, and a sibling of the group', async () => {
+// Measured on the native oracle (Canary 162.0.8228.0, 2026-12-21): in a mask copied from outside the drawable, `g[filter=cross-origin] > rect black[filter=flood white]` draws
+// its element (the cross-origin filter is ignored, the inner flood applies), as the same mask inside the drawable does, and both halves of the sibling mask draw. On Canary 159
+// the copied mask masked its element away (the inner filter was stripped with the outer one).
+test('in a mask copied from outside the drawable, an element whose filter is ignored for a cross-origin feImage is drawn unfiltered and its descendants keep their filters (WPT privacy/svg/svg-mask-nested-filter); controls: the same mask inside the drawable, and a sibling of the group', async () => {
   const flood = (id) => `<filter id="${id}" filterUnits="userSpaceOnUse" x="0" y="0" width="20" height="20"><feFlood flood-color="white"/></filter>`;
   const cross = (id) => `<filter id="${id}" filterUnits="userSpaceOnUse" x="0" y="0" width="20" height="20"><feImage href="http://127.0.0.1:9/x.png"/></filter>`;
   const mask = (id, f, w) => `<mask id="${id}" maskUnits="userSpaceOnUse" x="0" y="0" width="20" height="20"><g filter="url(#${f})"><rect width="20" height="20" fill="black" filter="url(#${w})"/></g></mask>`;
@@ -220,9 +222,23 @@ test('in a mask copied from outside the drawable, an element whose filter is ign
     + '<rect width="20" height="20" fill="rgb(0,0,255)" mask="url(#tn-m)"/><svg x="20" width="20" height="20"><rect width="20" height="20" fill="rgb(0,0,255)" mask="url(#tn-im)"/></svg>'
     + '<svg x="40" width="20" height="20"><rect width="20" height="20" fill="rgb(0,0,255)" mask="url(#tn-s)"/></svg></svg>');
   const el = m.layerEl.querySelector('[drawable]');
-  const got = await rasterize(await settled(m, el));
+  const r = await settled(m, el);
+  const svg = decodeURIComponent(r.url.slice(r.url.indexOf(',') + 1));
+  assert.ok(!svg.includes('id="tn-c"') && !svg.includes('id="tn-ic"'), 'the cross-origin filters are left out');
+  const got = await rasterize(r);
   const px = (x, y) => Array.from(got.getImageData(x, y, 1, 1).data).join();
-  assert.equal(px(10, 10), '0,0,0,0', 'the copied mask: the inner flood is stripped with the cross-origin filter, the element is masked away');
-  assert.equal(px(30, 10), '0,0,255,255', 'control: the same mask inside the drawable keeps the inner flood');
+  assert.equal(px(10, 10), '0,0,255,255', 'the copied mask: the inner flood applies under the ignored filter, the element is drawn');
+  assert.equal(px(30, 10), '0,0,255,255', 'control: the same mask inside the drawable');
   assert.deepEqual([px(50, 5), px(50, 15)], ['0,0,255,255', '0,0,255,255'], 'control: the tainted group draws unfiltered, its sibling keeps its flood');
+});
+
+test('a filter on the content of a clip path does not apply, inside the drawable or in a clip path copied from elsewhere in the canvas (WPT privacy/svg/svg-clip-path-*); control: the clip path still clips to its shapes', async () => {
+  const flood = '<filter id="cf-f" filterUnits="userSpaceOnUse" x="0" y="0" width="20" height="20"><feFlood flood-color="white"/></filter>';
+  const clip = (id) => `<clipPath id="${id}" clipPathUnits="userSpaceOnUse"><rect width="5" height="5" filter="url(#cf-f)"/><rect x="15" y="15" width="5" height="5"/></clipPath>`;
+  const m = mount(`<svg width="0" height="0">${flood}${clip('cf-out')}</svg><svg drawable width="40" height="20" style="display:block"><defs>${clip('cf-in')}</defs>`
+    + '<rect width="20" height="20" fill="rgb(0,0,255)" clip-path="url(#cf-out)"/><svg x="20" width="20" height="20"><rect width="20" height="20" fill="rgb(0,0,255)" clip-path="url(#cf-in)"/></svg></svg>');
+  const got = await rasterize(m.capture(m.request(m.layerEl.querySelector('[drawable]'))));
+  const px = (x, y) => Array.from(got.getImageData(x, y, 1, 1).data).join();
+  assert.deepEqual([px(2, 2), px(22, 2)], ['0,0,255,255', '0,0,255,255'], 'control: the filtered rect still clips in its own shape');
+  assert.deepEqual([px(10, 10), px(30, 10)], ['0,0,0,0', '0,0,0,0'], 'its filter, which would cover the whole cell, is not applied');
 });

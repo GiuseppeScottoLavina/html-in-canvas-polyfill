@@ -9,14 +9,14 @@ The official WPT HTML-in-Canvas tests of WPT master of 2026-12-20 (289 files, [C
 | subject | version (npm date) | files passing (of 289) | of them, not passing without any polyfill | files whose result changed between repetitions |
 |---|---|---|---|---|
 | native: Chrome Canary + `CanvasDrawElement` | 162.0.8228.0 | 274 | | 0 |
-| this polyfill | 1.1.2 (2026-12-19) | 252 | 236 | 0 |
+| this polyfill | unreleased (after 1.1.2) | 256 | 240 | 0 |
 | `@underglass/html-in-canvas-polyfill` | 1.1.0 (2026-12-15) | 115 | 100 | 3 |
 | `three-html-render` | 0.2.1 (2026-12-02) | 82 | 67 | 7 |
 | `html-in-canvas-polyfill`, adapted | 1.0.1 (2026-05-09; installs `three-html-render` 0.1.x) | 80 | 65 | 11 |
 | no polyfill (control) | | 18, all vacuous | 0 | 0 |
 
 - No package passes a file that this polyfill fails.
-- Subtests are not compared across packages: a test that throws before its subtests are declared reports fewer of them, so the totals have different denominators (this polyfill 804 of 862, `@underglass/html-in-canvas-polyfill` 627 of 845, `three-html-render` 552 of 852, `html-in-canvas-polyfill` 460 of 819), and one file, the reflection of `canvas.content`, holds 425 of the 862.
+- Subtests are not compared across packages: a test that throws before its subtests are declared reports fewer of them, so the totals have different denominators (this polyfill 815 of 862, `@underglass/html-in-canvas-polyfill` 627 of 845, `three-html-render` 552 of 852, `html-in-canvas-polyfill` 460 of 819), and one file, the reflection of `canvas.content`, holds 425 of the 862.
 - The same run on 2026-12-09 (the tests of 2026-12-01, 270 files, Chrome 158): `html-in-canvas-polyfill` 1.0.1 83 files, `three-html-render` 0.2.1 75; on 2026-12-01, `@underglass/html-in-canvas-polyfill` 0.5.0 99. Its changelog for 1.0.0 to 1.1.0 (2026-12-13 to 2026-12-15) reports faster snapshots and fixes for SVG drawables, shadow roots and a `requestPaint()` race.
 - Speed, first paint, memory and bundle size of the four, measured on 2026-12-21: [PERFORMANCE-COMPARISON.md](PERFORMANCE-COMPARISON.md) and the README ("Compared with the alternatives").
 

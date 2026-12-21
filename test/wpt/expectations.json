@@ -154,67 +154,31 @@
    },
    "unstableByDesign": true
   },
-  "privacy/svg/svg-clip-path-outside-subtree-ignored.tentative.https.sub.html": {
-   "category": "bug",
-   "reason": "WPT-B6",
-   "note": "new in the WPT update of 2026-12-21, after Chromium 50ef8bc2b8 \"Disallow tainted filters in canvas SVG resources\" (WPT 2026-12-14): a clip path outside every drawable canvas is now ignored natively (the polyfill still copies it into the clone and clips, snapshot/capture/svg-refs.js, written for the rule of Canary 159), and a filter inside a clip path is not applied. Fixable in the clone. The subtest also asserts SVGSVGElement.checkEnclosure() on the live element, which the browser answers with the clip of the page: passing it would also need checkEnclosure / checkIntersection patched for drawables"
-  },
-  "privacy/svg/svg-clip-path-slot-assigned.tentative.https.sub.html": {
-   "category": "bug",
-   "reason": "WPT-B6",
-   "note": "as svg-clip-path-outside-subtree-ignored, with the clip path slotted into and out of the canvas subtree: an external clip path is applied, natively it is ignored"
-  },
-  "privacy/svg/svg-mask-filter-slot-assigned.tentative.https.sub.html": {
-   "category": "bug",
-   "reason": "WPT-B7",
-   "note": "new in the WPT update of 2026-12-21 (Chromium 50ef8bc2b8 \"Disallow tainted filters in canvas SVG resources\" (WPT 2026-12-14)): a mask slotted INTO the canvas subtree counts as inside (natively the flat tree decides): its same-origin feImage filter must draw (30,130,230 expected, the polyfill draws 0,0,255). The polyfill decides inside / outside by the DOM ancestors of the resource (util/canvas-scope.js inDrawableCanvas), not by slot assignment"
-  },
-  "privacy/svg/svg-mask-nested-filter.tentative.https.sub.html": {
-   "category": "bug",
-   "reason": "WPT-B8",
-   "note": "passed until the WPT update of 2026-12-21, when Chromium 50ef8bc2b8 \"Disallow tainted filters in canvas SVG resources\" (WPT 2026-12-14) changed the test: in a mask INSIDE the canvas, an element whose filter has a cross-origin feImage now hides what it filters even where an inner same-origin filter applies (0,0,255 expected; the polyfill keeps the inner filter, 40,140,240), the rule the polyfill applied only to masks copied from outside (svg-refs.js settleFilterImages)"
-  },
   "privacy/svg/svg-resources-in-canvas-referenced-outside.tentative.https.sub.html": {
    "category": "impossible",
    "reason": "svg-drawable",
    "note": "new in the WPT update of 2026-12-21: elements OUTSIDE the canvas refer to masks and clip paths INSIDE it, and the test compares how the browser paints the page itself: natively a mask or clip path in a canvas subtree drops its origin-tainted filters for every referrer. The polyfill draws snapshots into the canvas; the page outside it is painted by the browser, which knows nothing of the canvas subtree (10,000 px differ: the cross-origin filter of the mask and of the clip path apply)"
   },
   "top-layer-canvas-transform.tentative.html": {
-   "category": "bug",
-   "reason": "WPT-B9",
-   "note": "new in the WPT update of 2026-12-21 (Chromium 621bec1446, \"Disallow canvas drawing associations for top-layer elements\"): a drawable in the top layer (open popover, modal dialog), or inside an element in it, keeps no canvas transform: getBoundingClientRect() and hit testing give its top-layer place. The polyfill still applies the transform of updateElementGeometry to the live element (src/live/geometry-apply.js), and the layer leaves the content of a top-layer ancestor without pointer events; fixable by keeping the geometry rule and the hit attribute off top-layer elements while they are there"
+   "subtests": {
+    "Drawable popover ignores canvas transform and canvas hit-testing while in top layer": {
+     "category": "deviation",
+     "reason": "nested-geometry",
+     "note": "every step of the top layer passes (the open popover keeps no canvas transform, is hit at its top-layer place, and gets back the geometry given meanwhile when it closes, live/geometry-sheet.js TOP_LAYER_EXCLUDED). The last step clears the geometry while the popover is open and expects it at the canvas origin once closed: natively a drawable without a canvas transform is placed at the canvas origin whatever its layout position (re-measured on Canary 162.0.8228.0: a position:fixed drawable with left:200px reports left 10, the canvas origin), the polyfill leaves it at its layout place (210), as in canvas-transform-get-bounding-client-rect"
+    },
+    "Block and inline drawables inside a top-layer ancestor ignore and restore canvas transforms": {
+     "category": "deviation",
+     "reason": "nested-geometry",
+     "note": "while the popover is open every step passes (no canvas transform, hit testing at the top-layer place). The popover has overflow:auto (the UA style of [popover]), so it clips: the geometry of a drawable below a clipping ancestor is not applied (geometry-apply.js firstChecks, reported as nested-geometry), and after hidePopover() the drawable is not placed by its canvas transform"
+    }
+   }
   },
   "top-layer-direct-child.tentative.html": {
    "subtests": {
-    "Direct <dialog> child in top layer": {
-     "category": "bug",
-     "reason": "WPT-B10",
-     "note": "new in the WPT update of 2026-12-21 (Chromium 7c6fca4218, \"Do not force static position on top-layer canvas children\"): a direct child of the canvas in the top layer keeps its own position (fixed). The layer style forces position:static on every direct child (src/live/layer-style.js), and the top layer turns static into absolute; fixable by leaving :modal, :popover-open and :fullscreen children out of that rule"
-    },
-    "Direct [popover] child": {
-     "category": "bug",
-     "reason": "WPT-B10",
-     "note": "as the <dialog> case"
-    },
-    "Toggling top-layer state updates position": {
-     "category": "bug",
-     "reason": "WPT-B10",
-     "note": "as the <dialog> case, across showModal() / close()"
-    },
     "Toggling top-layer state on display: contents canvas child": {
      "category": "impossible",
      "reason": "children-layout",
      "note": "the children of a display:contents child of the canvas count as direct children (forced static) natively; as display-contents.tentative.html, CSS cannot select an element by the computed display of its parent"
-    },
-    "Popover exit transition": {
-     "category": "bug",
-     "reason": "WPT-B10",
-     "note": "as the <dialog> case, and during the exit transition of `overlay` the popover is still in the top layer while :popover-open no longer matches: a fix needs the top-layer state from the computed `overlay` value, not from a selector"
-    },
-    "Always-block popover exit transition": {
-     "category": "bug",
-     "reason": "WPT-B10",
-     "note": "as \"Popover exit transition\""
     }
    }
   }
@@ -440,6 +404,8 @@
   "privacy/subframe-cross-origin-background-image.tentative.https.sub.html",
   "privacy/subframe-cross-origin-frame.tentative.https.sub.html",
   "privacy/subframe-cross-origin-html-images.tentative.https.sub.html",
+  "privacy/svg/svg-clip-path-outside-subtree-ignored.tentative.https.sub.html",
+  "privacy/svg/svg-clip-path-slot-assigned.tentative.https.sub.html",
   "privacy/svg/svg-images-ignored.tentative.https.sub.html",
   "privacy/svg/svg-linear-gradient-href-outside-subtree-ignored.tentative.html",
   "privacy/svg/svg-linear-gradient-outside-subtree-ignored.tentative.html",
@@ -448,7 +414,9 @@
   "privacy/svg/svg-mask-filter-drawable-toggled.tentative.https.sub.html",
   "privacy/svg/svg-mask-filter-feimage-href-changed.tentative.https.sub.html",
   "privacy/svg/svg-mask-filter-outside-subtree-ignored.tentative.https.sub.html",
+  "privacy/svg/svg-mask-filter-slot-assigned.tentative.https.sub.html",
   "privacy/svg/svg-mask-filter.tentative.https.sub.html",
+  "privacy/svg/svg-mask-nested-filter.tentative.https.sub.html",
   "privacy/svg/svg-mask-on-svg-content-ignored.tentative.https.sub.html",
   "privacy/svg/svg-mask-pattern-iframe-moved-out-of-canvas.tentative.html",
   "privacy/svg/svg-mask-visited.tentative.https.sub.html",
@@ -502,7 +470,8 @@
   "onpaint-iframe-post-tree-order.tentative.html": 1,
   "onpaint-post-tree-order.tentative.html": 2,
   "onpaint-remove-drawable-element.tentative.html": 5,
-  "top-layer-direct-child.tentative.html": 2
+  "top-layer-canvas-transform.tentative.html": 1,
+  "top-layer-direct-child.tentative.html": 8
  },
  "stable": [
   "anchor-positioning.tentative.html",

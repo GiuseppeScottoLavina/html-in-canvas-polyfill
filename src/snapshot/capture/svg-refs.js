@@ -6,8 +6,11 @@
  * - a filter, mask, clip path, paint server (gradient, pattern) or marker inside the subtree of ANY canvas with content=drawable (the drawable's own canvas, another one,
  *   an outer one) applies as in the page, also when it is outside the drawable: it is copied into the clone (addReferencedResources), with the computed values of its
  *   painting properties pinned inline, so neither a selector that depends on its place in the page nor :visited (getComputedStyle never reports a visited style) reaches it;
- * - outside every such canvas: a clip path applies (copied); a mask masks its element away (an EMPTY <mask> of the same id); a filter is ignored, the element is drawn
+ * - outside every such canvas: a clip path is ignored (not copied: a reference to a missing clip path clips nothing; Chromium 50ef8bc2b8, Canary 162, WPT
+ *   privacy/svg/svg-clip-path-outside-subtree-ignored); a mask masks its element away (an EMPTY <mask> of the same id); a filter is ignored, the element is drawn
  *   unfiltered (not copied: a reference to a missing filter draws unfiltered); a paint server or marker is ignored (not copied: the paint falls back).
+ * - the place is that of the flat tree: a resource slotted into a canvas is inside it, one slotted out of it is outside (util/canvas-scope.js).
+ * - a filter on the content of a clip path never applies (unfilterClipPaths).
  * The targets of `<use href="#id">` are copied wherever they are (chains included): Chrome draws a <use> whose target is outside the drawable (WPT privacy/svg/svg-use-*: the
  * same-origin image of the target draws, the cross-origin one does not). The resources INSIDE a copied target follow the same rules by the target's place: a target outside
  * every drawable canvas loses its filters, paint servers and markers and its masks are emptied (addUseTargets settleCopy); its references to resources elsewhere are
@@ -67,7 +70,7 @@ function scanRefs(el, ids, self = false) {
 
 /**
  * Copy into the clone the SVG resources it refers to by fragment and does not contain, under the rules of the module comment: a resource inside a drawable canvas (any)
- * is copied, outside every one only a clip path is (and a mask becomes an empty mask). The copies are scanned in turn (a pattern whose content is filtered, a gradient whose
+ * is copied, outside every one none is (a mask becomes an empty mask). The copies are scanned in turn (a pattern whose content is filtered, a gradient whose
  * template is another gradient). Replaces nothing that the clone has.
  * @param {Document} live
  * @param {Element} root  clone root
@@ -90,7 +93,7 @@ export function addReferencedResources(live, root, css, cache) {
     if (present(root, holder, id)) continue;
     const target = live.getElementById(id);
     if (!target || target.namespaceURI !== SVG_NS || !RESOURCES.has(target.localName)) continue;
-    if (target.localName === 'clipPath' || inDrawableCanvas(target)) {
+    if (inDrawableCanvas(target)) {
       const copy = copyOf(live, root.ownerDocument, target, cache, state);
       pinPaint(live, target, copy);
       copy.setAttribute(COPIED, '');
@@ -99,15 +102,52 @@ export function addReferencedResources(live, root, css, cache) {
       const more = new Set();
       scanRefs(copy, more, true);
       for (const m of more) if (!seen.has(m)) { seen.add(m); queue.push(m); }
-    } else if (target.localName === 'mask') {
-      const mask = root.ownerDocument.createElementNS(SVG_NS, 'mask');
-      mask.setAttribute('id', id);
-      holder.appendChild(mask);
-      state.added++;
+    } else {
+      if (target.localName === 'mask') {
+        const mask = root.ownerDocument.createElementNS(SVG_NS, 'mask');
+        mask.setAttribute('id', id);
+        holder.appendChild(mask);
+        state.added++;
+      }
+      warmFilterImages(live, target, cache);
     }
   }
   if (holder.firstChild) root.appendChild(holder);
+  unfilterClipPaths(root);
   return state;
+}
+
+/**
+ * Start loading the images of the feImage elements of a resource that is not copied (outside every drawable canvas), and of the filters it refers to: natively an feImage
+ * loads its image as soon as it is in the document, so a resource slotted or moved into the canvas draws with its image in the next paint (WPT
+ * privacy/svg/svg-mask-filter-slot-assigned). Here the image would only be requested by the capture that copies it, which lands without it.
+ * @param {Document} live @param {Element} target @param {ResourceCache} cache
+ */
+function warmFilterImages(live, target, cache) {
+  /** @type {Set<string>} */
+  const ids = new Set();
+  scanRefs(target, ids, true);
+  const filters = [target, ...[...ids].map((id) => live.getElementById(id)).filter((f) => f?.localName === 'filter')];
+  for (const f of filters) {
+    for (const image of Array.from(/** @type {Element} */ (f).querySelectorAll('feImage'))) {
+      const href = hrefOf(image);
+      const abs = href && !href.startsWith('#') && !href.startsWith('data:') ? absolute(href, live.baseURI) : null;
+      if (abs) resolveResource(cache, abs, 'image');
+    }
+  }
+}
+
+/**
+ * A filter on the content of a clip path does not apply (natively since Chromium 50ef8bc2b8, WPT privacy/svg/svg-clip-path-*: a filtered rect of a clip path clips to its
+ * shape, whatever its filter paints): the filters of every clip path of the clone, inside the drawable or copied, are taken off (inline and !important, so a stylesheet's
+ * filter goes too).
+ * @param {Element} root  clone root
+ */
+function unfilterClipPaths(root) {
+  for (const d of Array.from(root.querySelectorAll('clipPath *'))) {
+    d.removeAttribute('filter');
+    appendInlineStyle(d, 'filter:none!important');
+  }
 }
 
 /**
@@ -359,9 +399,10 @@ function absolute(href, base) {
  * The feImage elements of the clone (inside the drawable or copied from outside it): a readable image is inlined as a data: URL; one that is still loading is left out until it lands
  * (`pending`); a same-origin image that does not load (404) leaves the primitive empty, the filter still applies; a cross-origin image without CORS, or a URL that does not parse,
  * makes the platform ignore the WHOLE filter (measured on the native oracle; WPT privacy/filtered-*-ignored: the element is drawn unfiltered), so that <filter> is removed from the
- * clone and its references draw unfiltered, as references to a missing filter do. Inside a mask, pattern or marker copied from outside the drawable (COPIED), an element whose
- * filter is so ignored also loses the filters of its descendants (measured on the native oracle, Canary 159: `g[filter=cross-origin] > rect[filter=flood white]` masks away and
- * fills a pattern black there, while the same markup drawn directly, or in a mask inside the drawable, keeps the inner filter; WPT privacy/svg/svg-mask-nested-filter).
+ * clone and its references draw unfiltered, as references to a missing filter do; the filters of its descendants still apply, in a mask copied from elsewhere in the canvas
+ * too (Chromium 50ef8bc2b8 "Disallow tainted filters in canvas SVG resources", Canary 162: `g[filter=cross-origin] > rect[fill=white][filter=same-origin black]` masks away,
+ * WPT privacy/svg/svg-mask-nested-filter; `g[filter=cross-origin] > rect[fill=black][filter=flood white]` draws, measured; on Canary 159 that copied mask masked away). Inside a
+ * pattern or marker copied from outside the drawable (COPIED), such an element loses the filters of its descendants (measured on Canary 159: the pattern fills black there).
  * @param {Element} root  clone root
  * @param {string} base  base URL of the live document
  * @param {ResourceCache} cache
@@ -390,6 +431,8 @@ export function settleFilterImages(root, base, cache) {
   }
   if (!tainted.size) return out;
   for (const el of Array.from(root.querySelectorAll(`[${COPIED}] [filter], [${COPIED}] [style*="filter"]`))) {
+    // a copied mask keeps the filters below such an element (Canary 162); a copied pattern or marker does not (measured on Canary 159)
+    if (el.closest(`[${COPIED}]`)?.localName === 'mask') continue;
     /** @type {Set<string>} */
     const ids = new Set();
     collect(`${el.getAttribute('filter') ?? ''} ${el.getAttribute('style') ?? ''}`, ids);

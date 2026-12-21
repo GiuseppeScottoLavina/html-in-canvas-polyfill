@@ -88,6 +88,7 @@ const LAND_DEVS = 2;
  * @property {number} lastNodes
  * @property {number} lastTakeAt
  * @property {number|null} firstTakeAt
+ * @property {number|null} heldSince  when the store began to hold a tile that awaits a filter image (CaptureResult.awaitsFilterImage)
  * @property {number} notBefore    backoff after a failed build
  * @property {number} failures
  * @property {boolean} refused     surface does not fit the budget: no builds until the next structural damage

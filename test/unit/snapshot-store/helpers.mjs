@@ -140,7 +140,7 @@ export async function makeRig(t, cfg = {}) {
     // a cover request: one tile per fill from this one capture, the next ones scripted by the next entries
     const more = req.scroll?.shape === 'cover' ? (req.scroll.fills ?? []).slice(1).map(() => script.shift() ?? {}) : null;
     return {
-      url, ...(more ? { urls: [url, ...more.map((m) => m.url ?? solidUrl(widthPx, heightPx, m.color ?? rig.color))] } : {}), cropCss: crop, widthPx, heightPx, nodes: 10, complete: o.complete ?? true,
+      url, ...(more ? { urls: [url, ...more.map((m) => m.url ?? solidUrl(widthPx, heightPx, m.color ?? rig.color))] } : {}), cropCss: crop, widthPx, heightPx, nodes: 10, complete: o.complete ?? true, ...(o.awaitsFilterImage ? { awaitsFilterImage: true } : {}),
       unsupported: o.unsupported ?? [], layoutOffset: o.layoutOffset ?? { x: 1, y: 2 }, caret: o.caret ?? null, scrollers: o.scrollers ?? [],
       timings: { cloneMs: 0.1, cssMs: 0, shakeMs: 0, svgMs: 0, bytes: 1 },
     };
