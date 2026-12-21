@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// Performance comparison bench: our polyfill vs html-in-canvas-polyfill 1.0.1 (+ attribute adapter, subject `competitor`) vs @underglass/html-in-canvas-polyfill 0.5.0
-// (subject `underglass`, test/bench/compare/underglass/build.mjs) vs native (Canary flag).
+// Performance comparison bench: our polyfill vs html-in-canvas-polyfill 1.0.1 (+ attribute adapter, subject `competitor`) vs @underglass/html-in-canvas-polyfill (subject `underglass`,
+// version and download in test/bench/compare/underglass/build.mjs) vs native (Canary flag).
 //
 //   npm run bench:compare                                     all subjects, all scenarios, then the report
 //   node test/bench/compare/run.mjs --subjects=ours,native --scenarios=typing,slider [--no-report] [--quick]

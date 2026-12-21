@@ -15,7 +15,7 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, '../../../..');
 const OUT = resolve(ROOT, '.scratch/underglass');
 const PKG = resolve(OUT, 'pkg');
-export const VERSION = '0.5.0';
+export const VERSION = '1.1.0';
 export const PAGE_FILE = resolve(OUT, 'html-in-canvas-polyfill.iife.js');
 export const WORKER_FILE = resolve(OUT, 'html-in-canvas-polyfill.worker.iife.js');
 

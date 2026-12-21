@@ -258,7 +258,10 @@ if (!docsOnly) {
   //   the mirrored rules kept per canvas (src/live/selector-bridge.js), the geometry rule of an element that comes back (geometry-apply.js)
   // 18732 -> 18784 (2026-12-18, measured 18,784, +52): `:scope` in queries, rules and the clone (src/util/selector-rewrite.js, live/selector-bridge.js, capture/css-rewrite.js), the
   //   input of a host whose source comes back (src/effects/), images decoded in the paint of a WebKit snapshot (capture/svg-builder.js)
-  if (total > 18784) problems.push(`G-size: core is ${total} code lines (> 18784)`);
+  // 18784 -> 18903 (2026-12-21, measured 18,903, +119): the WPT of 2026-12-20. Top-layer children keep their position, pointer input and no canvas transform (live/layer-style.js,
+  //   geometry-sheet.js, live/top-layer-exit.js), clip paths outside every canvas ignored in the clone and on the live element (capture/svg-refs.js, live/outside-clips.js),
+  //   the flat tree for where a resource lies (util/canvas-scope.js), slot changes repaint (schedule/observers/mutation-observer.js), a tile held for a filter image (store.js)
+  if (total > 18903) problems.push(`G-size: core is ${total} code lines (> 18903)`);
   console.log(`checked ${files.length} files, ${total} code lines (comments and blanks not counted)`);
 
   // G-plugins: every folder of plugins/ (the template included, the shared test kit excluded) satisfies the folder contract of plugins/README.md

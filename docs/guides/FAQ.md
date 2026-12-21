@@ -32,7 +32,7 @@ Yes, and this is the main structural difference from native. The children of the
 
 ## Why is the core about 391 KB minified (134 KB gzipped)?
 
-In the current build, 390,801 bytes minified and 133,958 gzipped ([BUNDLES.md](../BUNDLES.md)). That is large for a polyfill. The two other packages on npm are smaller and pass fewer of the WPT tests: `@underglass/html-in-canvas-polyfill` 0.5.0 is about 65 KB minified (99 of 270 files), `html-in-canvas-polyfill` 1.0.1 about 33 KB (83 of 270 files; [README](../../README.md#compared-with-the-alternatives)).
+In the current build, 395,209 bytes minified and 135,444 gzipped ([BUNDLES.md](../BUNDLES.md)). That is large for a polyfill. The other packages on npm are smaller and pass fewer of the WPT tests (289 files, 2026-12-21): `@underglass/html-in-canvas-polyfill` 1.1.0 is about 64 KB (115 files), `three-html-render` 0.2.1 about 40 KB (82 files) and `html-in-canvas-polyfill` 1.0.1 about 33 KB with the adapter it needs (80 files; [README](../../README.md#compared-with-the-alternatives)).
 
 Where the bytes go: the bytes esbuild attributes to each source module of the minified core (`node scripts/build.mjs --analyze`), grouped by function. The shares were measured on 0.1.0-preview.15 (341,671 bytes); the kilobytes apply each share to the current 391 KB, so they are approximate.
 
@@ -77,7 +77,7 @@ Two caveats:
 
 ## Does Chrome 157 download the polyfill?
 
-With the core's script tag, yes: 390,801 bytes (133,958 gzipped), and then the core steps aside. With the loader, no: `hic-live-loader.iife.min.js` (17,510 bytes, 6,354 gzipped) makes the same decision as `install()` and, on Chrome 157, settles `status: 'native'` without requesting the core, the engines bundle or the bridge (measured on Chrome 157.0.8103.39, `test/native-effects/g-native-loader.mjs`). Where the polyfill runs, the loader then fetches the core, which costs one extra request before it (+10 ms to the first paint from a local server, +45 ms with 40 ms of latency per request, measured headless). The page's own code waits for `await HicLiveLoader.load()` (or `load()` from `.../loader` with a bundler). On Chrome 157 there is no `HicInstalled`, so `whenPainted` is not available: draw from the `paint` event of the browser's own API ([GETTING-STARTED](GETTING-STARTED.md#loading-the-polyfill-only-where-it-runs), [API-CONTRACT section 2.4](../API-CONTRACT.md#24-the-loader-loadoptions---promiseloadresult)).
+With the core's script tag, yes: 395,209 bytes (135,444 gzipped), and then the core steps aside. With the loader, no: `hic-live-loader.iife.min.js` (17,578 bytes, 6,376 gzipped) makes the same decision as `install()` and, on Chrome 157, settles `status: 'native'` without requesting the core, the engines bundle or the bridge (measured on Chrome 157.0.8103.39, `test/native-effects/g-native-loader.mjs`). Where the polyfill runs, the loader then fetches the core, which costs one extra request before it (+10 ms to the first paint from a local server, +45 ms with 40 ms of latency per request, measured headless). The page's own code waits for `await HicLiveLoader.load()` (or `load()` from `.../loader` with a bundler). On Chrome 157 there is no `HicInstalled`, so `whenPainted` is not available: draw from the `paint` event of the browser's own API ([GETTING-STARTED](GETTING-STARTED.md#loading-the-polyfill-only-where-it-runs), [API-CONTRACT section 2.4](../API-CONTRACT.md#24-the-loader-loadoptions---promiseloadresult)).
 
 ## Which browsers and devices are verified, and how?
 
@@ -92,7 +92,7 @@ Row-by-row evidence: [SUPPORT-MATRIX.md](../SUPPORT-MATRIX.md) and [MOBILE.md](M
 
 ## How close is it to native?
 
-On the official web-platform-tests for HTML-in-Canvas (270 files at the WPT commit of 2026-12-01), the polyfill passes 242 files and 367 of 408 subtests. Chrome Canary 160 passes 255 files and 394 subtests. Without the polyfill, 14 files pass, all of them vacuously. Every difference is triaged with a written reason, and no polyfill bug is open ([CONFORMANCE.md](../CONFORMANCE.md#triage-of-every-subtest)).
+On the official web-platform-tests for HTML-in-Canvas (289 files at the WPT commit of 2026-12-20), the polyfill passes 256 files and 815 of 862 subtests on Chrome 159 (425 of the subtests are one file, the reflection of the `content` attribute). Chrome Canary 162 passes 274 files and 848 subtests. Without the polyfill, 18 files pass, all of them vacuously. Every difference is triaged with a written reason, and none is an open polyfill bug ([CONFORMANCE.md](../CONFORMANCE.md#triage-of-every-subtest)).
 
 What cannot be done in userland, by the tests' own categories:
 

@@ -98,7 +98,9 @@ export function gateFailures({ A, B, C }, expectations, result) {
   for (const [id, t] of Object.entries(C?.tests ?? {})) {
     if (t.pass && !allowed[id]) fails.push(`(ii) control passes without the polyfill and is not a documented vacuous pass: ${id}`);
   }
-  for (const [id, t] of Object.entries(C?.tests ?? {})) if (t.pass && allowed[id] && !B.tests[id]?.pass) fails.push(`(ii) ${id} passes in the control but not in the subject`);
+  // a vacuous pass must survive the polyfill, unless the native implementation fails the test as well (then the subject cannot be held to it: the spelling and grammar
+  // marker reftests of 2026-12-14 differ from their reference by the same pixels natively and with the polyfill, outside the canvas, where no marker is shown in the harness)
+  for (const [id, t] of Object.entries(C?.tests ?? {})) if (t.pass && allowed[id] && !B.tests[id]?.pass && A?.tests?.[id]?.pass !== false) fails.push(`(ii) ${id} passes in the control but not in the subject`);
   for (const id of expectations?.pass ?? []) {
     if (!B.tests[id]?.pass) fails.push(`(iii) expected to pass in the subject, does not: ${id} (${summary(B.tests[id]).np}/${summary(B.tests[id]).n} subtests)`);
   }

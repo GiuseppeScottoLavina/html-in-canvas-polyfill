@@ -190,7 +190,7 @@ export function createSnapshotStore(env, capture, extras = {}) {
     if (known) dropEntry(known, false);
     /** @type {Entry} */
     const entry = {
-      el, record, incarnation: 0, topLayer: false, surface: null, geo: null, version: null, blend: 'normal', backdrop: 'none', decoding: 0, costEma: null, landRate: null, landDev: 0, lastNodes: 0, lastTakeAt: 0, firstTakeAt: null,
+      el, record, incarnation: 0, topLayer: false, surface: null, geo: null, version: null, blend: 'normal', backdrop: 'none', decoding: 0, costEma: null, landRate: null, landDev: 0, lastNodes: 0, lastTakeAt: 0, firstTakeAt: null, heldSince: null,
       notBefore: 0, failures: 0, refused: false, unboxed: false, lost: false, reducedReported: false, patch: createCaretPatch(), caret: null, phase: true, caretToggles: 0,
       unwatch: null, failureReported: false, verifyGeometry: false, geometryRetries: 0, budgetNoted: 0, sizeRefused: false, ovSeq: 0, ovShown: 0, ovControl: null, ovQueued: false, ovEpoch: 0, ovTileSeq: 0, caretAsk: undefined, caretLiveAt: -Infinity, ovOk: null, ovDeferred: false,
       scrollers: new Set(),
@@ -222,6 +222,7 @@ export function createSnapshotStore(env, capture, extras = {}) {
     entry.caret = null;
     entry.caretToggles = 0;
     entry.firstTakeAt = null;
+    entry.heldSince = null;
     entry.lost = false;
     entry.patch = createCaretPatch();
     entry.ovShown = 0;
@@ -645,12 +646,17 @@ export function createSnapshotStore(env, capture, extras = {}) {
 
   /**
    * The first tile of a drawable that still waits for fonts/images is held (up to paintGateMaxWaitMs) so the first paint is not a flash of unstyled content;
-   * the 'resource' damage that follows brings a complete tile, which supersedes the held one.
+   * the 'resource' damage that follows brings a complete tile, which supersedes the held one. A later tile is held the same way while the image of an feImage loads
+   * (CaptureResult.awaitsFilterImage): natively that image loaded with the document, so a filter that comes into use (a resource slotted or moved into the canvas) draws
+   * with it in the next paint (WPT privacy/svg/svg-mask-filter-slot-assigned); an image of the drawable's own content is not waited for, as natively.
    * @param {Entry} entry @param {Landed[]} items oldest first @param {number} t @returns {boolean}
    */
   function holdsFirstTile(entry, items, t) {
+    const last = items[items.length - 1].result;
+    if (!last.awaitsFilterImage) entry.heldSince = null;
+    else if (t - (entry.heldSince ??= t) < options.paintGateMaxWaitMs) return true;
     if (entry.version || entry.firstTakeAt === null || t - entry.firstTakeAt >= options.paintGateMaxWaitMs) return false;
-    return !items[items.length - 1].result.complete;
+    return !last.complete;
   }
 
   /**
@@ -1228,6 +1234,8 @@ export function createSnapshotStore(env, capture, extras = {}) {
       for (const entry of entriesOf(record)) {
         if (entry.refused || entry.lost || entry.topLayer || entry.failures >= 3 || !record.layer?.isLaidOut(entry.el)) continue;
         if (damage.hasPending(entry.el) || entry.decoding > 0) return false;
+        // a tile held for a filter image (holdsFirstTile) is the DOM as it is now: a requested paint waits for it too
+        if (entry.heldSince !== null && landed.some((l) => l.entry === entry)) return false;
       }
       return true;
     },

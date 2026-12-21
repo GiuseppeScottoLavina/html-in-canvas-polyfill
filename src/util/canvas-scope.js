@@ -7,13 +7,17 @@ import { MARK } from '../contracts/events.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
+/** @param {Node} n @returns {Node|null} the parent of `n` in the flat tree: its slot when it is assigned to one, the host of a shadow root, else its parent */
+const flatParent = (n) => /** @type {Element} */ (n).assignedSlot ?? n.parentNode ?? /** @type {ShadowRoot} */ (n).host ?? null;
+
 /**
- * True when `el` lies in the subtree of a canvas with content=drawable (its live layer, or the canvas itself before the layer is mounted), in the light tree or through
- * shadow hosts. The nearest canvas decides: the children of a plain canvas inside a drawable one are not rendered.
+ * True when `el` lies in the subtree of a canvas with content=drawable (its live layer, or the canvas itself before the layer is mounted), in the flat tree: through shadow
+ * hosts, and through the slot an element is assigned to (natively the flat tree decides, WPT privacy/svg/svg-mask-filter-slot-assigned: a resource slotted into the canvas is
+ * inside it, one slotted out of it is outside). The nearest canvas decides: the children of a plain canvas inside a drawable one are not rendered.
  * @param {Element} el @returns {boolean}
  */
 export function inDrawableCanvas(el) {
-  for (let n = /** @type {Node|null} */ (el.parentNode); n; n = n.parentNode ?? /** @type {ShadowRoot} */ (n).host ?? null) {
+  for (let n = flatParent(el); n; n = flatParent(n)) {
     if (n.nodeType !== 1) continue;
     const e = /** @type {Element} */ (n);
     if (e.hasAttribute(MARK.LAYER_ATTR)) return true;

@@ -67,6 +67,10 @@ export const MARK = /* @__PURE__ */ Object.freeze({
   HIT_ATTR: 'data-hic-hit',
   /** on a LIVE scroller inside a drawable while it scrolls (Chromium): a rule of the polyfill sheet gives it a main-thread repaint reason, so the compositor waits for the frame that redraws the canvas (live/scroll-sync.js). Value = a per-root rule key. */
   SCROLL_ATTR: 'data-hic-scroll',
+  /** on a direct child of a canvas that leaves the top layer through a transition of `overlay`: the layer style does not force its position yet (live/top-layer-exit.js) */
+  TOP_LAYER_ATTR: 'data-hic-top-layer',
+  /** on a live element whose clip path lies outside every drawable canvas: natively ignored, so the layer style sets `clip-path: none` (live/outside-clips.js) */
+  NO_CLIP_ATTR: 'data-hic-no-clip',
   /** on a live layer that is shown: its canvas has not drawn its content yet (EXT.LIVE_FIRST_ATTR) */
   SHOWN_ATTR: 'data-hic-shown',
   /** on every polyfill-created node (layer, placeholders, caret overlay) */

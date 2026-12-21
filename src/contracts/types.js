@@ -446,7 +446,7 @@ export {};
  * @property {(record: CanvasRecord) => void} forget  drop every drawable of the record and release its surfaces (content!=drawable, unmount, uninstall)
  * @property {(el: Element) => boolean} has  the store tracks el (eligible drawable with a CSS box)
  * @property {(el: Element) => boolean} isSettled  no damage pending, nothing building/decoding for el
- * @property {(record: CanvasRecord) => boolean} isFresh  no eligible, laid-out drawable of the canvas has damage waiting for a build or a build in flight (refused, lost and repeatedly failing ones do not count)
+ * @property {(record: CanvasRecord) => boolean} isFresh  no eligible, laid-out drawable of the canvas has damage waiting for a build, a build in flight, or a built tile held for a filter image (refused, lost and repeatedly failing ones do not count)
  * @property {(drawable: Element, scroller: Element) => void} scrollSettled  `scroller` was seen (the pointer is over it, it scrolled, or its scrolling paused): a scroller the compositor does not know yet is planned and its first pages are built in the next post-frame pump
  * @property {(record: CanvasRecord) => boolean} [scrollWarm]  the canvas is quiet on a touch-first device: the visible scrollers its tiles found (CaptureResult.scrollers) and the compositor does
  *   not know yet are planned and their first pages built in the post-frame pump, once per scroller until it is scrolled. true: work was queued (the caller wakes the scheduler)
@@ -625,6 +625,7 @@ export {};
  * @property {number} heightPx
  * @property {number} nodes           nodes cloned
  * @property {boolean} complete       false when a resource was still loading (a 'resource' damage will follow)
+ * @property {boolean} [awaitsFilterImage]  the image of an feImage was still loading: natively it loads with the document, so the store holds the tile until the complete one lands (at most paintGateMaxWaitMs)
  * @property {UnsupportedEntry[]} unsupported
  * @property {{x:number,y:number}|null} layoutOffset  see SnapshotVersion.layoutOffset
  * @property {{rect: Rect, color: string}|null} caret  measured caret of the focused text control in the border-box frame; NOT part of the tile: the store paints it onto the retained surface (ADR-D.2)

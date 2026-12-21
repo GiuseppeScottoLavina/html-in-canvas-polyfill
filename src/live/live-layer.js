@@ -21,6 +21,8 @@ import { auditStacking } from './stacking-audit.js';
 import { installParentFacade, installTreeFacade } from './tree-facade.js';
 import { createScrollSync } from './scroll-sync.js';
 import { inHeldLayer } from '../util/held-layers.js';
+import { watchTopLayerExits } from './top-layer-exit.js';
+import { syncOutsideClips } from './outside-clips.js';
 
 /** @typedef {import('../contracts/types.js').CanvasRecord} CanvasRecord */
 /** @typedef {import('../contracts/types.js').ChildrenChange} ChildrenChange */
@@ -86,6 +88,11 @@ export function createLiveLayer(env, record) {
   layerEl.setAttribute('role', 'presentation');
 
   let mounted = false;
+  /** @type {Set<Element>} elements of the layer whose clip path lies outside every drawable canvas (outside-clips.js) */
+  let outsideClips = new Set();
+  /** @type {HTMLCollectionOf<Element>|null} */
+  let clipPathList = null;
+  const documentClipPaths = () => (clipPathList ??= layerEl.ownerDocument.getElementsByTagNameNS('http://www.w3.org/2000/svg', 'clipPath'));
   let disposed = false;
   /** @type {LayerStyleHandle|null} */
   let style = null;
@@ -195,6 +202,8 @@ export function createLiveLayer(env, record) {
     if (!drawables.length) setLayerShown(layerEl, false);
     else if (added.length && !drawnSet.size && canvas.hasAttribute(EXT.LIVE_FIRST_ATTR)) setLayerShown(layerEl, true);
     if (emit && (added.length || removed.length || reordered)) env.bus.emit(BUS.DRAWABLES_CHANGED, { record, added, removed });
+    // a document without any clip path has none outside the canvas to ignore (a live collection: its length costs nothing once read)
+    if (outsideClips.size || record.root !== layerEl.ownerDocument || documentClipPaths().length) outsideClips = syncOutsideClips(layerEl, outsideClips);
   }
 
   function watchCanvas() {
@@ -229,7 +238,7 @@ export function createLiveLayer(env, record) {
     for (const n of [...nat.childNodes.call(canvas)]) layerEl.appendChild(n);
     facade = installTreeFacade(env, record, layerEl);
     installParentFacadeIfWanted();
-    teardown = [installEventBridge(canvas, layerEl), installCanvasSelection(canvas, layerEl)];
+    teardown = [installEventBridge(canvas, layerEl), installCanvasSelection(canvas, layerEl), watchTopLayerExits(/** @type {Window & typeof globalThis} */ (env.window), layerEl)];
     a11y = createA11yLink(record, layerEl);
     facade.hooks.authorOwns = () => a11y?.authorValue() ?? null;
     clip = createAncestorClip(env, record, layerEl);
@@ -301,6 +310,7 @@ export function createLiveLayer(env, record) {
   function unmount() {
     if (!mounted) return;
     mounted = false;
+    outsideClips = syncOutsideClips(layerEl, outsideClips, true);
     scrollWatch?.();
     scrollWatch = null;
     scrollSync?.clear();

@@ -278,6 +278,18 @@ export function observeMutations(env, record) {
     frameChanged(lightHost(t));
     for (const d of layer.drawableElements()) if (d !== t && t.contains(d)) env.scheduler.damage(record, 'mutation', d, null);
   };
+  /**
+   * A slot of the layer changed what is assigned to it (a slotted node came or went, or `slot.assign()`): no mutation announces it in this tree. Inside a drawable the slotted
+   * content is drawn, so that drawable repaints; elsewhere an SVG resource may have been slotted into or out of the canvas, which decides whether it applies (util/canvas-scope.js,
+   * WPT privacy/svg/svg-clip-path-slot-assigned), so every drawable repaints.
+   * @param {Event} e
+   */
+  const onSlotChange = (e) => {
+    const t = /** @type {Element} */ (e.target);
+    if (stopped || t.nodeType !== 1) return;
+    const drawable = layer.nearestDrawable(t);
+    for (const d of drawable ? [drawable] : layer.drawableElements()) env.scheduler.damage(record, 'mutation', d, null);
+  };
   /** An element inside the layer entered or left fullscreen (the top layer): its drawables are built again or dropped. */
   const onFullscreen = () => { if (!stopped) for (const d of layer.drawableElements()) env.scheduler.damage(record, 'mutation', d, null); };
   // the listeners on shadow roots are not removed one by one (the roots are only weakly known): they do nothing once stopped
@@ -313,6 +325,7 @@ export function observeMutations(env, record) {
   root.addEventListener('load', onLoad, true);
   root.addEventListener('toggle', onToggle, true);
   root.addEventListener('fullscreenchange', onFullscreen, true);
+  root.addEventListener('slotchange', onSlotChange, true);
   const stopAncestors = watchAncestors(env, record);
   return () => {
     stopped = true;
@@ -323,6 +336,7 @@ export function observeMutations(env, record) {
     root.removeEventListener('load', onLoad, true);
     root.removeEventListener('toggle', onToggle, true);
     root.removeEventListener('fullscreenchange', onFullscreen, true);
+    root.removeEventListener('slotchange', onSlotChange, true);
     for (const known of frames.values()) known.mo.disconnect();
     frames.clear();
   };

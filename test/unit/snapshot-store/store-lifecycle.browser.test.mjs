@@ -329,6 +329,33 @@ test('a complete tile supersedes a held incomplete one; a later incomplete tile 
   assert.deepEqual(rig.css(a, 20, 20), RGBA.lime, 'not the first tile: committed right away');
 });
 
+test('a later tile that awaits a filter image is held like a first tile, the canvas is not fresh meanwhile, and the complete tile supersedes it; control: the hold expires after paintGateMaxWaitMs', async (t) => {
+  const rig = await makeRig(t, { options: { paintGateMaxWaitMs: 5000 } });
+  const a = rig.add('a', 100, 60);
+  await rig.build(a, A);
+  rig.script.push({ complete: false, awaitsFilterImage: true, color: 'lime' }, { complete: true, color: 'blue' });
+  rig.store.markDamage(a, null, 'mutation');
+  rig.pump();
+  await sleep(80);
+  assert.equal(rig.store.hasLanded(), false, 'held: natively the image of an feImage loaded with the document');
+  assert.equal(rig.store.isFresh(rig.record), false, 'a requested paint waits for the held tile');
+  rig.store.markDamage(a, null, 'resource');
+  rig.pump();
+  await until(() => rig.store.hasLanded());
+  assert.deepEqual(rig.store.commitLanded().changed, [a]);
+  assert.deepEqual(rig.css(a, 50, 30), RGBA.blue, 'the complete tile, never the held one');
+  assert.equal(rig.store.isFresh(rig.record), true);
+  const short = await makeRig(t, { options: { paintGateMaxWaitMs: 120 } });
+  const b = short.add('b', 100, 60);
+  await short.build(b, A);
+  short.script.push({ complete: false, awaitsFilterImage: true, color: 'lime' });
+  short.store.markDamage(b, null, 'mutation');
+  short.pump();
+  await until(() => short.store.hasLanded(), 1000, 'the hold to expire');
+  assert.deepEqual(short.store.commitLanded().changed, [b]);
+  assert.deepEqual(short.css(b, 20, 20), RGBA.lime);
+});
+
 test('onUnsupportedContent placeholder: unsupported entries are forwarded to the reporter and the tile commits', async (t) => {
   const rig = await makeRig(t);
   const a = rig.add('a', 100, 60);

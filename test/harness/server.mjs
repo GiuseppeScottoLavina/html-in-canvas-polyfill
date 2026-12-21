@@ -25,7 +25,7 @@ import { PROJECT_ROOT } from './lib/util.mjs';
 import { generateF4Html } from '../fixtures/f4-large-app/generate.mjs';
 
 export const MIME = new Map([
-  ['.html', 'text/html; charset=utf-8'], ['.htm', 'text/html; charset=utf-8'], ['.js', 'text/javascript; charset=utf-8'],
+  ['.html', 'text/html; charset=utf-8'], ['.htm', 'text/html; charset=utf-8'], ['.xht', 'application/xhtml+xml; charset=utf-8'], ['.js', 'text/javascript; charset=utf-8'],
   ['.mjs', 'text/javascript; charset=utf-8'], ['.css', 'text/css; charset=utf-8'], ['.json', 'application/json; charset=utf-8'],
   ['.wgsl', 'text/plain; charset=utf-8'], ['.txt', 'text/plain; charset=utf-8'], ['.md', 'text/plain; charset=utf-8'],
   ['.svg', 'image/svg+xml'], ['.png', 'image/png'], ['.jpg', 'image/jpeg'], ['.jpeg', 'image/jpeg'], ['.webp', 'image/webp'],
