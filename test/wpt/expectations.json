@@ -153,6 +153,70 @@
     }
    },
    "unstableByDesign": true
+  },
+  "privacy/svg/svg-clip-path-outside-subtree-ignored.tentative.https.sub.html": {
+   "category": "bug",
+   "reason": "WPT-B6",
+   "note": "new in the WPT update of 2026-12-21, after Chromium 50ef8bc2b8 \"Disallow tainted filters in canvas SVG resources\" (WPT 2026-12-14): a clip path outside every drawable canvas is now ignored natively (the polyfill still copies it into the clone and clips, snapshot/capture/svg-refs.js, written for the rule of Canary 159), and a filter inside a clip path is not applied. Fixable in the clone. The subtest also asserts SVGSVGElement.checkEnclosure() on the live element, which the browser answers with the clip of the page: passing it would also need checkEnclosure / checkIntersection patched for drawables"
+  },
+  "privacy/svg/svg-clip-path-slot-assigned.tentative.https.sub.html": {
+   "category": "bug",
+   "reason": "WPT-B6",
+   "note": "as svg-clip-path-outside-subtree-ignored, with the clip path slotted into and out of the canvas subtree: an external clip path is applied, natively it is ignored"
+  },
+  "privacy/svg/svg-mask-filter-slot-assigned.tentative.https.sub.html": {
+   "category": "bug",
+   "reason": "WPT-B7",
+   "note": "new in the WPT update of 2026-12-21 (Chromium 50ef8bc2b8 \"Disallow tainted filters in canvas SVG resources\" (WPT 2026-12-14)): a mask slotted INTO the canvas subtree counts as inside (natively the flat tree decides): its same-origin feImage filter must draw (30,130,230 expected, the polyfill draws 0,0,255). The polyfill decides inside / outside by the DOM ancestors of the resource (util/canvas-scope.js inDrawableCanvas), not by slot assignment"
+  },
+  "privacy/svg/svg-mask-nested-filter.tentative.https.sub.html": {
+   "category": "bug",
+   "reason": "WPT-B8",
+   "note": "passed until the WPT update of 2026-12-21, when Chromium 50ef8bc2b8 \"Disallow tainted filters in canvas SVG resources\" (WPT 2026-12-14) changed the test: in a mask INSIDE the canvas, an element whose filter has a cross-origin feImage now hides what it filters even where an inner same-origin filter applies (0,0,255 expected; the polyfill keeps the inner filter, 40,140,240), the rule the polyfill applied only to masks copied from outside (svg-refs.js settleFilterImages)"
+  },
+  "privacy/svg/svg-resources-in-canvas-referenced-outside.tentative.https.sub.html": {
+   "category": "impossible",
+   "reason": "svg-drawable",
+   "note": "new in the WPT update of 2026-12-21: elements OUTSIDE the canvas refer to masks and clip paths INSIDE it, and the test compares how the browser paints the page itself: natively a mask or clip path in a canvas subtree drops its origin-tainted filters for every referrer. The polyfill draws snapshots into the canvas; the page outside it is painted by the browser, which knows nothing of the canvas subtree (10,000 px differ: the cross-origin filter of the mask and of the clip path apply)"
+  },
+  "top-layer-canvas-transform.tentative.html": {
+   "category": "bug",
+   "reason": "WPT-B9",
+   "note": "new in the WPT update of 2026-12-21 (Chromium 621bec1446, \"Disallow canvas drawing associations for top-layer elements\"): a drawable in the top layer (open popover, modal dialog), or inside an element in it, keeps no canvas transform: getBoundingClientRect() and hit testing give its top-layer place. The polyfill still applies the transform of updateElementGeometry to the live element (src/live/geometry-apply.js), and the layer leaves the content of a top-layer ancestor without pointer events; fixable by keeping the geometry rule and the hit attribute off top-layer elements while they are there"
+  },
+  "top-layer-direct-child.tentative.html": {
+   "subtests": {
+    "Direct <dialog> child in top layer": {
+     "category": "bug",
+     "reason": "WPT-B10",
+     "note": "new in the WPT update of 2026-12-21 (Chromium 7c6fca4218, \"Do not force static position on top-layer canvas children\"): a direct child of the canvas in the top layer keeps its own position (fixed). The layer style forces position:static on every direct child (src/live/layer-style.js), and the top layer turns static into absolute; fixable by leaving :modal, :popover-open and :fullscreen children out of that rule"
+    },
+    "Direct [popover] child": {
+     "category": "bug",
+     "reason": "WPT-B10",
+     "note": "as the <dialog> case"
+    },
+    "Toggling top-layer state updates position": {
+     "category": "bug",
+     "reason": "WPT-B10",
+     "note": "as the <dialog> case, across showModal() / close()"
+    },
+    "Toggling top-layer state on display: contents canvas child": {
+     "category": "impossible",
+     "reason": "children-layout",
+     "note": "the children of a display:contents child of the canvas count as direct children (forced static) natively; as display-contents.tentative.html, CSS cannot select an element by the computed display of its parent"
+    },
+    "Popover exit transition": {
+     "category": "bug",
+     "reason": "WPT-B10",
+     "note": "as the <dialog> case, and during the exit transition of `overlay` the popover is still in the top layer while :popover-open no longer matches: a fix needs the top-layer state from the computed `overlay` value, not from a selector"
+    },
+    "Always-block popover exit transition": {
+     "category": "bug",
+     "reason": "WPT-B10",
+     "note": "as \"Popover exit transition\""
+    }
+   }
   }
  },
  "controlPass": {
@@ -170,7 +234,11 @@
   "onpaint-invalidation-crash.tentative.html": "crash test that a browser without the feature passes too: since WPT 08c50c4958 (2026-11-03) it waits through wait-for-canvas-paint.js, which with reftest-wait.js loaded ends the test on a \"Precondition Failed\" page when canvas.requestPaint is missing, and a crash test passes when it ends without a crash",
   "onpaint-outside-invalidation-crash.tentative.html": "crash test that a browser without the feature passes too: since WPT 08c50c4958 (2026-11-03) it waits through wait-for-canvas-paint.js, which with reftest-wait.js loaded ends the test on a \"Precondition Failed\" page when canvas.requestPaint is missing, and a crash test passes when it ends without a crash",
   "onpaint-scroll-crash.tentative.html": "crash test that a browser without the feature passes too: since WPT 08c50c4958 (2026-11-03) it waits through wait-for-canvas-paint.js, which with reftest-wait.js loaded ends the test on a \"Precondition Failed\" page when canvas.requestPaint is missing, and a crash test passes when it ends without a crash",
-  "scroller-crash.tentative.html": "crash test that a browser without the feature passes too: since WPT 08c50c4958 (2026-11-03) it waits through wait-for-canvas-paint.js, which with reftest-wait.js loaded ends the test on a \"Precondition Failed\" page when canvas.requestPaint is missing, and a crash test passes when it ends without a crash"
+  "scroller-crash.tentative.html": "crash test that a browser without the feature passes too: since WPT 08c50c4958 (2026-11-03) it waits through wait-for-canvas-paint.js, which with reftest-wait.js loaded ends the test on a \"Precondition Failed\" page when canvas.requestPaint is missing, and a crash test passes when it ends without a crash",
+  "display-contents-slot-reassignment-crash.html": "crash test: passes when the page does not crash",
+  "privacy/spelling-markers-ignored.tentative.html": "reftest whose test and reference both wait through wait-for-canvas-paint.js, which with reftest-wait.js loaded ends each on the same \"Precondition Failed\" page when canvas.requestPaint is missing. Natively and with the polyfill it fails by the same pixels (the ::spelling-error styling of the box outside the canvas is not shown in the harness), so the subject is not held to pass it",
+  "privacy/grammar-markers-ignored.tentative.html": "reftest whose test and reference both wait through wait-for-canvas-paint.js, which with reftest-wait.js loaded ends each on the same \"Precondition Failed\" page when canvas.requestPaint is missing. Natively and with the polyfill it fails by the same pixels (the ::grammar-error styling of the box outside the canvas is not shown in the harness), so the subject is not held to pass it",
+  "privacy/svg/svg-mask-pattern-iframe-moved-out-of-canvas.tentative.html": "its canvas has no content=drawable: the test checks that the page paints an SVG mask and pattern of a frame moved out of the canvas, which a browser without the feature paints too"
  },
  "pass": [
   "anchor-positioning.tentative.html",
@@ -182,6 +250,7 @@
   "basic-rect-zoom.tentative.html",
   "basic-rect.tentative.html",
   "broken-image.tentative.html",
+  "canvas-content-attribute-reflection.tentative.html",
   "canvas-content-drawable-stacking-context.tentative.html",
   "canvas-in-custom-element-multiple.tentative.html",
   "canvas-in-custom-element.tentative.html",
@@ -209,10 +278,12 @@
   "css-blend-mode-over-both.tentative.html",
   "css-blend-mode-over-content.tentative.html",
   "css-blend-mode.tentative.html",
+  "css-blur-filter-on-div.tentative.html",
   "css-clip-path-on-div.tentative.html",
   "css-filter-image.tentative.html",
   "css-filter-on-div.tentative.html",
   "css-filter-reference-on-div.tentative.html",
+  "css-mask-clip-no-clip.tentative.html",
   "css-mask-on-div.tentative.html",
   "css-object-fit-contain-tall.tentative.html",
   "css-object-fit-contain-wide.tentative.html",
@@ -228,6 +299,7 @@
   "date-input-slot-assignment-crash.tentative.html",
   "descendant-filter.tentative.html",
   "dialog-paints-in-top-layer.tentative.html",
+  "display-contents-slot-reassignment-crash.html",
   "draw-element-different-canvas.tentative.html",
   "draw-element-image-detached.tentative.html",
   "draw-element-image-different-canvas.tentative.html",
@@ -265,6 +337,7 @@
   "hit-test/z-index.tentative.html",
   "iframe-local.tentative.html",
   "iframe.tentative.html",
+  "inline-fixed-containment.tentative.html",
   "intersection-observer-visibility.tentative.html",
   "layout-canvas-children.tentative.html",
   "moved-nested-content-drawable-canvas.tentative.html",
@@ -332,6 +405,7 @@
   "privacy/html-images-ignored.tentative.https.sub.html",
   "privacy/iframe-sandbox-ignored.tentative.https.sub.html",
   "privacy/iframes-ignored.tentative.https.sub.html",
+  "privacy/nested-canvas-open-popover-ignored.tentative.https.sub.html",
   "privacy/nested-tainted-canvas-ignored.tentative.https.sub.html",
   "privacy/nested-tainted-html-in-canvas-ignored.tentative.https.sub.html",
   "privacy/object-image-ignored.tentative.https.sub.html",
@@ -370,9 +444,13 @@
   "privacy/svg/svg-linear-gradient-href-outside-subtree-ignored.tentative.html",
   "privacy/svg/svg-linear-gradient-outside-subtree-ignored.tentative.html",
   "privacy/svg/svg-marker-outside-subtree-ignored.tentative.html",
+  "privacy/svg/svg-mask-clip-path-nested-filter.tentative.https.sub.html",
+  "privacy/svg/svg-mask-filter-drawable-toggled.tentative.https.sub.html",
+  "privacy/svg/svg-mask-filter-feimage-href-changed.tentative.https.sub.html",
+  "privacy/svg/svg-mask-filter-outside-subtree-ignored.tentative.https.sub.html",
   "privacy/svg/svg-mask-filter.tentative.https.sub.html",
-  "privacy/svg/svg-mask-nested-filter.tentative.https.sub.html",
   "privacy/svg/svg-mask-on-svg-content-ignored.tentative.https.sub.html",
+  "privacy/svg/svg-mask-pattern-iframe-moved-out-of-canvas.tentative.html",
   "privacy/svg/svg-mask-visited.tentative.https.sub.html",
   "privacy/svg/svg-pattern-cross-origin-image.tentative.https.sub.html",
   "privacy/svg/svg-pattern-filter-transformed-text.tentative.https.sub.html",
@@ -392,6 +470,7 @@
   "privacy/visited-link/visited-link-currentcolor-ignored.tentative.html",
   "privacy/visited-link/visited-link-custom-selection-color-ignored.tentative.html",
   "privacy/visited-link/visited-link-decoration-color-ignored.tentative.html",
+  "privacy/visited-link/visited-link-image-currentcolor-ignored.tentative.html",
   "privacy/visited-link/visited-link-slotted-color-ignored.tentative.html",
   "privacy/visited-link/visited-link-svg-fill-stroke-color-ignored.tentative.html",
   "privacy/visited-link/visited-link-svg-linear-gradiant-ignored.tentative.html",
@@ -422,7 +501,8 @@
   "onpaint-changedElements.tentative.html": 1,
   "onpaint-iframe-post-tree-order.tentative.html": 1,
   "onpaint-post-tree-order.tentative.html": 2,
-  "onpaint-remove-drawable-element.tentative.html": 5
+  "onpaint-remove-drawable-element.tentative.html": 5,
+  "top-layer-direct-child.tentative.html": 2
  },
  "stable": [
   "anchor-positioning.tentative.html",
@@ -435,6 +515,7 @@
   "basic-rect-zoom.tentative.html",
   "basic-rect.tentative.html",
   "broken-image.tentative.html",
+  "canvas-content-attribute-reflection.tentative.html",
   "canvas-content-drawable-stacking-context.tentative.html",
   "canvas-in-custom-element-multiple.tentative.html",
   "canvas-in-custom-element.tentative.html",
@@ -468,6 +549,7 @@
   "css-filter-image.tentative.html",
   "css-filter-on-div.tentative.html",
   "css-filter-reference-on-div.tentative.html",
+  "css-mask-clip-no-clip.tentative.html",
   "css-mask-on-div.tentative.html",
   "css-object-fit-contain-tall.tentative.html",
   "css-object-fit-contain-wide.tentative.html",
@@ -484,6 +566,7 @@
   "date-input-slot-assignment-crash.tentative.html",
   "descendant-filter.tentative.html",
   "dialog-paints-in-top-layer.tentative.html",
+  "display-contents-slot-reassignment-crash.html",
   "display-contents.tentative.html",
   "draw-element-different-canvas.tentative.html",
   "draw-element-image-detached.tentative.html",
@@ -604,10 +687,12 @@
   "privacy/filtered-svg-ref-svg-feimage-svg-ignored.tentative.https.sub.html",
   "privacy/fragment-mask-png-ignored.tentative.https.sub.html",
   "privacy/fragment-mask-svg-ignored.tentative.https.sub.html",
+  "privacy/grammar-markers-ignored.tentative.html",
   "privacy/html-images-cors-allowed.tentative.https.sub.html",
   "privacy/html-images-ignored.tentative.https.sub.html",
   "privacy/iframe-sandbox-ignored.tentative.https.sub.html",
   "privacy/iframes-ignored.tentative.https.sub.html",
+  "privacy/nested-canvas-open-popover-ignored.tentative.https.sub.html",
   "privacy/nested-tainted-canvas-ignored.tentative.https.sub.html",
   "privacy/nested-tainted-html-in-canvas-ignored.tentative.https.sub.html",
   "privacy/object-image-ignored.tentative.https.sub.html",
@@ -641,16 +726,25 @@
   "privacy/selection-painted-overlay-path.tentative.html",
   "privacy/shape-image-png-ignored.tentative.https.sub.html",
   "privacy/shape-image-svg-ignored.tentative.https.sub.html",
+  "privacy/spelling-markers-ignored.tentative.html",
   "privacy/subframe-cross-origin-background-image.tentative.https.sub.html",
   "privacy/subframe-cross-origin-frame.tentative.https.sub.html",
   "privacy/subframe-cross-origin-html-images.tentative.https.sub.html",
+  "privacy/svg/svg-clip-path-outside-subtree-ignored.tentative.https.sub.html",
+  "privacy/svg/svg-clip-path-slot-assigned.tentative.https.sub.html",
   "privacy/svg/svg-images-ignored.tentative.https.sub.html",
   "privacy/svg/svg-linear-gradient-href-outside-subtree-ignored.tentative.html",
   "privacy/svg/svg-linear-gradient-outside-subtree-ignored.tentative.html",
   "privacy/svg/svg-marker-outside-subtree-ignored.tentative.html",
+  "privacy/svg/svg-mask-clip-path-nested-filter.tentative.https.sub.html",
+  "privacy/svg/svg-mask-filter-drawable-toggled.tentative.https.sub.html",
+  "privacy/svg/svg-mask-filter-feimage-href-changed.tentative.https.sub.html",
+  "privacy/svg/svg-mask-filter-outside-subtree-ignored.tentative.https.sub.html",
+  "privacy/svg/svg-mask-filter-slot-assigned.tentative.https.sub.html",
   "privacy/svg/svg-mask-filter.tentative.https.sub.html",
   "privacy/svg/svg-mask-nested-filter.tentative.https.sub.html",
   "privacy/svg/svg-mask-on-svg-content-ignored.tentative.https.sub.html",
+  "privacy/svg/svg-mask-pattern-iframe-moved-out-of-canvas.tentative.html",
   "privacy/svg/svg-mask-visited.tentative.https.sub.html",
   "privacy/svg/svg-pattern-cross-origin-image.tentative.https.sub.html",
   "privacy/svg/svg-pattern-filter-transformed-text.tentative.https.sub.html",
@@ -660,6 +754,7 @@
   "privacy/svg/svg-pattern-with-feImage-transformed-text.tentative.https.sub.html",
   "privacy/svg/svg-radial-gradient-href-outside-subtree-ignored.tentative.html",
   "privacy/svg/svg-radial-gradient-outside-subtree-ignored.tentative.html",
+  "privacy/svg/svg-resources-in-canvas-referenced-outside.tentative.https.sub.html",
   "privacy/svg/svg-use-chained-outside-subtree-images-ignored.tentative.https.sub.html",
   "privacy/svg/svg-use-ignored.tentative.https.sub.html",
   "privacy/svg/svg-use-outside-subtree-images-ignored.tentative.https.sub.html",
@@ -671,6 +766,7 @@
   "privacy/visited-link/visited-link-custom-selection-color-ignored.tentative.html",
   "privacy/visited-link/visited-link-decorating-box.tentative.html",
   "privacy/visited-link/visited-link-decoration-color-ignored.tentative.html",
+  "privacy/visited-link/visited-link-image-currentcolor-ignored.tentative.html",
   "privacy/visited-link/visited-link-slotted-color-ignored.tentative.html",
   "privacy/visited-link/visited-link-svg-fill-stroke-color-ignored.tentative.html",
   "privacy/visited-link/visited-link-svg-linear-gradiant-ignored.tentative.html",
@@ -681,6 +777,7 @@
   "requestPaint.tentative.html",
   "ruby-canvas-crash.tentative.html",
   "scale.tentative.html",
+  "scroll-marker-on-canvas.tentative.html",
   "scroller-crash.tentative.html",
   "shadow-basic.tentative.html",
   "shadow-dom-slot-canvas-child.tentative.html",
@@ -689,6 +786,8 @@
   "shadow-non-opaque-element.tentative.html",
   "svg-foreign-object.tentative.html",
   "svg-rect.tentative.html",
+  "top-layer-canvas-transform.tentative.html",
+  "top-layer-direct-child.tentative.html",
   "top-layer-not-painted-in-canvas.tentative.html",
   "triple-nested-content-drawable-canvas.tentative.html",
   "update-element-geometry-get-bounding-client-rect.tentative.html",

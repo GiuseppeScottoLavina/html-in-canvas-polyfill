@@ -1,42 +1,40 @@
 {
   "source": "https://github.com/web-platform-tests/wpt",
-  "sha": "21f0e6f95c5d72d6ecac6f8d2bbb99b6be96b2d4",
-  "commit": "[svg] Use the replaced content rect for out-of-process SVG documents (2026-12-01T09:28:23Z): WPT master when fetched",
-  "newestTestCommit": "the newest WPT commit that touches html/canvas/{element,offscreen}/manual/draw-element-image is 8c750d08e9 (2026-11-25); offscreen is unchanged since the previous pin.",
+  "sha": "d581171fe9abf74946bfce26e7ca9320bbd99040",
+  "commit": "[FileSystemAccess] Release file lock on conversion errors (2026-12-20T23:48:19Z): WPT master when fetched",
+  "newestTestCommit": "the newest WPT commit that touches html/canvas/{element,offscreen}/manual/draw-element-image is 4acffecb12 (2026-12-17); offscreen is unchanged since 2026-10-28.",
   "trees": {
-    "html/canvas/element/manual/draw-element-image": "9566e959b18ac5f68bb278c40e604445ef7c5767",
+    "html/canvas/element/manual/draw-element-image": "77eeb7bb46ea461978d5106c968d6b29db38ad0b",
     "html/canvas/offscreen/manual/draw-element-image": "2fd3e4477b69f5fbe2b94bc9b19080fa8e3441b6"
   },
   "previous": {
-    "sha": "5ccef26dd9f159b58cffd6e89aa786a6f1e47305",
-    "date": "2026-10-28T02:44:47Z",
-    "chromium": "159.0.8128.2",
+    "sha": "21f0e6f95c5d72d6ecac6f8d2bbb99b6be96b2d4",
+    "date": "2026-12-01T09:28:23Z",
+    "chromium": "160.0.8195.0",
     "commitsSince": [
-      "fa98b2572d 2026-10-30 [HiC] Fix CanvasTransform with CSS object-fit (new: hit-test/elementsFromPoint-object-fit-{contain,cover,fill,none}-{tall,wide})",
-      "b05966edb5 2026-10-30 [HiC] Add rendering tests for canvases with CSS object-fit (new: css-object-fit-{contain,cover,fill,none}-{tall,wide} and their references)",
-      "8b64f146d9 2026-11-01 [HTML-in-Canvas] Make a canvas with drawable content a stacking context (new: canvas-content-drawable-stacking-context)",
-      "08c50c4958, 58db7d2234 2026-11-03 Avoid timeouts from HTML-in-Canvas tests (about 80 tests wait through waitForCanvasPaint; resources/CanvasWidget.js)",
-      "668c67ea96 2026-11-05 Fix regression from HTML-in-Canvas timeouts (animated-gif-pinned-to-element-image)",
-      "c8b72a11a9 2026-11-09 [html-in-canvas] Fix unbalanced backdrop-filter blend layer (new: css-backdrop-filter-with-mix-blend-mode-and-sibling)",
-      "f5469aeaa4 2026-11-09 [HiC] Error checking for updateElementGeometry/clearElementGeometry (InvalidStateError for an ElementImage of another canvas or a standalone OffscreenCanvas)",
-      "a6b1f31539 2026-11-12 Postpone layout detach of moved elements until slot assignment is clean (privacy/box-reflect-images-ignored)",
-      "3d99311e80 2026-11-19 [html-in-canvas] Fire paint events for nested OffscreenCanvas commits (new: onpaint-offscreen-canvas-invalidation)",
-      "221a7fea44 2026-11-20 [html-in-canvas] Defer animation detachment during WillCommit (new: onpaint-remove-iframe, onpaint-remove-iframe-crash)",
-      "8c750d08e9 2026-11-25 [HTML-in-Canvas] drawElementImage() renders content upside down when the drawable has transformed descendants (new: css-transform-on-siblings)",
-      "helpers changed meanwhile: html/canvas/resources/wait-for-canvas-paint.js (failOnError, assert_implements requestPaint), common/reftest-wait.js, resources/testdriver.js, dom/events/scrolling/scroll_support.js"
+      "c06ef57872 2026-12-02 Respect color cacheability in CSSConstantGradientValue (new: privacy/visited-link/visited-link-image-currentcolor-ignored)",
+      "2618e190db 2026-12-07 [HTML-in-Canvas] Synchronize the canvas drawable elements and their drawing (36 reftests: fuzzy metas widened or added)",
+      "7c6fca4218 2026-12-11 Do not force static position on top-layer canvas children (new: scroll-marker-on-canvas, top-layer-direct-child)",
+      "66b7506a8b 2026-12-12 [HTML-in-Canvas] HTMLCanvasElement.content should reflect only known values with \"fallback\" default (new: canvas-content-attribute-reflection, which loads html/dom/reflection.js)",
+      "a0035d8f28 2026-12-14 [HTML-in-Canvas] Do not show spelling or grammar markers when drawing the canvas children (new: privacy/{spelling,grammar}-markers-ignored)",
+      "27a883fd21 2026-12-14 Use kSubtreeStyleChange on re-slotting when display flags change (new: display-contents-slot-reassignment-crash)",
+      "50ef8bc2b8 2026-12-14 [html-in-canvas] Disallow tainted filters in canvas SVG resources (new: 9 privacy/svg tests; svg-mask-nested-filter changed)",
+      "621bec1446 2026-12-15 Disallow canvas drawing associations for top-layer elements (new: privacy/nested-canvas-open-popover-ignored, top-layer-canvas-transform)",
+      "4acffecb12 2026-12-17 [css-masking] Support painting `mask-clip: no-clip` (new: css-mask-clip-no-clip)",
+      "helpers changed meanwhile: resources/testdriver.js; newly vendored: html/dom/{reflection.js,original-harness.js,new-harness.js}, css/reference/ref-filled-green-100px-square.xht"
     ]
   },
   "chromium": {
-    "tag": "160.0.8195.0",
+    "tag": "162.0.8228.0",
     "match": "exact for every test file",
-    "note": "At 160.0.8195.0 third_party/blink/web_tests/external/wpt/html/canvas/element/manual/draw-element-image differs from the pinned tree only by Chromium's own baseline moved-webgl-canvas.tentative-expected.txt (the test is expected to fail there too); every test and reference file is byte-identical. The offscreen directory is tree 2fd3e4477b69 in both."
+    "note": "At 162.0.8228.0 third_party/blink/web_tests/external/wpt/html/canvas/element/manual/draw-element-image holds the 382 files of the pinned tree, every one byte-identical (git blob ids compared), plus Chromium's own baseline moved-webgl-canvas.tentative-expected.txt (the test is expected to fail there too). The offscreen directory is tree 2fd3e4477b69 in both."
   },
   "paths": [
     "html/canvas/element/manual/draw-element-image/**",
     "html/canvas/offscreen/manual/draw-element-image/**",
     "html/canvas/resources/{draw-element-image-utils.js,wait-for-canvas-paint.js,draw-element-image-styles.css,color-grid-component.js,canvas-tests.js}",
     "resources/{testharness.js,testharnessreport.js,testdriver.js,testdriver-actions.js,testdriver-vendor.js}",
-    "common/reftest-wait.js, dom/events/scrolling/scroll_support.js, fonts/{ahem.css,Ahem.ttf}, images/{blue.png,blue-100x100.png,green-100x100.png,green-100x100.svg,red-100x100.png,red-100x100.svg,red-16x16.png,left-half-rectangle-50.png,left-half-rectangle-50.svg,blue-100x50-transparent-100x50.png,blue-100x50-transparent-100x50.svg}, media/{rgb100.webm,white.webm}"
+    "common/reftest-wait.js, dom/events/scrolling/scroll_support.js, fonts/{ahem.css,Ahem.ttf}, images/{blue.png,blue-100x100.png,green-100x100.png,green-100x100.svg,red-100x100.png,red-100x100.svg,red-16x16.png,left-half-rectangle-50.png,left-half-rectangle-50.svg,blue-100x50-transparent-100x50.png,blue-100x50-transparent-100x50.svg}, media/{rgb100.webm,white.webm}, html/dom/{reflection.js,original-harness.js,new-harness.js}, css/reference/ref-filled-green-100px-square.xht"
   ],
   "verification": "every vendored file is the git blob of this commit (git hash-object); test/wpt/lib/inventory.mjs --resources lists every same-server URL the tests reference and fails on one that is neither vendored nor absent upstream",
   "licence": "BSD-3-Clause (web-platform-tests contributors), see LICENSE.md",
@@ -46,5 +44,5 @@
     "resources/testharnessreport.js is served as the upstream stub plus test/wpt/lib/report.js",
     "resources/testdriver-vendor.js is served as test/wpt/lib/testdriver-vendor.js (CDP input)"
   ],
-  "fetchedOn": "2026-12-01"
+  "fetchedOn": "2026-12-21"
 }
