@@ -34,9 +34,9 @@ install(); // synchronous: call it before your code uses the API; throws HicUnsu
 Or from a CDN, with plain script tags placed before your own scripts (no `defer`, `async` or `type="module"`: the polyfill installs while its tag runs):
 
 ```html
-<script src="https://cdn.jsdelivr.net/npm/@giuseppe-scotto-lavina/html-in-canvas-polyfill@1.1.2/dist/hic-live-polyfill.iife.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@giuseppe-scotto-lavina/html-in-canvas-polyfill@1.1.3/dist/hic-live-polyfill.iife.min.js"></script>
 <!-- Firefox and Safari: this second bundle draws form controls in those engines' look. Chrome does not need it. -->
-<script src="https://cdn.jsdelivr.net/npm/@giuseppe-scotto-lavina/html-in-canvas-polyfill@1.1.2/dist/hic-live-engines.iife.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@giuseppe-scotto-lavina/html-in-canvas-polyfill@1.1.3/dist/hic-live-engines.iife.min.js"></script>
 ```
 
 To download nothing in a browser that implements the API (Chrome 157), load `dist/hic-live-loader.iife.min.js` instead (6 KB gzipped) and `await HicLiveLoader.load()` before your code uses the API; it fetches the core, and the engines bundle on Firefox and Safari, only where the polyfill runs, and the native bridge with the core over an earlier native build that the bridge completes. With a bundler, `import { load } from '@giuseppe-scotto-lavina/html-in-canvas-polyfill/loader'` does the same through `import()`, which the bundler must keep split ([GETTING-STARTED](docs/guides/GETTING-STARTED.md#loading-the-polyfill-only-where-it-runs)).
@@ -104,7 +104,7 @@ Short answers to the common questions (size, lag behind the DOM, accessibility, 
 - **Animated images:** an animated GIF, APNG, WebP or AVIF `<img>` plays where the browser has `ImageDecoder` (WebCodecs), in a secure context; Safari 27, which has none, shows its first frame. Animated CSS images (`background-image` and the like) show their first frame everywhere.
 - **Phones and tablets:** verified on a physical Pixel 7 Pro (Android 17, Chrome 156; with Chrome 157, which implements the API, the polyfill steps aside), a physical Huawei Mate 10 Pro (Android 10, Chrome 156) and a physical iPad Pro 11-inch (iPadOS 27.2), and on the Android Emulator and the iOS Simulator (iPhone 17, iOS 26.4). No physical iPhone on iOS 26 or later was run, so Safari on the iPhone is unqualified; a physical iPhone on iOS 18 confirmed the clean refusal. Pinch-zoom shows the canvas bitmap scaled, not re-rastered (as native canvases do). Memory budgets for phones are chosen from WebKit's limits, not measured ([docs/guides/MOBILE.md](docs/guides/MOBILE.md)).
 - **Not supported:** web views inside apps, Firefox for Android, an `ElementImage` sent through a MessagePort or BroadcastChannel (a dedicated worker that loads `hic-live-worker` takes one and draws it).
-- **A proposed standard.** `1.1.2` follows a proposed standard that may still change. Its stable rows follow Semantic Versioning: a change of the standard that a page can observe comes in a major version.
+- **A proposed standard.** `1.1.3` follows a proposed standard that may still change. Its stable rows follow Semantic Versioning: a change of the standard that a page can observe comes in a major version.
 - **Stability.** What 1.0.0 promises, row by row, and the versioning policy: [docs/STABILITY.md](docs/STABILITY.md). The two extensions below are experimental.
 
 ## How it works
@@ -128,7 +128,7 @@ The browser itself lays out and paints the HTML; the polyfill only takes picture
 
 Measured on one machine (Apple M1 Max, macOS, 120 Hz, DPR 2) on 2026-12-21, in one session, with the same pages, harness and input for all four, each package at its newest version on npm. The unscoped `html-in-canvas-polyfill` implements the older `layoutsubtree` name, so it ran through a small attribute adapter ([included](test/bench/compare/competitor/)); `@underglass/html-in-canvas-polyfill` implements the current API and ran as published ([fetched by](test/bench/compare/underglass/)).
 
-| | this polyfill (main, after 1.1.2) | [`@underglass/html-in-canvas-polyfill`](https://www.npmjs.com/package/@underglass/html-in-canvas-polyfill) 1.1.0 | [`html-in-canvas-polyfill`](https://www.npmjs.com/package/html-in-canvas-polyfill) 1.0.1 | native (Chrome Canary) |
+| | this polyfill 1.1.3 | [`@underglass/html-in-canvas-polyfill`](https://www.npmjs.com/package/@underglass/html-in-canvas-polyfill) 1.1.0 | [`html-in-canvas-polyfill`](https://www.npmjs.com/package/html-in-canvas-polyfill) 1.0.1 | native (Chrome Canary) |
 |---|---|---|---|---|
 | official WPT HTML-in-Canvas files passing | 256 of 289 | 115 of 289 | 80 of 289 | 274 of 289 |
 | keydown to canvas pixel, p50 / p95 | 5.6 / 11.2 ms | never drawn: the explainer example's `document.querySelector('canvas form')` finds no form | 14.1 / 133.9 ms, final text wrong | 5.2 / 9.3 ms |

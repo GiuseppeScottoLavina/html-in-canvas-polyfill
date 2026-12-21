@@ -9,7 +9,7 @@ The official WPT HTML-in-Canvas tests of WPT master of 2026-12-20 (289 files, [C
 | subject | version (npm date) | files passing (of 289) | of them, not passing without any polyfill | files whose result changed between repetitions |
 |---|---|---|---|---|
 | native: Chrome Canary + `CanvasDrawElement` | 162.0.8228.0 | 274 | | 0 |
-| this polyfill | unreleased (after 1.1.2) | 256 | 240 | 0 |
+| this polyfill | 1.1.3 | 256 | 240 | 0 |
 | `@underglass/html-in-canvas-polyfill` | 1.1.0 (2026-12-15) | 115 | 100 | 3 |
 | `three-html-render` | 0.2.1 (2026-12-02) | 82 | 67 | 7 |
 | `html-in-canvas-polyfill`, adapted | 1.0.1 (2026-05-09; installs `three-html-render` 0.1.x) | 80 | 65 | 11 |

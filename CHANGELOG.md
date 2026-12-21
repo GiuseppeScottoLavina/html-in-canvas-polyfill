@@ -4,6 +4,8 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [1.1.3] - 2026-12-21
+
 The official WPT tests of 2026-12-20, and the library follows the rules Chromium changed between 2026-12-11 and 2026-12-15: children of the canvas in the top layer, and SVG clip paths, masks and filters by where they lie. No API change. The comparison with the other packages is measured again.
 
 The core bundle is 395,209 bytes minified (135,444 gzip), 3,361 and 1,085 bytes more than 1.1.2's.
@@ -1126,7 +1128,8 @@ First preview, published as `@giuseppe-scotto-lavina/html-in-canvas-polyfill` un
 
 See the README and `docs/SUPPORT-MATRIX.md` for the full list.
 
-[Unreleased]: https://github.com/GiuseppeScottoLavina/html-in-canvas-polyfill/compare/v1.1.2...HEAD
+[Unreleased]: https://github.com/GiuseppeScottoLavina/html-in-canvas-polyfill/compare/v1.1.3...HEAD
+[1.1.3]: https://github.com/GiuseppeScottoLavina/html-in-canvas-polyfill/compare/v1.1.2...v1.1.3
 [1.1.2]: https://github.com/GiuseppeScottoLavina/html-in-canvas-polyfill/compare/v1.1.1...v1.1.2
 [1.1.1]: https://github.com/GiuseppeScottoLavina/html-in-canvas-polyfill/compare/v1.1.0...v1.1.1
 [1.1.0]: https://github.com/GiuseppeScottoLavina/html-in-canvas-polyfill/compare/v1.0.7...v1.1.0
