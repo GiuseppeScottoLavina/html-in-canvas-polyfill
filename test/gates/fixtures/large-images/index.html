@@ -17,7 +17,8 @@
     jpeg: (i) => image(bitmap(i).toDataURL('image/jpeg', 0.9)),
     canvas: (i) => bitmap(i),
     poster: (i) => { const v = document.createElement('video'); v.width = W; v.height = H; v.poster = bitmap(i).toDataURL(); return v; },
-    frame: async (i) => { const f = document.createElement('iframe'); f.width = W; f.height = H; f.srcdoc = `<body style="margin:0"><img style="display:block" src="${bitmap(i).toDataURL()}">`; document.body.append(f); await new Promise((r) => { f.onload = r; }); return f; },
+    // loaded where it is drawn: a frame moved after its load loads again, and a snapshot taken meanwhile (Firefox: no document yet) reports the frame as not drawable
+    frame: async (i, at) => { const f = document.createElement('iframe'); f.width = W; f.height = H; f.srcdoc = `<body style="margin:0"><img style="display:block" src="${bitmap(i).toDataURL()}">`; const loaded = new Promise((r) => { f.onload = r; }); at.append(f); await loaded; return f; },
   };
   window.__images = { log: {}, errors: [], done: false };
   addEventListener('error', (e) => window.__images.errors.push(e.message));
@@ -29,7 +30,7 @@
       c.width = W; c.height = H; c.style.cssText = `width:${W}px;height:${H}px`;
       c.setAttribute('content', 'drawable');
       d.setAttribute('drawable', ''); d.className = 'src';
-      d.append(await make(i));
+      if (kind !== 'frame') d.append(await make(i));
       const g = c.getContext('2d', { willReadFrequently: true });
       c.onpaint = () => {
         g.reset();
@@ -38,6 +39,7 @@
       };
       c.append(d);
       document.getElementById('at').replaceChildren(c);
+      if (kind === 'frame') await make(i, d);
       for (let n = 0; n < 30 && !log.some((p) => p[0] > 150 && p[1] < 90); n++) await new Promise((r) => setTimeout(r, 50));
     }
     window.__images.done = true;

@@ -4,6 +4,12 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+No change to the library.
+
+### Fixed
+
+- Tests: G-xbrowser `images` loaded its frame in the body and then moved it into the drawable. A frame that moves loads again, and on Firefox 162 a snapshot taken meanwhile found no document and reported the frame as not drawable (a `console.error`): the CI of the `v1.1.2` tag failed there. The frame now loads where it is drawn.
+
 ## [1.1.2] - 2026-12-19
 
 ### Fixed
