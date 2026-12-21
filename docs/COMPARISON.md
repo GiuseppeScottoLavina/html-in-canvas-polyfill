@@ -1,10 +1,28 @@
-# Comparison with `html-in-canvas-polyfill` (npm)
+# Comparison with `html-in-canvas-polyfill` (npm) and the other packages
 
-Measured on 2026-10-13 by this project, so read it as one party's measurements: every number below comes with the method that produced it, and where the other package is ahead it says so (section 6).
+Measured by this project, so read it as one party's measurements: every number comes with the method that produced it, and where another package is ahead it says so.
 
-This is a snapshot of that date; the columns of this polyfill describe it as it was then. Changed since, for this polyfill (the other package was measured again only on WPT, in the next paragraph): the WPT tests are now pinned at a newer revision (2026-12-01, 270 files, 408 subtests), of which the polyfill passes 242 files and 367 subtests and the native oracle Canary 160.0.8195.0 255 and 394 ([CONFORMANCE.md](CONFORMANCE.md); at the revision of 2026-10-28, 248 files, 1.0.0 passed 221 and Canary 159.0.8128.2 236); at the revision used below the polyfill had reached 182 of 230 files and 307 of 375 subtests (was 139 and 238). The minified core of 1.0.0 is 375,522 bytes (128,154 gzip; [BUNDLES.md](BUNDLES.md)), Chrome for Android 130+ and Safari on iOS / iPadOS 26+ are admitted (Android verified on two physical phones and the emulator, iPadOS on a physical iPad, iOS on the simulator only), and an `ElementImage` can be drawn in a dedicated worker that loads the worker bundle. The latency, resize, update and first-paint numbers of all three subjects were measured again on 2026-10-30/31 ([PERFORMANCE-COMPARISON.md](PERFORMANCE-COMPARISON.md)); where they differ from section 5 below, those are the current ones.
+## Now (2026-12-21)
 
-Measured again on 2026-12-09, on WPT only (the tests of 2026-12-01, 270 files; Chrome 158.0.8127.108 with its own implementation switched off; three repetitions): `html-in-canvas-polyfill` 1.0.1 passes 83 of the 270 files, as in the README's run of 2026-12-01. `three-html-render`, the library it wraps, released 0.2.0 on 2026-12-01 and 0.2.1 on 2026-12-02: 0.2 implements the current API (`content="drawable"`), so it needs no adapter, but `html-in-canvas-polyfill` 1.0.1 depends on `^0.1.2` and still installs 0.1.x. `three-html-render` 0.2.1, run as its own classic build ([test/bench/compare/three-html-render/](../test/bench/compare/three-html-render/)), passes 75 of the 270 files and 119 subtests (1.0.1 in the same run: 83 files, 93 subtests); 71 files pass with both, 12 only with 1.0.1 and 4 only with 0.2.1. Its most common failure, in 23 files, is its own TypeError "drawElementImage: source must be an Element or ElementImage": it does not accept the source those tests draw. Nothing else in this document was measured on 0.2.
+The official WPT HTML-in-Canvas tests of WPT master of 2026-12-20 (289 files, [CONFORMANCE.md](CONFORMANCE.md)), run by this repository's runner in configuration B (Chrome 159.0.8154.108 with no native feature, the package's script injected in every document and frame and its worker build, where it has one, in every dedicated worker), three repetitions, a file passing only if it passes in all three, the same rules as for this polyfill. Each package is its published classic build: `@underglass/html-in-canvas-polyfill` as published ([test/bench/compare/underglass/](../test/bench/compare/underglass/)), `three-html-render` wrapped so that it installs once `<html>` exists ([test/bench/compare/three-html-render/](../test/bench/compare/three-html-render/)), `html-in-canvas-polyfill` with the same wrapper and an attribute adapter, since it knows only `layoutsubtree` ([test/bench/compare/competitor/](../test/bench/compare/competitor/)).
+
+| subject | version (npm date) | files passing (of 289) | of them, not passing without any polyfill | files whose result changed between repetitions |
+|---|---|---|---|---|
+| native: Chrome Canary + `CanvasDrawElement` | 162.0.8228.0 | 274 | | 0 |
+| this polyfill | 1.1.2 (2026-12-19) | 252 | 236 | 0 |
+| `@underglass/html-in-canvas-polyfill` | 1.1.0 (2026-12-15) | 115 | 100 | 3 |
+| `three-html-render` | 0.2.1 (2026-12-02) | 82 | 67 | 7 |
+| `html-in-canvas-polyfill`, adapted | 1.0.1 (2026-05-09; installs `three-html-render` 0.1.x) | 80 | 65 | 11 |
+| no polyfill (control) | | 18, all vacuous | 0 | 0 |
+
+- No package passes a file that this polyfill fails.
+- Subtests are not compared across packages: a test that throws before its subtests are declared reports fewer of them, so the totals have different denominators (this polyfill 804 of 862, `@underglass/html-in-canvas-polyfill` 627 of 845, `three-html-render` 552 of 852, `html-in-canvas-polyfill` 460 of 819), and one file, the reflection of `canvas.content`, holds 425 of the 862.
+- The same run on 2026-12-09 (the tests of 2026-12-01, 270 files, Chrome 158): `html-in-canvas-polyfill` 1.0.1 83 files, `three-html-render` 0.2.1 75; on 2026-12-01, `@underglass/html-in-canvas-polyfill` 0.5.0 99. Its changelog for 1.0.0 to 1.1.0 (2026-12-13 to 2026-12-15) reports faster snapshots and fixes for SVG drawables, shadow roots and a `requestPaint()` race.
+- Speed, first paint, memory and bundle size of the four, measured on 2026-12-21: [PERFORMANCE-COMPARISON.md](PERFORMANCE-COMPARISON.md) and the README ("Compared with the alternatives").
+
+## The comparison of 2026-10-13
+
+Everything below is the snapshot of 2026-10-13, of `html-in-canvas-polyfill` 1.0.1 (on `three-html-render` 0.1.2) and of this polyfill as it was then (the code of 0.1.0-preview.1, before its release). It is kept for its method and its findings about the approach of that package, which has not changed since; its numbers of this polyfill are out of date (the section above has the current WPT numbers).
 
 Scope: facts and our own measurements only. Chrome 154.0.8037.98 (no native feature), Apple M1 Max, macOS, DPR 2 for the gates and DPR 1 for WPT. Nothing was run in Firefox or Safari for this comparison. Load average stayed under 4.
 

@@ -4,11 +4,23 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
-No change to the library.
+No change to the library. The official WPT tests of 2026-12-20, the comparison measured again with the current version of each package, and two test fixes.
+
+### Changed
+
+- Tests: the official WPT HTML-in-Canvas tests are those of WPT master of 2026-12-20 (289 files, 270 before): the reflection of `canvas.content` (`fallback` by default), top-layer children of the canvas that keep their position and ignore the canvas transform, spelling and grammar markers left out of a drawing, `mask-clip: no-clip`, a popover in a nested canvas, clip paths, masks and filters of SVG resources outside the canvas or slotted across it, and 36 reftests with wider `fuzzy` metas. The native oracle is Chrome Canary 162.0.8228.0, whose copy of the tests is the same file for file. Measured on 2026-12-21 (three repetitions, Chrome 159.0.8154.108): this polyfill passes 252 of the 289 files and 804 of the 862 subtests (425 of them are `canvas-content-attribute-reflection`, which it passes whole), Canary 274 and 848, Chrome without the polyfill 18, all vacuous. Six files are open polyfill bugs (13 subtests, `WPT-B6` to `WPT-B10` in docs/CONFORMANCE.md), all from Chromium changes of 2026-12-11 to 2026-12-15 that the polyfill does not follow yet: a clip path outside every drawable canvas is now ignored, and so is a filter inside a clip path; a mask slotted into the canvas counts as inside; in a mask inside the canvas, a filter with a cross-origin `feImage` hides what it filters; a drawable in the top layer keeps neither the canvas transform nor the forced `position: static`. One new file is out of reach (elements outside the canvas that use its SVG resources: the browser paints them). `scroll-marker-on-canvas` and the two marker tests fail natively too, and `inline-size-change` now does.
+- Tests: the WPT gate no longer requires the polyfill to pass a test that passes vacuously without it when the native implementation fails it as well (the two marker tests differ from their reference by the same pixels natively and with the polyfill, outside the canvas).
+- Tests: the comparison runs `@underglass/html-in-canvas-polyfill` 1.1.0 (0.5.0 before; its version is set in one place, `test/bench/compare/underglass/build.mjs`). On the 289 WPT files, in the same configuration as this polyfill: `@underglass/html-in-canvas-polyfill` 1.1.0 passes 115, `three-html-render` 0.2.1 82, `html-in-canvas-polyfill` 1.0.1 (with its attribute adapter) 80. None of them passes a file this polyfill fails.
+- Documentation: the performance comparison (docs/PERFORMANCE-COMPARISON.md, and its summary in the README) is measured again, on 2026-12-21: this polyfill at 1.1.2, `@underglass/html-in-canvas-polyfill` 1.1.0, `html-in-canvas-polyfill` 1.0.1, native Canary 162.0.8228.0, once each. Its table was of 2026-11-20 (1.0.1, `@underglass/html-in-canvas-polyfill` 0.5.0). A browser tab outside the test was busy for the whole run, so every scenario is marked as under load and the latencies are indicative; native's first paint of the F1 form matched a quiet run of 2026-12-16.
 
 ### Fixed
 
 - Tests: G-xbrowser `images` loaded its frame in the body and then moved it into the drawable. A frame that moves loads again, and on Firefox 162 a snapshot taken meanwhile found no document and reported the frame as not drawable (a `console.error`): the CI of the `v1.1.2` tag failed there. The frame now loads where it is drawn.
+- Tests: the harness server sends `.xht` files as XHTML (the reference of `scroll-marker-on-canvas`); they went out as `application/octet-stream`.
+
+### Documentation
+
+- docs/guides/FAQ.md and docs/BUNDLES.md gave the core size of 1.1.0 and of 1.0.7: now 391,848 bytes minified (134,359 gzip), and the loader's 17,510 (6,354).
 
 ## [1.1.2] - 2026-12-19
 

@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, rmSync } from 'node:fs';
 import { resolve } from 'node:path';
 import * as H from '../../../harness/index.mjs';
+import { VERSION as UNDERGLASS_VERSION } from '../underglass/build.mjs';
 
 export { H };
 export const ROOT = H.PROJECT_ROOT;
@@ -27,7 +28,7 @@ export const BUNDLE_FILES = { [COMPETITOR_URL]: COMPETITOR_FILE, [UNDERGLASS_URL
 export const SUBJECTS = {
   ours: { id: 'ours', label: 'ours (hic-live-polyfill)', chrome: 'stable', native: false, bundle: OURS_URL },
   competitor: { id: 'competitor', label: 'competitor (html-in-canvas-polyfill 1.0.1, adapted)', chrome: 'stable', native: false, bundle: COMPETITOR_URL },
-  underglass: { id: 'underglass', label: 'underglass (@underglass/html-in-canvas-polyfill 0.5.0)', chrome: 'stable', native: false, bundle: UNDERGLASS_URL },
+  underglass: { id: 'underglass', label: `underglass (@underglass/html-in-canvas-polyfill ${UNDERGLASS_VERSION})`, chrome: 'stable', native: false, bundle: UNDERGLASS_URL },
   native: { id: 'native', label: 'native (Canary + CanvasDrawElement)', chrome: 'canary', native: true, bundle: null },
 };
 
