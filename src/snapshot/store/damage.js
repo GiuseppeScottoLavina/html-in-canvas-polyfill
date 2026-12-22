@@ -6,6 +6,7 @@
 import { intersectRect, unionRect } from '../../util/rect.js';
 
 /** @typedef {import('../../contracts/types.js').DamageCause} DamageCause */
+/** @typedef {import('../../contracts/types.js').DamageOrigin} DamageOrigin */
 /** @typedef {import('../../contracts/types.js').Rect} Rect */
 
 /**
@@ -34,7 +35,11 @@ export const WHOLE_RECT = Object.freeze({ x: -1e9, y: -1e9, width: 2e9, height: 
  * @property {{whole: boolean, rect: Rect|null, causes: Set<string>, since: number, seq: number, scroll: Rect|null, others: Rect|null}|null} pending  `scroll` / `others`: the union of the 'scroll' rects and of every other cause's rects
  * @property {Map<number, Tile>} inflight  taken, not yet committed or reclaimed
  * @property {Array<Tile & {gen: number}>} committedTiles  kept only while an older generation is still unresolved
+ * @property {Array<{epoch: number, cause: DamageCause, origin: DamageOrigin|null}>} bumps  the last epoch bumps and the change that made each (refusal(): the drop log)
  */
+
+/** Epoch bumps remembered per drawable: a result is at most a few epochs behind when it lands. */
+const BUMPS_KEPT = 8;
 
 /**
  * The parts of `r` that no rect of `covers` touches (each cover splits a piece into at most 4).
@@ -73,7 +78,7 @@ export class DamageTracker {
   #state(el) {
     let s = this.states.get(el);
     if (!s) {
-      s = { epoch: 1, hard: 1, gen: 0, lastCommitted: 0, takenSinceBump: false, pending: null, inflight: new Map(), committedTiles: [] };
+      s = { epoch: 1, hard: 1, gen: 0, lastCommitted: 0, takenSinceBump: false, pending: null, inflight: new Map(), committedTiles: [], bumps: [] };
       this.states.set(el, s);
     }
     return s;
@@ -89,11 +94,19 @@ export class DamageTracker {
     if (rect && list.length === 1 && list[0] === 'scroll') p.scroll = unionRect(p.scroll, rect); else if (rect) p.others = unionRect(p.others, rect);
   }
 
-  /** Mark damage; structural causes bump the epoch and widen to the whole drawable. @param {Element} el @param {Rect|null} rect @param {DamageCause} cause @param {number} now */
-  mark(el, rect, cause, now) {
+  /**
+   * Mark damage; structural causes bump the epoch and widen to the whole drawable.
+   * @param {Element} el @param {Rect|null} rect @param {DamageCause} cause @param {number} now @param {DamageOrigin|null} [origin] where the change came from (the drop log)
+   */
+  mark(el, rect, cause, now, origin = null) {
     const s = this.#state(el);
     const structural = STRUCTURAL.has(cause) || (cause === 'mutation' && rect === null);
-    if (structural && s.takenSinceBump) { s.epoch++; s.takenSinceBump = false; }
+    if (structural && s.takenSinceBump) {
+      s.epoch++;
+      s.takenSinceBump = false;
+      s.bumps.push({ epoch: s.epoch, cause, origin });
+      if (s.bumps.length > BUMPS_KEPT) s.bumps.shift();
+    }
     if (structural && cause !== 'mutation') s.hard = s.epoch;
     this.#addPending(s, structural ? null : rect, [cause], now);
   }
@@ -149,6 +162,19 @@ export class DamageTracker {
   accepts(el, epoch, generation, standIn = false) {
     const s = this.states.get(el);
     return !!s && generation > s.lastCommitted && (epoch >= s.epoch || (standIn && epoch >= s.hard));
+  }
+
+  /**
+   * Why accepts() refused a result: `older` when a newer generation was committed first, else `superseded` by the first structural change marked after the build
+   * started (its cause and origin, when still remembered).
+   * @param {object} el @param {number} epoch @param {number} generation
+   * @returns {{reason: 'older'|'superseded', cause?: DamageCause, origin?: DamageOrigin|null}}
+   */
+  refusal(el, epoch, generation) {
+    const s = this.states.get(el);
+    if (!s || generation <= s.lastCommitted) return { reason: 'older' };
+    const bump = s.bumps.find((b) => b.epoch > epoch);
+    return bump ? { reason: 'superseded', cause: bump.cause, origin: bump.origin } : { reason: 'superseded' };
   }
 
   /**

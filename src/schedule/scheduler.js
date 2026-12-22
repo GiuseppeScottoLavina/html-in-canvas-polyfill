@@ -742,14 +742,15 @@ export function createScheduler(env, store, hooks) {
    * @param {DamageCause} cause
    * @param {Element|null} drawable
    * @param {Rect|null} rect
+   * @param {import('../contracts/types.js').DamageOrigin|null} [origin]
    */
-  function markStore(record, cause, drawable, rect) {
+  function markStore(record, cause, drawable, rect, origin = null) {
     try {
       if (drawable) {
-        store.markDamage(drawable, rect, cause);
+        store.markDamage(drawable, rect, cause, origin);
         return;
       }
-      for (const el of record.layer?.drawableElements() ?? []) if (store.has(el)) store.markDamage(el, null, cause);
+      for (const el of record.layer?.drawableElements() ?? []) if (store.has(el)) store.markDamage(el, null, cause, origin);
     } catch (err) {
       env.reporter.caught(err, 'schedule.damage');
     }
@@ -856,10 +857,10 @@ export function createScheduler(env, store, hooks) {
       };
     },
 
-    damage(record, cause, drawable = null, rect = null, urgent = false) {
+    damage(record, cause, drawable = null, rect = null, urgent = false, origin = null) {
       const entry = entries.get(record);
       if (!entry?.registered) return;
-      markStore(record, cause, drawable, rect);
+      markStore(record, cause, drawable, rect, origin);
       env.bus.emit(BUS.DAMAGE, { record, drawable, rect, cause, t: env.now() });
       entry.dirty = true;
       if (INTERACTION_CAUSES.has(cause)) entry.interaction = true;

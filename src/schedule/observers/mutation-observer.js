@@ -8,14 +8,29 @@ import { createDamageBatch, getRectMemory } from './damage-rect.js';
 import { INHERITED_PROPS } from '../../util/inherited-props.js';
 import { shadowRootOf } from '../../util/shadow-roots.js';
 import { inHeldLayer } from '../../util/held-layers.js';
+import { describeElement } from '../../util/describe-element.js';
+import { selectorTestsOf, touches } from './selector-tests.js';
+
+export { ancestorTokens } from './selector-tests.js';
 
 /** @typedef {import('../../contracts/types.js').CanvasRecord} CanvasRecord */
 /** @typedef {import('../../contracts/types.js').DamageCause} DamageCause */
 /** @typedef {import('../../contracts/types.js').HicEnv} HicEnv */
 /** @typedef {import('../../contracts/types.js').LiveLayer} LiveLayer */
+/** @typedef {import('../../contracts/types.js').DamageOrigin} DamageOrigin */
+/** @typedef {import('./selector-tests.js').SelectorPart} SelectorPart */
 
 /** Attributes the polyfill itself writes on author nodes. */
 const OWN_ATTRIBUTE = /^(data-hic-|aria-owns$)/;
+/**
+ * Where a damage came from, for the drop log (SnapshotStats.drops): names only, never a value or a text.
+ * @param {DamageOrigin['via']} via @param {MutationRecord} m @returns {DamageOrigin}
+ */
+function originOf(via, m) {
+  const t = m.target;
+  const el = t.nodeType === 1 ? /** @type {Element} */ (t) : t.parentElement ?? /** @type {ShadowRoot} */ (/** @type {unknown} */ (t)).host ?? null;
+  return { via, mutation: m.type, target: describeElement(el), ...(m.attributeName ? { attribute: m.attributeName } : {}) };
+}
 /**
  * An attribute written with the value it had: nothing to restyle or repaint (natively no style change follows either). DomLoom wrote `data-draws` again at every page
  * change, an ancestor of two canvases whose selectors test it, and both were built again. The MutationObservers here record old values; a record without one is kept.
@@ -83,14 +98,27 @@ export function observeMutations(env, record) {
 
   /** @param {MutationRecord[]} batch */
   function onMutations(batch) {
-    const damage = createDamageBatch();
-    /** @type {Set<Element>} */
-    const attrOwners = new Set();
+    const batched = createDamageBatch();
+    /** @type {Map<Element, DamageOrigin>} the first change of each drawable damaged (the drop log) */
+    const origins = new Map();
+    /** @type {MutationRecord|null} */
+    let current = null;
+    const damage = {
+      /** @param {Element} drawable @param {import('../../contracts/types.js').Rect|null} rect @param {MutationRecord|null} [m] */
+      add(drawable, rect, m = current) {
+        if (m && !origins.has(drawable)) origins.set(drawable, originOf('subtree', m));
+        batched.add(drawable, rect);
+      },
+    };
+    /** @type {Map<Element, MutationRecord>} */
+    const attrOwners = new Map();
     let structural = false;
     let moved = false;
-    let resources = false;
+    /** @type {MutationRecord|null} */
+    let resources = null;
     let framesMoved = false;
     for (const m of batch) {
+      current = m;
       if (isOwnWrite(m) || unchangedAttribute(m)) continue;
       // content of a nested canvas on hold: the picture here cannot change (util/held-layers.js); only what must be observed later is noted
       if (inHeldLayer(m.target, root)) {
@@ -109,33 +137,33 @@ export function observeMutations(env, record) {
         continue;
       }
       const drawable = layer.nearestDrawable(element);
-      if (!drawable && !resources) resources = touchesResource(m, element);
+      if (!drawable && !resources && touchesResource(m, element)) resources = m;
       if (drawable === element && m.type === 'attributes' && m.attributeName === 'style' && onlyZIndex(m.oldValue, element.getAttribute('style'))) continue;
       moved ||= movesDrawables(m, element, drawable);
       if (m.type === 'childList' && textOnly(m)) {
         // text replaced in place (textContent / innerText / a text node added or removed): local like characterData, bounded by damage-rect.js
-        if (drawable) attrOwners.add(element);
+        if (drawable && !attrOwners.has(element)) attrOwners.set(element, m);
       } else if (m.type === 'childList') {
         structural = true;
         if (drawable) damage.add(drawable, null);
       } else if (m.type === 'attributes' && m.attributeName === 'open') {
         // a dialog shown or closed: the drawables inside a modal one have no snapshot (util/top-layer.js), so they are all built again or dropped
         for (const d of layer.drawableElements()) if (element.contains(d)) damage.add(d, null);
-        if (drawable) attrOwners.add(element);
+        if (drawable && !attrOwners.has(element)) attrOwners.set(element, m);
       } else if (m.type === 'attributes' && DRAWABLE_ATTRIBUTES.has(m.attributeName ?? '')) {
         structural = true;
         const ancestor = layer.nearestDrawable(element.parentNode ?? element);
         if (ancestor) damage.add(ancestor, null);
-      } else if (drawable) attrOwners.add(element);
+      } else if (drawable && !attrOwners.has(element)) attrOwners.set(element, m);
     }
     if (structural) { announceDrawables(new Set(layer.drawableElements())); observeShadows(root); }
     if (structural || framesMoved) watchFrames();
-    for (const element of attrOwners) {
+    for (const [element, m] of attrOwners) {
       const drawable = layer.nearestDrawable(element);
-      if (drawable) damage.add(drawable, memory.reach(layer, element));
+      if (drawable) damage.add(drawable, memory.reach(layer, element), m);
     }
-    if (resources) for (const drawable of layer.drawableElements()) damage.add(drawable, null);
-    damage.flush((drawable, rect) => env.scheduler.damage(record, 'mutation', drawable, rect));
+    if (resources) for (const drawable of layer.drawableElements()) damage.add(drawable, null, resources);
+    batched.flush((drawable, rect) => env.scheduler.damage(record, 'mutation', drawable, rect, false, origins.get(drawable) ?? null));
     if (moved) layer.revalidateGeometry();
   }
 
@@ -352,93 +380,6 @@ function ancestorsOf(canvas) {
 
 /** Attributes whose change on an ancestor always reaches the drawables: the language and the direction (`:lang()`, `:dir()`, fonts and shaping of the text below). */
 const ALWAYS_REACHES = new Set(['lang', 'xml:lang', 'dir']);
-/** A class, id or attribute name in a selector (CSS escapes kept: they are undone by unescapeIdent). */
-const SELECTOR_TOKEN = /([.#])((?:[-\w\u00a0-\uffff]|\\[0-9a-fA-F]{1,6}\s?|\\.)+)|\[\s*(?:[-\w*]*\|)?((?:[-\w\u00a0-\uffff]|\\.)+)/g;
-
-/** @param {string} s @returns {string} a CSS identifier with its escapes undone */
-const unescapeIdent = (s) => s.replace(/\\([0-9a-fA-F]{1,6})\s?|\\(.)/g, (_, hex, ch) => (hex ? String.fromCodePoint(parseInt(hex, 16)) : ch));
-
-/**
- * PURE. The classes (`.x`), ids (`#x`) and attribute names (`[x`) that one selector list can test on an element ABOVE the subject of a selector: everything before the last
- * top-level combinator of each complex selector, and everything inside parentheses (`:is()`, `:not()`, `:has()`, nested selectors) of its last compound. A token only in
- * a subject compound (`.dark { ... }`) styles that element itself, which reaches its descendants through inheritance only (styleSignature).
- * @param {string} selectorText
- * @param {Set<string>} out  tokens as `.x`, `#x`, `[x`
- */
-export function ancestorTokens(selectorText, out) {
-  let depth = 0;
-  let start = 0;
-  /** index of the last top-level combinator of the current complex selector */
-  let cut = 0;
-  const flush = (/** @type {number} */ end) => {
-    const head = selectorText.slice(start, cut);
-    const last = selectorText.slice(cut, end);
-    const take = (/** @type {string} */ text) => { for (const m of text.matchAll(SELECTOR_TOKEN)) out.add(m[1] ? m[1] + unescapeIdent(m[2]) : `[${unescapeIdent(m[3]).toLowerCase()}`); };
-    take(head);
-    for (const m of last.matchAll(/\((.*)\)/gs)) take(m[1]);
-  };
-  for (let i = 0; i < selectorText.length; i++) {
-    const c = selectorText[i];
-    if (c === '\\') { i++; continue; }
-    if (c === '"' || c === "'") { const close = selectorText.indexOf(c, i + 1); i = close < 0 ? selectorText.length : close; continue; }
-    if (c === '(' || c === '[') depth++;
-    else if (c === ')' || c === ']') depth = Math.max(0, depth - 1);
-    else if (depth === 0 && c === ',') { cut = Math.max(cut, start); flush(i); start = i + 1; cut = start; }
-    else if (depth === 0 && (c === '>' || c === '+' || c === '~' || /\s/.test(c))) cut = i + 1; // white space before a combinator or a comma only moves the cut early: more tokens, never fewer
-  }
-  cut = Math.max(cut, start);
-  flush(selectorText.length);
-}
-
-/**
- * A rule that declares only `view-transition-*` properties (names and classes for a view transition) paints nothing: a page that turns one on with a class on <html>
- * around every transition (DomLoom's page turns) had every canvas built again at the start and at the end of each.
- * @param {any} rule  a CSSStyleRule @returns {boolean}
- */
-function paintsNothing(rule) {
-  const style = rule.style;
-  if (!style?.length || rule.cssRules?.length) return false;
-  for (let i = 0; i < style.length; i++) if (!style[i].startsWith('view-transition-')) return false;
-  return true;
-}
-
-/**
- * The tokens every style rule reachable from `roots` can test on an ancestor (ancestorTokens), or null when a sheet cannot be read (cross-origin without CORS): then every
- * ancestor change counts. Nested style rules count the whole selector of their parent; `@scope` preludes count whole.
- * @param {Array<Document|ShadowRoot>} roots
- * @returns {Set<string>|null}
- */
-function ancestorTokensOf(roots) {
-  /** @type {Set<string>} */
-  const out = new Set();
-  /** @param {CSSRuleList} rules @param {boolean} nested */
-  const walk = (rules, nested) => {
-    for (const rule of Array.from(rules)) {
-      const r = /** @type {any} */ (rule);
-      if (r.styleSheet) { if (!walkSheet(r.styleSheet)) return false; continue; }
-      if (typeof r.selectorText === 'string') {
-        if (paintsNothing(r)) continue;
-        if (r.cssRules?.length || nested) for (const m of r.selectorText.matchAll(SELECTOR_TOKEN)) out.add(m[1] ? m[1] + unescapeIdent(m[2]) : `[${unescapeIdent(m[3]).toLowerCase()}`);
-        ancestorTokens(r.selectorText, out);
-        if (r.cssRules?.length && walk(r.cssRules, true) === false) return false;
-        continue;
-      }
-      for (const prelude of [r.start, r.end]) if (typeof prelude === 'string') for (const m of prelude.matchAll(SELECTOR_TOKEN)) out.add(m[1] ? m[1] + unescapeIdent(m[2]) : `[${unescapeIdent(m[3]).toLowerCase()}`);
-      if (r.cssRules && walk(r.cssRules, nested) === false) return false;
-    }
-    return true;
-  };
-  /** @param {CSSStyleSheet} sheet @returns {boolean} */
-  const walkSheet = (sheet) => {
-    let rules;
-    try { rules = sheet.cssRules; } catch { return false; }
-    return walk(rules, false) !== false;
-  };
-  for (const root of roots) {
-    for (const sheet of [...Array.from(root.styleSheets ?? []), ...Array.from(/** @type {any} */ (root).adoptedStyleSheets ?? [])]) if (!walkSheet(sheet)) return null;
-  }
-  return out;
-}
 
 /** @param {Element} el @returns {string} the values `el` passes on to its descendants: its inherited properties and its custom properties */
 function styleSignature(el) {
@@ -449,26 +390,42 @@ function styleSignature(el) {
   return sig;
 }
 
-/** @param {MutationRecord} m @returns {string[]} the tokens the change can turn on or off in a selector */
-function changedTokens(m) {
+/** @type {WeakMap<object, Map<string, SelectorPart|null>>} per install: the ancestor tests of a set of scopes, until the next stylesheet change */
+const testCaches = new WeakMap();
+/** @type {WeakMap<Document|ShadowRoot, number>} */
+const scopeIds = new WeakMap();
+let nextScopeId = 0;
+
+/**
+ * The selector tests of `roots` (selectorTestsOf), shared by every canvas of the install until the CSS changes: reading every rule costs milliseconds on a large page,
+ * once and not once per canvas.
+ * @param {HicEnv} env @param {Array<Document|ShadowRoot>} roots @returns {SelectorPart|null}
+ */
+function testsFor(env, roots) {
+  let cache = testCaches.get(env);
+  if (!cache) testCaches.set(env, (cache = new Map()));
+  const key = roots.map((r) => scopeIds.get(r) ?? (scopeIds.set(r, ++nextScopeId), nextScopeId)).join();
+  let tests = cache.get(key);
+  if (tests === undefined) cache.set(key, (tests = selectorTestsOf(roots)));
+  return tests;
+}
+
+/** @param {MutationRecord} m @returns {boolean} an attribute the polyfill writes on author nodes (OWN_ATTRIBUTE, the ids it gives for aria-owns) */
+function ownAttributeWrite(m) {
   const name = m.attributeName ?? '';
-  const now = /** @type {Element} */ (m.target).getAttribute(name);
-  if (name === 'class') {
-    const before = new Set((m.oldValue ?? '').split(/\s+/).filter(Boolean));
-    const after = new Set((now ?? '').split(/\s+/).filter(Boolean));
-    return [...before, ...after].filter((c) => before.has(c) !== after.has(c)).map((c) => `.${c}`).concat(`[class`);
-  }
-  if (name === 'id') return [`#${m.oldValue ?? ''}`, `#${now ?? ''}`, '[id'];
-  return [`[${name.toLowerCase()}`];
+  return OWN_ATTRIBUTE.test(name) || (name === 'id' && ((m.oldValue ?? '').startsWith(MARK.OWNS_ID_PREFIX) || /** @type {Element} */ (m.target).id.startsWith(MARK.OWNS_ID_PREFIX)));
 }
 
 /**
  * The clone carries attribute-only shells of the canvas's ancestors and the custom properties computed above it, so a class / data-theme / lang / style change on an ancestor (a theme toggle on <html>, a wrapper's
  * `--accent`) can change every tile of the canvas. One MutationObserver per canvas watches ONLY the attributes of the few ancestor elements (not their subtrees: idle cost is zero).
- * A change damages the whole canvas when it can reach what the drawables paint: a class, id or attribute that a style rule tests on an element above its subject
- * (ancestorTokens; any change when a sheet cannot be read), the language or direction, or a computed value of the canvas itself (what the drawables inherit: its inherited and
- * custom properties; styleSignature). A change that restyles only the ancestor (WPT onpaint 'canvas ancestor changes': its own background) paints nothing in the
- * canvas, and natively fires no paint event.
+ * A change damages the whole canvas when it can reach what the drawables paint: a class or id that a style rule tests on an element above its subject, an attribute test there
+ * whose result the change turns (selector-tests.js; any change when a sheet cannot be read), the language or direction, or a computed value of the canvas itself (what the
+ * drawables inherit: its inherited and custom properties; styleSignature). A change that restyles only the ancestor (WPT onpaint 'canvas ancestor changes': its own background)
+ * paints nothing in the canvas, and natively fires no paint event; nor does another value of an attribute whose tests give the same result for both (DomLoom's stages write
+ * `data-renderer`, which their rules test, on the parent of the canvas: only a value that a rule tests repaints).
+ * Elements that are neither inside the canvas nor above it are not observed: the snapshot does not draw what a `:has()` or sibling selector finds there (it holds
+ * the drawables and shells of their ancestors only), so a change there could only make a build that draws the same picture.
  * The chain is re-read whenever nodes were inserted or removed in a scope (BUS.TREE_CHANGED, from the registry), whatever the cause of the damage that comes with
  * the move: a move inside one task and a move of an ancestor leave the canvas active, and a canvas inserted again after a suspension resumes with `content-attr`
  * damage (it was `forced` until 1.0.0-rc.7 changed it for the runaway guard, and this watcher, which re-read the chain on `forced` only, lost the new parent).
@@ -480,24 +437,26 @@ function changedTokens(m) {
 function watchAncestors(env, record) {
   /** @type {Element[]} */
   let watched = [];
-  /** @type {Set<string>|null|undefined} undefined: not read since the last stylesheet change */
-  let tokens;
   let signature = styleSignature(record.canvas);
-  /** @param {MutationRecord[]} batch @returns {boolean} */
-  const reaches = (batch) => {
+  const roots = () => [...new Set([env.document, ...watched.map((el) => /** @type {Document|ShadowRoot} */ (el.getRootNode())), record.root])];
+  /** @param {MutationRecord[]} batch @returns {MutationRecord|undefined} the first change that can reach what the drawables paint */
+  const reaching = (batch) => {
     const next = styleSignature(record.canvas);
     const inherited = next !== signature;
     signature = next;
-    if (inherited || batch.some((m) => ALWAYS_REACHES.has(m.attributeName ?? ''))) return true;
-    if (tokens === undefined) tokens = ancestorTokensOf([...new Set([env.document, ...watched.map((el) => /** @type {Document|ShadowRoot} */ (el.getRootNode())), record.root])]);
-    const known = tokens;
-    return !known || batch.some((m) => changedTokens(m).some((t) => known.has(t)));
+    if (inherited) return batch[0];
+    const always = batch.find((m) => ALWAYS_REACHES.has(m.attributeName ?? ''));
+    if (always) return always;
+    const tests = testsFor(env, roots());
+    return tests ? batch.find((m) => touches(tests, m)) : batch[0];
   };
   const mo = new /** @type {Window & typeof globalThis} */ (env.window).MutationObserver((records) => {
-    const batch = records.filter((m) => !OWN_ATTRIBUTE.test(m.attributeName ?? '') && !env.isManagedLayerNode(/** @type {Element} */ (m.target)) && !unchangedAttribute(m));
-    if (batch.length && reaches(batch)) env.scheduler.damage(record, 'mutation', null, null);
+    const batch = records.filter((m) => !ownAttributeWrite(m) && !env.isManagedLayerNode(/** @type {Element} */ (m.target)) && !unchangedAttribute(m));
+    const m = batch.length ? reaching(batch) : undefined;
+    if (m) env.scheduler.damage(record, 'mutation', null, null, false, originOf('ancestor', m));
   });
   const observe = () => { for (const el of watched) mo.observe(el, { attributes: true, attributeOldValue: true }); };
+
   /** @param {boolean} restyle re-read the inherited-style signature even when the chain is the same (forced damage: the whole content is redone) */
   function sync(restyle) {
     const next = ancestorsOf(record.canvas);
@@ -507,14 +466,13 @@ function watchAncestors(env, record) {
     if (same) return;
     mo.disconnect();
     watched = next;
-    tokens = undefined;
     observe();
     if (record.state === 'active') env.scheduler.damage(record, 'mutation', null, null);
   }
   watched = ancestorsOf(record.canvas);
   observe();
   const offDamage = env.bus.on(BUS.DAMAGE, (/** @type {{record: CanvasRecord, cause: string}} */ e) => {
-    if (e.cause === 'stylesheet') tokens = undefined;
+    if (e.cause === 'stylesheet') testCaches.delete(env);
     else if (e.record === record && e.cause === 'forced') sync(true);
   });
   const offTree = env.bus.on(BUS.TREE_CHANGED, () => { if (record.state === 'active') sync(false); });

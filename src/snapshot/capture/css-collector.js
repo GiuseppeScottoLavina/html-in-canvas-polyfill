@@ -6,6 +6,7 @@
 import { BUS } from '../../contracts/events.js';
 import { inlineCssUrls, resolveResource } from './inline-resources.js';
 import { engineSkins } from './engine-skins.js';
+import { markOwnedSheet, scratchSheet } from '../../util/owned-sheets.js';
 import {
   detectPseudos, dropUnclonableSelectors, hoverScope, selectorTokens, parseRules, rewriteLinkPseudos, rewriteCanvasSelectors, rewriteHostSelectors, rewriteInteractionPseudos, rewriteRootSelectors, rewriteViewportUnits, serializeRules,
 } from './css-rewrite.js';
@@ -91,9 +92,9 @@ const LOSSY = /:\s*;/;
 function sourceRules(text) {
   /** @type {Map<string, string>} */
   const map = new Map();
-  /** @type {CSSStyleSheet} */
-  let scratch;
-  try { scratch = new CSSStyleSheet(); } catch { return map; }
+  // polyfill-owned: its replaceSync is not a change of the page's CSS (util/owned-sheets.js)
+  const scratch = scratchSheet();
+  if (!scratch) return map;
   /** @param {RuleNode[]} nodes */
   const visit = (nodes) => {
     for (const n of nodes) {
@@ -256,7 +257,7 @@ export function createCssCollector(env) {
         env.reporter.unsupported({ feature: r.error.feature, message: r.error.message, hint: r.error.hint, path: r.error.path }, record.canvas);
         return null;
       }
-      const constructed = new CSSStyleSheet();
+      const constructed = markOwnedSheet(new CSSStyleSheet());
       const text = inlineCssUrls(textOfDataUrl(r.url), base, resources).css;
       constructed.replaceSync(text);
       parts.length = 0;

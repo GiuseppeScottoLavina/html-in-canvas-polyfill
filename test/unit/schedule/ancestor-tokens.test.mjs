@@ -27,3 +27,17 @@ test('tokens inside parentheses of the subject compound count (:is, :not, :has c
   assert.deepEqual(tokens('.md\\:flex .z'), ['.md:flex']);
   assert.deepEqual(tokens('[title="a .b, c"] .t'), ['.b', '[title'], 'a string never splits the list (its text may add a token: more, never fewer)');
 });
+
+/** @param {string} sel @returns {Record<string, string[]>} the attribute tests of the ancestor parts, by attribute name */
+const testsOf = (sel) => { const tests = new Map(); ancestorTokens(sel, new Set(), tests); return Object.fromEntries([...tests].map(([k, v]) => [k, [...v].sort()])); };
+
+test('the attribute tests of the ancestor parts are kept as written, by attribute name; those of the subject compound are not', () => {
+  assert.deepEqual(testsOf('loom-stage[data-renderer=webgpu][data-draws~=thumbs] :where(input[type=range])'), {
+    'data-renderer': ['[data-renderer=webgpu]'], 'data-draws': ['[data-draws~=thumbs]'], type: ['[type=range]'],
+  }, 'the parentheses of the last compound count (they may test relatives)');
+  assert.deepEqual(testsOf(':where(loom-stage:not([skin], [page])):not([data-renderer="webgpu" i]) .x'), {
+    skin: ['[skin]'], page: ['[page]'], 'data-renderer': ['[data-renderer="webgpu" i]'],
+  });
+  assert.deepEqual(testsOf('[title="a ] b"] .t, .u[data-x]'), { title: ['[title="a ] b"]'] }, 'a bracket inside a quoted value does not end the test');
+  assert.deepEqual(testsOf('[DATA-Mode=Dark] .k'), { 'data-mode': ['[DATA-Mode=Dark]'] }, 'the name is the key in lower case, the test stays as written');
+});

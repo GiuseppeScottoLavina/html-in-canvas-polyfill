@@ -4,6 +4,24 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [1.1.4] - 2026-12-22
+
+Builds thrown away at startup: the polyfill's own scratch stylesheets no longer count as a change of the page's CSS, and an attribute changed above a canvas rebuilds its drawables only when a selector's result changes. A new drop log in the report says why each build was thrown away. No API change.
+
+The core bundle is 398,302 bytes minified (136,484 gzip), 3,093 and 1,040 bytes more than 1.1.3's.
+
+### Added
+
+- `installed.report().canvases[i].stats.snapshot.drops`: the last 16 results thrown away, each with its reason (`superseded`, `older`, `budget`, `surface`, `geometry`, `draw`, `detached`) and, for one superseded by a change made after its build started, which change: a mutation inside the canvas, an attribute of an element above it, or a stylesheet change, by element and attribute name (never a value).
+
+### Changed
+
+- An attribute changed on an element above a canvas repaints its drawables only when one of the attribute tests that a rule applies above its subject gives another result for the new value (`[data-renderer=webgpu]` turns for `loading` -> `webgpu`, not for `dom` -> `loading`), and a class only when a rule names it there. Before, any change of an attribute named in such a rule rebuilt every drawable of the canvas and threw away the builds in flight.
+
+### Fixed
+
+- **First pictures thrown away at startup.** The CSS collector parses rules whose `var()` shorthands the CSSOM cannot serialise with a scratch stylesheet; its `replaceSync` went through the stylesheet observer as a change of the page's CSS, which invalidated every snapshot and threw away every build in flight. On DomLoom's demo (Chrome without its own HTML-in-Canvas) 3 of the 4 first builds were lost this way, each costing a decode (63.5 ms median there). The polyfill's own sheets never count as a change of the page's CSS now.
+
 ## [1.1.3] - 2026-12-21
 
 The official WPT tests of 2026-12-20, and the library follows the rules Chromium changed between 2026-12-11 and 2026-12-15: children of the canvas in the top layer, and SVG clip paths, masks and filters by where they lie. No API change. The comparison with the other packages is measured again.
@@ -1128,7 +1146,8 @@ First preview, published as `@giuseppe-scotto-lavina/html-in-canvas-polyfill` un
 
 See the README and `docs/SUPPORT-MATRIX.md` for the full list.
 
-[Unreleased]: https://github.com/GiuseppeScottoLavina/html-in-canvas-polyfill/compare/v1.1.3...HEAD
+[Unreleased]: https://github.com/GiuseppeScottoLavina/html-in-canvas-polyfill/compare/v1.1.4...HEAD
+[1.1.4]: https://github.com/GiuseppeScottoLavina/html-in-canvas-polyfill/compare/v1.1.3...v1.1.4
 [1.1.3]: https://github.com/GiuseppeScottoLavina/html-in-canvas-polyfill/compare/v1.1.2...v1.1.3
 [1.1.2]: https://github.com/GiuseppeScottoLavina/html-in-canvas-polyfill/compare/v1.1.1...v1.1.2
 [1.1.1]: https://github.com/GiuseppeScottoLavina/html-in-canvas-polyfill/compare/v1.1.0...v1.1.1

@@ -12,6 +12,7 @@ import { HicUnsupportedError, invalidState } from '../../contracts/errors.js';
 import { featureStatus } from '../../contracts/feature-status.js';
 import { inflateRect, intersectRect, roundOutRect, unionRect } from '../../util/rect.js';
 import { scopedFilterList } from '../../util/canvas-scope.js';
+import { describeElement } from '../../util/describe-element.js';
 import { createCaretPatch } from './caret-patch.js';
 import { DamageTracker, subtractRects } from './damage.js';
 import { decodeDataUrl, decodedAtOnce, drawTileAtomic, releaseImage } from './decode.js';
@@ -29,6 +30,8 @@ import { newVersion, parseTransformOrigin, reviseVersion } from './versions.js';
 /** @typedef {import('../../contracts/types.js').ChangeSet} ChangeSet */
 /** @typedef {import('../../contracts/types.js').ContentBox} ContentBox */
 /** @typedef {import('../../contracts/types.js').DamageCause} DamageCause */
+/** @typedef {import('../../contracts/types.js').DamageOrigin} DamageOrigin */
+/** @typedef {import('../../contracts/types.js').DropNote} DropNote */
 /** @typedef {import('../../contracts/types.js').HicEnv} HicEnv */
 /** @typedef {import('../../contracts/types.js').InteractionSnapshot} InteractionSnapshot */
 /** @typedef {import('../../contracts/types.js').Rect} Rect */
@@ -169,6 +172,14 @@ export function createSnapshotStore(env, capture, extras = {}) {
   /** @type {Map<Element, CanvasRecord>} */
   const pendingRemoved = new Map();
   const counters = { commits: 0, tiles: 0, fullTiles: 0, dropped: 0, redamaged: 0, surfaceRestores: 0, nodesLast: 0 };
+  /** @type {DropNote[]} the last discarded results (stats().drops) */
+  const drops = [];
+  /** @param {Element} el @param {DropNote['reason']} reason @param {{cause?: DamageCause, origin?: DamageOrigin|null}} [by] */
+  const noteDrop = (el, reason, by) => {
+    counters.dropped++;
+    drops.push({ at: env.now(), drawable: describeElement(el), reason, ...(by?.cause ? { cause: by.cause } : {}), ...by?.origin });
+    if (drops.length > 16) drops.shift();
+  };
   const cloneMs = new Samples();
   const decodeMs = new Samples();
   const decodeMainMs = new Samples();
@@ -379,8 +390,8 @@ export function createSnapshotStore(env, capture, extras = {}) {
 
   // ---------------------------------------------------------------------------------------------- damage
 
-  /** @param {Element} el @param {Rect|null} rect @param {DamageCause} cause */
-  function markDamage(el, rect, cause) {
+  /** @param {Element} el @param {Rect|null} rect @param {DamageCause} cause @param {DamageOrigin|null} [origin] */
+  function markDamage(el, rect, cause, origin = null) {
     let entry = entries.get(el);
     if (!entry) {
       const record = env.registry.ownerOfDrawable(el);
@@ -397,12 +408,12 @@ export function createSnapshotStore(env, capture, extras = {}) {
     if (entry.failures >= 3) entry.failures = 0;
     if (RETRY_CAUSES.has(cause)) entry.refused = false;
     runaway.damage(cause, env.now());
-    damage.mark(el, rect, cause, env.now());
+    damage.mark(el, rect, cause, env.now(), origin);
   }
 
-  /** @param {Iterable<Entry>} list @param {DamageCause} cause */
-  function markAll(list, cause) {
-    for (const entry of [...list]) markDamage(entry.el, null, cause);
+  /** @param {Iterable<Entry>} list @param {DamageCause} cause @param {DamageOrigin|null} [origin] */
+  function markAll(list, cause, origin = null) {
+    for (const entry of [...list]) markDamage(entry.el, null, cause, origin);
   }
 
   /** @param {CanvasRecord} record @returns {Entry[]} */
@@ -680,11 +691,15 @@ export function createSnapshotStore(env, capture, extras = {}) {
     return intersectRect(roundOutRect({ x: c.x + g.ink.left, y: c.y + g.ink.top, width: c.width, height: c.height }, g.scale), whole);
   }
 
-  /** A result that will not be drawn: its rect is re-damaged (reclaim) and, when the surface it was built for is gone, the whole drawable too. @param {Entry} entry @param {Landed} l @param {boolean} wholeAgain */
-  function dropResult(entry, l, wholeAgain) {
+  /**
+   * A result that will not be drawn: its rect is re-damaged (reclaim) and, when the surface it was built for is gone, the whole drawable too. The drop log keeps why.
+   * @param {Entry} entry @param {Landed} l @param {boolean} wholeAgain @param {DropNote['reason']|null} reason  null: refused by DamageTracker.accepts (it says why)
+   */
+  function dropResult(entry, l, wholeAgain, reason) {
+    if (reason) noteDrop(entry.el, reason);
+    else { const why = damage.refusal(entry.el, l.epoch, l.generation); noteDrop(entry.el, why.reason, why); }
     const again = damage.reclaim(entry.el, l.rect, l.generation);
     if (wholeAgain) damage.mark(entry.el, null, 'forced', env.now());
-    counters.dropped++;
     if (again || wholeAgain) counters.redamaged++;
     settleCost(entry, l, 0);
     releaseImage(l.image);
@@ -739,7 +754,7 @@ export function createSnapshotStore(env, capture, extras = {}) {
 
   /** @param {Entry} entry @param {Landed} l @param {Round} round */
   function commitOne(entry, l, round) {
-    if (!damage.accepts(entry.el, l.epoch, l.generation, l.rect === null && !round.current)) { dropResult(entry, l, false); return; }
+    if (!damage.accepts(entry.el, l.epoch, l.generation, l.rect === null && !round.current)) { dropResult(entry, l, false, null); return; }
     const crop = cropPxOf(l);
     if (reportUnsupported(entry, l.result) || !crop) { discardResult(entry, l); return; }
     const t0 = env.now();
@@ -749,15 +764,15 @@ export function createSnapshotStore(env, capture, extras = {}) {
       target = targetFor(entry, l);
     } catch (err) {
       noteFailure(entry, err, 'surface');
-      dropResult(entry, l, false);
+      dropResult(entry, l, false, 'surface');
       return;
     }
     // over the budget: re-damaged, so the next build is planned against what is retained now (a smaller raster, or a refusal that keeps the last picture)
-    if (target === 'over') { dropResult(entry, l, false); return; }
-    if (!target) { dropResult(entry, l, true); return; }
+    if (target === 'over') { dropResult(entry, l, false, 'budget'); return; }
+    if (!target) { dropResult(entry, l, true, 'geometry'); return; }
     if (!drawTileAtomic(target.surface, l.image, crop)) {
       noteFailure(entry, new Error('the decoded tile could not be drawn into the retained surface'), 'commit');
-      dropResult(entry, l, false);
+      dropResult(entry, l, false, 'draw');
       return;
     }
     entry.failures = 0;
@@ -1019,7 +1034,7 @@ export function createSnapshotStore(env, capture, extras = {}) {
     const queued = landed.splice(0, landed.length);
     const mine = record ? queued.filter((l) => l.entry.record === record) : queued;
     if (record) landed.push(...queued.filter((l) => l.entry.record !== record));
-    const live = mine.filter((l) => isLive(l.entry, l.incarnation) || (releaseImage(l.image), counters.dropped++, false));
+    const live = mine.filter((l) => isLive(l.entry, l.incarnation) || (releaseImage(l.image), noteDrop(l.entry.el, 'detached'), false));
     const groups = groupByEntry(live);
     for (const [entry, items] of groups) {
       if (!holdsFirstTile(entry, items, t)) continue;
@@ -1158,7 +1173,7 @@ export function createSnapshotStore(env, capture, extras = {}) {
       entry.ovDeferred = entry.ovOk === control;
       return entry.ovDeferred;
     },
-    invalidateAll: (cause) => markAll(entries.values(), cause),
+    invalidateAll: (cause, origin) => markAll(entries.values(), cause, origin),
     needsPump() {
       if (side.length) return true;
       for (const entry of entries.values()) if (!entry.record.holds && (entry.verifyGeometry || (!entry.refused && damage.hasPending(entry.el)))) return true;
@@ -1265,7 +1280,7 @@ export function createSnapshotStore(env, capture, extras = {}) {
         ...counters, cloneMsP50: cloneMs.percentile(0.5), cloneMsP95: cloneMs.percentile(0.95), decodeMsP50: decodeMs.percentile(0.5), decodeMsP95: decodeMs.percentile(0.95),
         decodeMainMsP95: decodeMainMs.percentile(0.95), degraded, surfaces: surfaces.size, surfaceBytes: retainedBytes() + scrollHeld + backdropHeld, scrollSurfaceBytes: scrollHeld,
         backdropSurfaceBytes: backdropHeld, rasterScale,
-        pinnedSurfaces: pins.size, scroll: compositor.stats(),
+        pinnedSurfaces: pins.size, scroll: compositor.stats(), drops: drops.map((d) => ({ ...d })),
       };
     },
     dispose() {
