@@ -347,6 +347,29 @@ export {};
 /** @typedef {'mutation'|'input'|'focus'|'hover'|'active'|'scroll'|'resize'|'dpr'|'animation'|'caret'|'selection'|'resource'|'stylesheet'|'content-attr'|'forced'|'geometry'} DamageCause */
 
 /**
+ * @typedef {Object} DamageOrigin  where a damage came from, kept for the drop log (SnapshotStats.drops). Names only: never an attribute value or a text.
+ * @property {'subtree'|'ancestor'|'stylesheet'} via  a mutation inside the layer; an attribute of an element above the canvas; a change of the page's CSS (a sheet, a
+ *   rule, adoptedStyleSheets, fonts, the color scheme)
+ * @property {string} [mutation]  the MutationRecord type
+ * @property {string} [target]  the element changed, as `tag#id.class.class`
+ * @property {string} [attribute]  the attribute changed
+ */
+
+/**
+ * @typedef {Object} DropNote  one discarded result (SnapshotStats.drops)
+ * @property {number} at  env.now() when it was discarded
+ * @property {string} drawable  as `tag#id.class.class`
+ * @property {'superseded'|'older'|'budget'|'surface'|'geometry'|'draw'|'detached'} reason  superseded: a structural change after the build started (cause, via, target,
+ *   attribute say which: the first one); older: a newer result was committed first; budget: no room in options.maxTotalSurfaceBytes; surface: the surface could not be made;
+ *   geometry: a partial tile whose surface is gone or was laid out again; draw: drawing it into the surface failed; detached: the drawable left before the commit
+ * @property {DamageCause} [cause]
+ * @property {DamageOrigin['via']} [via]
+ * @property {string} [mutation]
+ * @property {string} [target]
+ * @property {string} [attribute]
+ */
+
+/**
  * @typedef {Object} Damage
  * @property {CanvasRecord} record
  * @property {Element|null} drawable  nearest drawable that owns the change; null = every drawable of the canvas
@@ -426,6 +449,7 @@ export {};
  * @property {number} rasterScale  the largest raster scale of a committed snapshot (surface px per css px, <= options.maxDpr; 0 before the first commit)
  * @property {number} pinnedSurfaces
  * @property {number} dropped  results discarded as stale
+ * @property {DropNote[]} drops  the last 16 discarded results, oldest first, with the reason (and for a superseded one the change that superseded it)
  * @property {number} redamaged  dropped results whose uncovered rect was re-marked as damage (ADR-B)
  * @property {number} surfaceRestores  retained surfaces re-rastered after a 2D context loss (ADR-B)
  * @property {{plans: number, refusals: number, refusedBy: {plan: number, focus: number, selection: number, scale: number, shape: number, budget: number, pinned: number, sticky: number, cover: number}, pages: number, pins: number, failed: number, composed: number, fallbacks: number, dropped: number, droppedGeometry: number, kept: number, dirtied: number, patched: number, dirtyMisses: number, obstructed: number, budget: number, stale: number}} [scroll]  scroll compositor counters (scroll-compose.js): `refusedBy` the refusals by reason (they add up to `refusals`; docs/guides/TROUBLESHOOTING.md section 6), `kept` damage elsewhere in the drawable that left the pages valid, `dirtied` damage inside a scroller's content, `patched` page parts repaired from a tile, `budget` pages, plans and caches refused or dropped for options.maxTotalSurfaceBytes, `stale` plans made in steps that a change between two steps outdated (made again, or refused the second time), and plans dropped because a pinned element no longer met the pin requirements after a change (planned again)
@@ -437,8 +461,8 @@ export {};
  * @property {(el: Element) => SnapshotVersion} pin   spec "get element image snapshot" + pin; throws InvalidStateError when none
  * @property {(v: SnapshotVersion) => void} unpin
  * @property {(v: SnapshotVersion, r: SourceRectCss) => RasterSource|null} rasterSource  null when the rect has no overlap with the surface
- * @property {(el: Element, rect: Rect|null, cause: DamageCause) => void} markDamage  (rect in border-box frame; null = whole)
- * @property {(cause: DamageCause) => void} invalidateAll
+ * @property {(el: Element, rect: Rect|null, cause: DamageCause, origin?: DamageOrigin|null) => void} markDamage  (rect in border-box frame; null = whole)
+ * @property {(cause: DamageCause, origin?: DamageOrigin|null) => void} invalidateAll
  * @property {(now: number, budget: PumpBudget) => PumpResult} pump  start builds/decodes that are due; no new build starts once budget.mainThreadMs of synchronous time was spent (one build can run longer)
  * @property {() => boolean} [needsPump]  a pump would have something to do: damage waiting for a build, a side build queued, a geometry check owed after a commit (absent: always true)
  * @property {(record?: CanvasRecord) => boolean} hasLanded  at least one decoded result (of `record` when given) is waiting to be committed
@@ -656,7 +680,7 @@ export {};
  * @property {(record: CanvasRecord) => boolean} paintNow  fire the paint of this canvas immediately (called from a microtask queued by the canvas width/height setters, so a ResizeObserver-driven resize redraws in the SAME frame). At most once per frame, never re-entrant (inside a dispatch it falls back to requestPaint); returns whether it fired
  * @property {(record: CanvasRecord, fps: number) => void} setFrameCap
  * @property {(record: CanvasRecord, hook: FrameHook) => () => void} addFrameHook  returns remove()
- * @property {(record: CanvasRecord, cause: DamageCause, drawable?: Element|null, rect?: Rect|null, urgent?: boolean) => void} damage  sink for observers; `urgent` (and every focus/active damage): a discrete user action whose tile is built at once, in the input task
+ * @property {(record: CanvasRecord, cause: DamageCause, drawable?: Element|null, rect?: Rect|null, urgent?: boolean, origin?: DamageOrigin|null) => void} damage  sink for observers; `urgent` (and every focus/active damage): a discrete user action whose tile is built at once, in the input task; `origin`: where it came from (the drop log)
  * @property {(record: CanvasRecord) => () => void} hold  put the canvas on hold until the returned function is called (counted): no build, no paint event and no frame hook;
  *   its damage waits. What happens inside its live layer does not damage the canvas around it either (util/held-layers.js): the bitmap that one shows does not change
  * @property {() => {frames:number, paintsFired:number, lateFrames:number, phaseFallbacks:number, gateTimeouts:number}} stats

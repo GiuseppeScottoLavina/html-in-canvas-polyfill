@@ -5,19 +5,10 @@
 
 /** @typedef {import('../contracts/types.js').GeometryRules} GeometryRules */
 
-/** Every sheet the polyfill creates (layer, geometry, selector mirror): observers and the CSS collector skip them. */
-const ownedSheets = new WeakSet();
+import { isOwnedSheet, markOwnedSheet } from '../util/owned-sheets.js';
 
-/** @param {CSSStyleSheet} sheet @returns {CSSStyleSheet} the same sheet, registered as polyfill-owned */
-export function markOwnedSheet(sheet) {
-  ownedSheets.add(sheet);
-  return sheet;
-}
-
-/** @param {CSSStyleSheet} sheet @returns {boolean} */
-export function isOwnedSheet(sheet) {
-  return ownedSheets.has(sheet);
-}
+/** Every sheet the polyfill creates (layer, geometry, selector mirror, scratch sheets): observers and the CSS collector skip them (util/owned-sheets.js). */
+export { isOwnedSheet, markOwnedSheet };
 
 const KEY_PATTERN = /^[A-Za-z0-9_-]+$/;
 
@@ -75,6 +66,6 @@ export function createGeometryRules(sheet, attr = 'data-hic-hit', suffix = '') {
         if (list[i] === entry.rule) { sheet.deleteRule(i); return; }
       }
     },
-    owns: (candidate) => ownedSheets.has(candidate),
+    owns: (candidate) => isOwnedSheet(candidate),
   };
 }

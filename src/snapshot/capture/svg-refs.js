@@ -26,6 +26,7 @@
 import { resolveResource } from './inline-resources.js';
 import { appendInlineStyle, setInlineStyle } from './inline-style.js';
 import { inDrawableCanvas } from '../../util/canvas-scope.js';
+import { scratchSheet } from '../../util/owned-sheets.js';
 
 /** @typedef {import('../../contracts/types.js').ResourceCache} ResourceCache */
 
@@ -307,7 +308,8 @@ function rebaseUrls(text, prefix, refs) {
 function documentCss(d, onRef) {
   const text = Array.from(d.doc.getElementsByTagNameNS(SVG_NS, 'style'), (s) => s.textContent ?? '').join('\n');
   if (!text.trim()) return '';
-  const sheet = new CSSStyleSheet();
+  const sheet = scratchSheet();
+  if (!sheet) return '';
   try { sheet.replaceSync(text); } catch { return ''; }
   const p = `hic-u${d.n}-`;
   /** @type {Set<string>} */

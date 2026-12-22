@@ -261,7 +261,10 @@ if (!docsOnly) {
   // 18784 -> 18903 (2026-12-21, measured 18,903, +119): the WPT of 2026-12-20. Top-layer children keep their position, pointer input and no canvas transform (live/layer-style.js,
   //   geometry-sheet.js, live/top-layer-exit.js), clip paths outside every canvas ignored in the clone and on the live element (capture/svg-refs.js, live/outside-clips.js),
   //   the flat tree for where a resource lies (util/canvas-scope.js), slot changes repaint (schedule/observers/mutation-observer.js), a tile held for a filter image (store.js)
-  if (total > 18903) problems.push(`G-size: core is ${total} code lines (> 18903)`);
+  // 18903 -> 19024 (2026-12-22, measured 19,024, +121): builds thrown away at startup (DomLoom's demo). The drop log with the change that superseded each build
+  //   (store.js, damage.js, the observers, util/describe-element.js), attribute tests of ancestors compared for the old and new value (schedule/observers/selector-tests.js),
+  //   the polyfill's scratch sheets owned (util/owned-sheets.js)
+  if (total > 19024) problems.push(`G-size: core is ${total} code lines (> 19024)`);
   console.log(`checked ${files.length} files, ${total} code lines (comments and blanks not counted)`);
 
   // G-plugins: every folder of plugins/ (the template included, the shared test kit excluded) satisfies the folder contract of plugins/README.md

@@ -4,6 +4,8 @@
  */
 
 import { BUS, MARK } from '../../contracts/events.js';
+import { isOwnedSheet } from '../../util/owned-sheets.js';
+import { describeElement } from '../../util/describe-element.js';
 
 /** @typedef {import('../../contracts/types.js').HicEnv} HicEnv */
 /** @typedef {import('../../contracts/types.js').PatchLedger} PatchLedger */
@@ -35,11 +37,15 @@ export function observeStylesheets(env, ledger) {
   let pending = false;
   let checkingOwner = false;
   let live = true;
+  /** @type {import('../../contracts/types.js').DamageOrigin} what changed first in this microtask (the drop log) */
+  let origin = { via: 'stylesheet' };
 
-  function bump() {
+  /** @param {string} [what] the first change of a microtask names the invalidation: a sheet's owner element, a constructed sheet, document.fonts, the color scheme */
+  function bump(what) {
     if (!live) return;
     if (pending) return;
     pending = true;
+    origin = what ? { via: 'stylesheet', target: what } : { via: 'stylesheet' };
     queueMicrotask(() => {
       pending = false;
       if (live) apply();
@@ -48,16 +54,19 @@ export function observeStylesheets(env, ledger) {
 
   function apply() {
     try {
-      env.store.invalidateAll('stylesheet');
+      env.store.invalidateAll('stylesheet', origin);
     } catch (err) {
       env.reporter.caught(err, 'stylesheet.invalidate');
     }
-    for (const record of env.registry.all()) env.scheduler.damage(record, 'stylesheet', null, null);
+    for (const record of env.registry.all()) env.scheduler.damage(record, 'stylesheet', null, null, false, origin);
   }
+
+  /** @param {CSSStyleSheet} sheet @returns {string} */
+  const sheetName = (sheet) => (sheet.ownerNode ? describeElement(/** @type {Element} */ (sheet.ownerNode)) : 'constructed sheet');
 
   /** @param {CSSStyleSheet} sheet @returns {boolean} true for sheets the polyfill created */
   function owns(sheet) {
-    if (ownedSheets.has(sheet)) return true;
+    if (ownedSheets.has(sheet) || isOwnedSheet(sheet)) return true;
     const node = sheet.ownerNode;
     if (node) return env.isManagedLayerNode(/** @type {Element} */ (node)) || /** @type {Element} */ (node).id === MARK.STYLE_ID;
     if (checkingOwner) return true;
@@ -91,7 +100,7 @@ export function observeStylesheets(env, ledger) {
   /** @param {any} self */
   function touch(self) {
     const sheet = sheetOf(self);
-    if (sheet && !owns(sheet)) bump();
+    if (sheet && !owns(sheet)) bump(sheetName(sheet));
   }
 
   function wrapMethod(/** @type {any} */ proto, /** @type {string} */ key, /** @type {(self: any) => void} */ after) {
@@ -129,7 +138,7 @@ export function observeStylesheets(env, ledger) {
     const now = authorSheets(root);
     const before = adopted.get(root);
     adopted.set(root, now);
-    if (before && (before.length !== now.length || before.some((s, i) => s !== now[i]))) bump();
+    if (before && (before.length !== now.length || before.some((s, i) => s !== now[i]))) bump('adoptedStyleSheets');
   }
 
   function installWrappers() {
@@ -210,11 +219,11 @@ export function observeStylesheets(env, ledger) {
     for (const m of batch) {
       if (m.type === 'childList') {
         const inStyle = m.target.nodeName === 'STYLE' && !isManagedParent(m.target);
-        if (inStyle || [...m.addedNodes, ...m.removedNodes].some(carriesSheet)) return bump();
+        if (inStyle || [...m.addedNodes, ...m.removedNodes].some(carriesSheet)) return bump(inStyle ? describeElement(/** @type {Element} */ (m.target)) : 'style or link inserted or removed');
       } else if (m.type === 'characterData') {
         const parent = m.target.parentNode;
-        if (parent?.nodeName === 'STYLE' && !isManagedParent(parent)) return bump();
-      } else if (isSheetNode(m.target)) return bump();
+        if (parent?.nodeName === 'STYLE' && !isManagedParent(parent)) return bump(describeElement(/** @type {Element} */ (parent)));
+      } else if (isSheetNode(m.target)) return bump(describeElement(/** @type {Element} */ (m.target)));
     }
   }
 
@@ -225,7 +234,7 @@ export function observeStylesheets(env, ledger) {
 
   /** @param {Event} ev */
   function onSheetLoad(ev) {
-    if (/** @type {Node|null} */ (ev.target)?.nodeName === 'LINK' && isSheetNode(/** @type {Node} */ (ev.target))) bump();
+    if (/** @type {Node|null} */ (ev.target)?.nodeName === 'LINK' && isSheetNode(/** @type {Node} */ (ev.target))) bump(describeElement(/** @type {Element} */ (ev.target)));
   }
 
   /** @param {Document|ShadowRoot} root */
@@ -252,16 +261,18 @@ export function observeStylesheets(env, ledger) {
   stops.push(env.bus.on(BUS.ROOT_ADDED, (/** @type {{root: ShadowRoot}} */ e) => watchRoot(e.root)));
 
   const fonts = env.document.fonts;
-  fonts?.addEventListener?.('loadingdone', bump);
+  const onFonts = () => bump('document.fonts');
+  fonts?.addEventListener?.('loadingdone', onFonts);
   const scheme = win.matchMedia?.(DARK_QUERY);
-  scheme?.addEventListener?.('change', bump);
+  const onScheme = () => bump('prefers-color-scheme');
+  scheme?.addEventListener?.('change', onScheme);
 
   return () => {
     live = false;
     for (const stop of stops) stop();
     for (const stop of rootStops.values()) stop();
     rootStops.clear();
-    fonts?.removeEventListener?.('loadingdone', bump);
-    scheme?.removeEventListener?.('change', bump);
+    fonts?.removeEventListener?.('loadingdone', onFonts);
+    scheme?.removeEventListener?.('change', onScheme);
   };
 }

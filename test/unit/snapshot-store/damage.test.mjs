@@ -245,3 +245,17 @@ test('pendingScroll: a rider may reach past the scrolled box by the slack (its i
   assert.equal(d.pendingScroll(el, riders, 25), true);
   assert.equal(d.pendingScroll(el, riders, 23), false);
 });
+
+test('refusal: a result older than a commit is `older`; one from before a structural change is `superseded` by the first such change after it started, with its origin', () => {
+  const { d, el } = fresh();
+  d.mark(el, null, 'forced', 1);
+  const t1 = d.take(el);
+  d.mark(el, null, 'mutation', 2, { via: 'ancestor', target: 'div.stage', attribute: 'data-renderer' });
+  d.mark(el, null, 'stylesheet', 3, { via: 'stylesheet' });
+  assert.equal(d.accepts(el, t1.epoch, t1.generation), false);
+  assert.deepEqual(d.refusal(el, t1.epoch, t1.generation), { reason: 'superseded', cause: 'mutation', origin: { via: 'ancestor', target: 'div.stage', attribute: 'data-renderer' } },
+    'the second mark adds no epoch: nothing was taken in between');
+  const t2 = d.take(el);
+  d.committed(el, t2.generation);
+  assert.deepEqual(d.refusal(el, t1.epoch, t1.generation), { reason: 'older' });
+});
