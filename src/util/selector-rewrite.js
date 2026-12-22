@@ -266,3 +266,40 @@ export function rewriteSelectorForCanvas(selector, canvas, replacement, matches 
   });
   return changed ? list.join(', ') : null;
 }
+
+// ---------------------------------------------------------------------------------------------- :has()
+/**
+ * PURE. `selector` with each `:has(X)` replaced by `by(X)`, X as written (trimmed). Strings, escapes and attribute tests are not searched; a :has() inside X (which
+ * the browser refuses) is left to X.
+ * @param {string} selector @param {(arg: string) => string} by @returns {string}
+ */
+export function mapHasPseudos(selector, by) {
+  let out = '';
+  let from = 0;
+  for (let i = 0; i < selector.length; i++) {
+    const c = selector[i];
+    if (c === '\\') i++;
+    else if (c === '"' || c === "'") i = skipString(selector, i);
+    else if (c === '[') i = skipGroup(selector, i);
+    else if (c === ':' && selector[i - 1] !== ':' && selector.slice(i + 1, i + 5).toLowerCase() === 'has(') {
+      const close = skipGroup(selector, i + 4);
+      out += selector.slice(from, i) + by(selector.slice(i + 5, close).trim());
+      from = close + 1;
+      i = close;
+    }
+  }
+  return from ? out + selector.slice(from) : selector;
+}
+
+/**
+ * The arguments of `has` that the live element `el` matches as `:has(X)`, as `h<index>` tokens separated by spaces. An argument the browser refuses (or one written
+ * for a scope) matches nothing.
+ * @param {Element} el @param {readonly string[]} has @returns {string}
+ */
+export function hasTokens(el, has) {
+  let out = '';
+  for (let i = 0; i < has.length; i++) {
+    try { if (el.matches(`:has(${has[i]})`)) out += `${out ? ' ' : ''}h${i}`; } catch { /* not a selector here */ }
+  }
+  return out;
+}

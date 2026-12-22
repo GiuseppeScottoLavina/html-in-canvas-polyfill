@@ -93,6 +93,10 @@ export function siblingStub(doc, sibling) {
   const stub = doc.importNode(sibling, false);
   cleanAttributes(stub);
   for (const name of LOADING_ATTRS) stub.removeAttribute(name);
+  // the state a sibling selector may test (`#t:checked ~ .x`): the attribute follows the property
+  const live = /** @type {any} */ (sibling);
+  if (sibling.localName === 'input' && (live.type === 'checkbox' || live.type === 'radio')) stub.toggleAttribute('checked', !!live.checked);
+  else if (sibling.localName === 'option') stub.toggleAttribute('selected', !!live.selected);
   setInlineStyle(stub, 'display:none!important');
   return stub;
 }
@@ -104,14 +108,17 @@ export function siblingStub(doc, sibling) {
  * @param {Element} source  live element
  * @param {Element} node    its clone
  * @param {Element} liveParent  the logical parent of `source`
+ * @param {(sibling: Element, stub: Element) => void} [mark]  called for each stub (the clone builder answers :has() for it)
  * @returns {number} stubs added (they count against the node budget)
  */
-export function appendWithStubs(doc, parent, source, node, liveParent) {
+export function appendWithStubs(doc, parent, source, node, liveParent, mark) {
   let added = 0;
   for (const sib of Array.from(liveParent.children)) {
     if (sib === source) { parent.appendChild(node); continue; }
     if (sib.hasAttribute(MARK.NODE_ATTR)) continue;
-    parent.appendChild(siblingStub(doc, sib));
+    const stub = siblingStub(doc, sib);
+    mark?.(sib, stub);
+    parent.appendChild(stub);
     added++;
   }
   if (!node.parentNode) parent.appendChild(node);

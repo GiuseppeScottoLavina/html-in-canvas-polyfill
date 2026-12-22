@@ -3,7 +3,7 @@
  * Module: snapshot-capture (src/snapshot/capture/*). No DOM, runs in node:test.
  */
 
-import { replaceScope, rewriteSelectorForCanvas, scopeOf } from '../../util/selector-rewrite.js';
+import { mapHasPseudos, replaceScope, rewriteSelectorForCanvas, scopeOf } from '../../util/selector-rewrite.js';
 
 /** @typedef {import('../../contracts/types.js').CssBundle} CssBundle */
 
@@ -235,6 +235,30 @@ function rootSelector(sel) {
     .replace(/(^|[\s>+~,(])(?:html|:root)((?:[.#[:][^\s>+~,]*)?)(?:\s*>\s*|\s+)body(?![\w-])/gi, '$1.hic-root$2')
     .replace(/(^|[\s>+~,(])(?:html|body)(?![\w-])/gi, '$1.hic-root')
     .replace(/(?<![\w\\-]):root(?![\w-])/g, '.hic-root'));
+}
+
+/** the attribute of a clone element whose live element matches `:has(X)` for some X of CssBundle.has: `h<index>` tokens */
+export const HAS_ATTR = 'data-hic-has';
+
+/**
+ * PURE. Every `:has(X)` -> `:is(:has(X),:where([data-hic-has~="hN"]))`, N the index of X in `has` (each distinct argument once). The clone holds only the drawable, the
+ * shells of its ancestors and stubs of their siblings, so a :has() of an ancestor (or of the drawable itself, whose later siblings are stubs) that looks at the rest of
+ * the page finds nothing there; the clone builder asks the live element instead and marks the clone (clone.js). The specificity is that of the :has() alone (:where
+ * adds none), and an element the builder did not mark is answered by the clone as before. X is kept as written (before the interaction pseudo-classes become classes):
+ * the live element is asked with its real :hover and :focus.
+ * @param {string} css
+ * @returns {{css: string, has: string[]}}
+ */
+export function rewriteHasPseudos(css) {
+  /** @type {string[]} */
+  const has = [];
+  if (!/:has\(/i.test(css)) return { css, has };
+  const out = mapSelectors(css, (sel) => mapHasPseudos(sel, (arg) => {
+    let n = has.indexOf(arg);
+    if (n < 0) n = has.push(arg) - 1;
+    return `:is(:has(${arg}),:where([${HAS_ATTR}~="h${n}"]))`;
+  }));
+  return { css: out, has };
 }
 
 /**

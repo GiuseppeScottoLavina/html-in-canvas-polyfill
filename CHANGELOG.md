@@ -4,6 +4,10 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Fixed
+
+- A drawable styled by the page around its canvas through `:has()` or a sibling selector is drawn with that style, and drawn again when it changes. The snapshot held the drawable under shells of its ancestors only, so `body:has(#dark:checked) .card`, `#toggle:checked ~ .stage .card` or `.panel.open + .stage .card` matched nothing there, even at the first paint. The clone now carries stubs of the siblings of the canvas and of its ancestors (with their `checked` and `selected`), each `:has(X)` of the page's CSS also matches a clone element marked where the live element matches `:has(X)` (the specificity is unchanged), and the siblings' attributes and those `:has()` answers are watched like the ancestors' attributes. Not seen: a `checked` set from script (no event, no mutation), a `:has()` that tests `:hover` while the pointer moves, changes inside shadow trees other than the document.
+
 ## [1.1.4] - 2026-12-22
 
 Builds thrown away at startup: the polyfill's own scratch stylesheets no longer count as a change of the page's CSS, and an attribute changed above a canvas rebuilds its drawables only when a selector's result changes. A new drop log in the report says why each build was thrown away. No API change.

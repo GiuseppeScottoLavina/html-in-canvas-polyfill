@@ -8,7 +8,7 @@ import { inlineCssUrls, resolveResource } from './inline-resources.js';
 import { engineSkins } from './engine-skins.js';
 import { markOwnedSheet, scratchSheet } from '../../util/owned-sheets.js';
 import {
-  detectPseudos, dropUnclonableSelectors, hoverScope, selectorTokens, parseRules, rewriteLinkPseudos, rewriteCanvasSelectors, rewriteHostSelectors, rewriteInteractionPseudos, rewriteRootSelectors, rewriteViewportUnits, serializeRules,
+  detectPseudos, dropUnclonableSelectors, hoverScope, selectorTokens, parseRules, rewriteLinkPseudos, rewriteCanvasSelectors, rewriteHasPseudos, rewriteHostSelectors, rewriteInteractionPseudos, rewriteRootSelectors, rewriteViewportUnits, serializeRules,
 } from './css-rewrite.js';
 
 /** @typedef {import('../../contracts/types.js').CanvasRecord} CanvasRecord */
@@ -133,15 +133,17 @@ export function createCssCollector(env) {
   /**
    * The rewrites that depend only on the collected text and the viewport, for the last text: a page that opens a dialog or a toast brings a new canvas, whose sheets are those of
    * the canvases it already has. The text itself is always collected again (a rule edited where no observer sees it counts).
-   * @type {{text: string, width: number, height: number, css: string, pseudo: CssBundle['pseudo']}|null}
+   * @type {{text: string, width: number, height: number, css: string, has: string[], pseudo: CssBundle['pseudo']}|null}
    */
   let prepared = null;
-  /** @param {string} text @returns {{css: string, pseudo: CssBundle['pseudo']}} */
+  /** @param {string} text @returns {{css: string, has: string[], pseudo: CssBundle['pseudo']}} */
   const prepare = (text) => {
     const { innerWidth: width, innerHeight: height } = win;
     if (prepared?.text !== text || prepared.width !== width || prepared.height !== height) {
-      const css = dropUnclonableSelectors(rewriteLinkPseudos(rewriteInteractionPseudos(rewriteRootSelectors(rewriteViewportUnits(text, { width, height })))));
-      prepared = { text, width, height, css, pseudo: withHoverScope(detectPseudos(text), text) };
+      // :has() first: its arguments are kept as written, for the live elements the clone builder asks
+      const marked = rewriteHasPseudos(text);
+      const css = dropUnclonableSelectors(rewriteLinkPseudos(rewriteInteractionPseudos(rewriteRootSelectors(rewriteViewportUnits(marked.css, { width, height })))));
+      prepared = { text, width, height, css, has: marked.has, pseudo: withHoverScope(detectPseudos(text), text) };
     }
     return prepared;
   };
@@ -284,11 +286,11 @@ export function createCssCollector(env) {
         if (text) raw.push(text);
       }
       // a `pseudo` of its own per bundle: the interaction tracker keeps its answers by that object, and an answer holds for the canvas it was given for
-      const { css: common, pseudo } = prepare(raw.join('\n'));
+      const { css: common, has, pseudo } = prepare(raw.join('\n'));
       let css = rewriteCanvasSelectors(common, record.canvas);
       if (record.root !== doc) css = rewriteHostSelectors(css);
       /** @type {CssBundle} */
-      const bundle = { css: BASE_CSS + engineCss() + '\n' + css, key, pseudo: { ...pseudo }, pendingUrls: [...new Set(pending)] };
+      const bundle = { css: BASE_CSS + engineCss() + '\n' + css, key, pseudo: { ...pseudo }, pendingUrls: [...new Set(pending)], has };
       if (record.state !== 'disposed') cache.set(record.id, { key, bundle });
       return bundle;
     },

@@ -2,8 +2,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   hoverChangesLayout, hoverScope, selectorTokens, parseRules, serializeRules, splitSelectorList, mapSelectors, rewriteViewportUnits, rewriteRootSelectors, rewriteInteractionPseudos, detectPseudos,
-  dropUnclonableSelectors, rewriteCanvasSelectors, rewriteHostSelectors, rewriteLinkPseudos,
+  dropUnclonableSelectors, rewriteCanvasSelectors, rewriteHostSelectors, rewriteLinkPseudos, rewriteHasPseudos,
 } from '../../../src/snapshot/capture/css-rewrite.js';
+import { mapHasPseudos } from '../../../src/util/selector-rewrite.js';
 
 const vp = { width: 1400, height: 800 };
 
@@ -155,4 +156,23 @@ test('selectorTokens: the tokens the subject and its ancestors must carry (pseud
   assert.deepEqual(selectorTokens(':is(*)'), { subject: [], context: [] });
   assert.deepEqual(selectorTokens('svg|rect.q'), { subject: ['.q'], context: [] });
   assert.deepEqual(selectorTokens('.a\\:b .c'), { subject: ['.c'], context: ['.a:b'] });
+});
+
+test('mapHasPseudos: each :has() argument as written, strings, escapes and attribute tests not searched', () => {
+  const seen = [];
+  const out = mapHasPseudos('body:has( #k:checked ) .x:HAS(> .a[title=":has(b)"]) .y\\:has(c) [data-x=":has(d)"]', (arg) => { seen.push(arg); return '[X]'; });
+  assert.deepEqual(seen, ['#k:checked', '> .a[title=":has(b)"]']);
+  assert.equal(out, 'body[X] .x[X] .y\\:has(c) [data-x=":has(d)"]');
+  assert.equal(mapHasPseudos('.a .b', () => 'never'), '.a .b');
+});
+
+test('rewriteHasPseudos: :has(X) also matches a marked element, with the specificity of the :has() alone; each argument once, nested rules and @media included', () => {
+  const { css, has } = rewriteHasPseudos('body:has(#k:checked) #d{color:red}@media (min-width:1px){.w:has(.k),.v:has(#k:checked){color:blue}}.n{&:has(> i){color:green}}');
+  assert.deepEqual(has, ['#k:checked', '.k', '> i']);
+  assert.ok(css.includes('body:is(:has(#k:checked),:where([data-hic-has~="h0"])) #d{'));
+  assert.ok(css.includes('.w:is(:has(.k),:where([data-hic-has~="h1"])), .v:is(:has(#k:checked),:where([data-hic-has~="h0"]))') || css.includes('.w:is(:has(.k),:where([data-hic-has~="h1"])),.v:is(:has(#k:checked),:where([data-hic-has~="h0"]))'));
+  assert.ok(css.includes('&:is(:has(> i),:where([data-hic-has~="h2"]))'));
+  assert.ok(css.includes('color:red') && css.includes('color:green'));
+  const none = '.a + .b{color:red}';
+  assert.deepEqual(rewriteHasPseudos(none), { css: none, has: [] });
 });
