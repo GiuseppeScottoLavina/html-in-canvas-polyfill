@@ -4,6 +4,12 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [1.1.4] - 2026-12-22
+
+Builds thrown away at startup: the polyfill's own scratch stylesheets no longer count as a change of the page's CSS, and an attribute changed above a canvas rebuilds its drawables only when a selector's result changes. A new drop log in the report says why each build was thrown away. No API change.
+
+The core bundle is 398,302 bytes minified (136,484 gzip), 3,093 and 1,040 bytes more than 1.1.3's.
+
 ### Added
 
 - `installed.report().canvases[i].stats.snapshot.drops`: the last 16 results thrown away, each with its reason (`superseded`, `older`, `budget`, `surface`, `geometry`, `draw`, `detached`) and, for one superseded by a change made after its build started, which change: a mutation inside the canvas, an attribute of an element above it, or a stylesheet change, by element and attribute name (never a value).
@@ -1140,7 +1146,8 @@ First preview, published as `@giuseppe-scotto-lavina/html-in-canvas-polyfill` un
 
 See the README and `docs/SUPPORT-MATRIX.md` for the full list.
 
-[Unreleased]: https://github.com/GiuseppeScottoLavina/html-in-canvas-polyfill/compare/v1.1.3...HEAD
+[Unreleased]: https://github.com/GiuseppeScottoLavina/html-in-canvas-polyfill/compare/v1.1.4...HEAD
+[1.1.4]: https://github.com/GiuseppeScottoLavina/html-in-canvas-polyfill/compare/v1.1.3...v1.1.4
 [1.1.3]: https://github.com/GiuseppeScottoLavina/html-in-canvas-polyfill/compare/v1.1.2...v1.1.3
 [1.1.2]: https://github.com/GiuseppeScottoLavina/html-in-canvas-polyfill/compare/v1.1.1...v1.1.2
 [1.1.1]: https://github.com/GiuseppeScottoLavina/html-in-canvas-polyfill/compare/v1.1.0...v1.1.1
