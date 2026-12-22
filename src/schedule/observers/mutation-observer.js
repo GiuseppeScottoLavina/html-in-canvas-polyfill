@@ -478,8 +478,9 @@ function watchAncestors(env, record) {
     return out;
   };
   const answersNow = () => {
-    const has = testsFor(env, roots())?.has;
-    return has?.length ? [...watched, record.canvas, ...siblings].map((el) => hasTokens(el, has)).join('|') : '';
+    const tests = testsFor(env, roots());
+    const has = tests?.has;
+    return has?.length ? [...watched, record.canvas, ...siblings].map((el) => hasTokens(el, has, tests?.hasOn)).join('|') : '';
   };
   let pending = false;
   const check = () => {

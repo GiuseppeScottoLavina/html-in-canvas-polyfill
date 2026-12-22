@@ -267,7 +267,9 @@ if (!docsOnly) {
   // 19024 -> 19162 (2026-12-22, measured 19,162, +138): a drawable styled through :has() or a sibling selector by the page around its canvas. Stubs of the siblings
   //   of the canvas and of its ancestors in the clone, :has() answered by the live element (capture/clone.js, css-rewrite.js, util/selector-rewrite.js), and the
   //   watcher of those siblings and answers (schedule/observers/mutation-observer.js, selector-tests.js)
-  if (total > 19162) problems.push(`G-size: core is ${total} code lines (> 19162)`);
+  // 19162 -> 19214 (2026-12-22, measured 19,214, +52): the :has() answers asked only of the elements the compound around it selects (its subject), and an argument
+  //   that looks below the element asked with querySelector(':scope X'); a page with 300 :has() rules took 13 ms per build before (util/selector-rewrite.js)
+  if (total > 19214) problems.push(`G-size: core is ${total} code lines (> 19214)`);
   console.log(`checked ${files.length} files, ${total} code lines (comments and blanks not counted)`);
 
   // G-plugins: every folder of plugins/ (the template included, the shared test kit excluded) satisfies the folder contract of plugins/README.md

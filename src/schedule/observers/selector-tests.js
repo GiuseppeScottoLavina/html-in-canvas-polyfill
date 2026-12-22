@@ -9,13 +9,14 @@
  * and gauge bars (`[data-renderer=webgpu]`) and the build in flight is drawn again, as natively; a value that no test tells apart from the old one repaints nothing.
  */
 
-import { mapHasPseudos } from '../../util/selector-rewrite.js';
+import { mapHasPseudos, noteHas } from '../../util/selector-rewrite.js';
 
 /**
  * @typedef {Object} SelectorPart  what the rules of some scopes test on elements above their subject
  * @property {Set<string>} tokens  classes, ids and attribute names, as `.x`, `#x`, `[x`
  * @property {Map<string, Set<string>>} tests  the attribute tests as written (`[data-x="a" i]`), by attribute name (lower case)
  * @property {string[]} has  the arguments of the :has() pseudo-classes, as written, each once: what an element of the page around the canvas is asked (hasTokens)
+ * @property {string[]} hasOn  at the same index, the subject of each argument (noteHas): which elements are asked
  * @property {boolean} siblings  a selector depends on siblings (`+`, `~`, a structural pseudo-class) or has :has(): the clone then carries stubs of the siblings of
  *   the canvas and of its ancestors (snapshot/capture/clone.js), whose changes count too
  */
@@ -29,7 +30,7 @@ const TEST_NAME = /^\s*(?:[-\w*]*\|)?((?:[-\w\u00a0-\uffff]|\\.)+)/;
 const unescapeIdent = (s) => s.replace(/\\([0-9a-fA-F]{1,6})\s?|\\(.)/g, (_, hex, ch) => (hex ? String.fromCodePoint(parseInt(hex, 16)) : ch));
 
 /** @returns {SelectorPart} */
-export const emptyPart = () => ({ tokens: new Set(), tests: new Map(), has: [], siblings: false });
+export const emptyPart = () => ({ tokens: new Set(), tests: new Map(), has: [], hasOn: [], siblings: false });
 
 /** a sibling combinator, a structural pseudo-class or :has() somewhere in a selector (a `+` inside a string only makes more changes count) */
 const SIBLING_SELECTOR = /[+~]|:(?:nth-|first-child|last-child|only-child|first-of-type|last-of-type|only-of-type|empty|has\()/i;
@@ -119,7 +120,7 @@ export function selectorTestsOf(roots) {
         if (paintsNothing(r)) continue;
         if (SIBLING_SELECTOR.test(r.selectorText)) {
           part.siblings = true;
-          mapHasPseudos(r.selectorText, (arg) => { if (!part.has.includes(arg)) part.has.push(arg); return ''; });
+          mapHasPseudos(r.selectorText, (arg, subject) => { noteHas(part.has, part.hasOn, arg, subject); return ''; });
         }
         if (r.cssRules?.length || nested) takeTokens(r.selectorText, part.tokens, part.tests);
         ancestorTokens(r.selectorText, part.tokens, part.tests);

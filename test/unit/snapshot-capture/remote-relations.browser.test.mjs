@@ -4,6 +4,7 @@
 // drops work. The "control" tests use relations that stay inside the clone and must pass; the others describe the open defect and fail until it is fixed.
 import { test, assert, sleep } from '/test/unit/lib/t.js';
 import { inst } from '../api-core/_real.mjs';
+import { hasTokens } from '/src/util/selector-rewrite.js';
 
 const RED = '255,0,0';
 const BLUE = '0,0,255';
@@ -119,4 +120,20 @@ test('control: a change elsewhere on the page that no :has() and no sibling sele
   /** @type {HTMLElement} */ (s.box.querySelector('.panel')).dataset.x = '1';
   await sleep(600);
   assert.equal(s.painted.length, before, 'no paint after the change');
+});
+
+test('hasTokens answers each argument as :has() does, and skips an element its subject does not select', async (t) => {
+  const box = document.createElement('div');
+  box.innerHTML = '<section class="a"><p class="s"><b class="k"></b></p><i class="n"></i><u></u></section>';
+  document.body.append(box);
+  t.cleanup(() => box.remove());
+  const sec = /** @type {Element} */ (box.querySelector('section')), p = /** @type {Element} */ (box.querySelector('p'));
+  // `.a .k`: the .a must be inside the element too (a plain querySelector would find it outside); `:scope` arguments, lists and sibling arguments go through :has()
+  const args = ['.k', '.a .k', '.s .k', '> .s', '> .k', '~ .n', '+ .n', '+ u', '.x, .k', ':scope > .s', 'b:not(.k)'];
+  for (const el of [sec, p]) {
+    const want = args.map((a, i) => (el.matches(`:has(${a})`) ? `h${i}` : '')).filter(Boolean).join(' ');
+    assert.equal(hasTokens(el, args), want, el.tagName);
+  }
+  assert.equal(hasTokens(p, ['.k', '.k'], ['section', 'p.s']), 'h1', 'the first argument is not asked of a <p>');
+  assert.equal(hasTokens(p, ['.k'], ['p..s']), 'h0', 'a subject the browser refuses filters nothing');
 });

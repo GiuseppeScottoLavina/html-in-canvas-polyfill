@@ -563,6 +563,8 @@ export {};
  * @property {string[]} pendingUrls  url()s still being fetched (result.complete will be false)
  * @property {string[]} [has]  the arguments of the :has() pseudo-classes, as written: each `:has(X)` of `css` also matches a clone element marked `data-hic-has~="hN"`, N the
  *   index of X, which the clone builder sets where the live element matches `:has(X)` (css-rewrite.js rewriteHasPseudos)
+ * @property {string[]} [hasOn]  at the same index, the subject of each argument: the type, id, class and attribute tests of the compounds around it, as a selector
+ *   list ('' none); only an element that matches it is asked (util/selector-rewrite.js hasTokens)
  */
 
 /**

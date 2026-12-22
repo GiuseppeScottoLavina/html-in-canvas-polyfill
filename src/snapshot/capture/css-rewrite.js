@@ -3,7 +3,7 @@
  * Module: snapshot-capture (src/snapshot/capture/*). No DOM, runs in node:test.
  */
 
-import { mapHasPseudos, replaceScope, rewriteSelectorForCanvas, scopeOf } from '../../util/selector-rewrite.js';
+import { mapHasPseudos, noteHas, replaceScope, rewriteSelectorForCanvas, scopeOf } from '../../util/selector-rewrite.js';
 
 /** @typedef {import('../../contracts/types.js').CssBundle} CssBundle */
 
@@ -247,18 +247,20 @@ export const HAS_ATTR = 'data-hic-has';
  * adds none), and an element the builder did not mark is answered by the clone as before. X is kept as written (before the interaction pseudo-classes become classes):
  * the live element is asked with its real :hover and :focus.
  * @param {string} css
- * @returns {{css: string, has: string[]}}
+ * `hasOn` keeps the subject of each argument (noteHas), so that the builder asks only the elements the compound around it can select.
+ * @returns {{css: string, has: string[], hasOn: string[]}}
  */
 export function rewriteHasPseudos(css) {
   /** @type {string[]} */
   const has = [];
-  if (!/:has\(/i.test(css)) return { css, has };
-  const out = mapSelectors(css, (sel) => mapHasPseudos(sel, (arg) => {
-    let n = has.indexOf(arg);
-    if (n < 0) n = has.push(arg) - 1;
+  /** @type {string[]} */
+  const hasOn = [];
+  if (!/:has\(/i.test(css)) return { css, has, hasOn };
+  const out = mapSelectors(css, (sel) => mapHasPseudos(sel, (arg, subject) => {
+    const n = noteHas(has, hasOn, arg, subject);
     return `:is(:has(${arg}),:where([${HAS_ATTR}~="h${n}"]))`;
   }));
-  return { css: out, has };
+  return { css: out, has, hasOn };
 }
 
 /**

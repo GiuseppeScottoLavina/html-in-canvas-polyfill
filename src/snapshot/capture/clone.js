@@ -789,12 +789,12 @@ function inlineComputed(src, clone, cs) {
 
 /** hasTokens answers within one task: the drawables built in one pump share the page around them, which does not change while they are built */
 let answers = /** @type {WeakMap<Element, {has: readonly string[], tokens: string}>|null} */ (null);
-/** @param {Element} el @param {readonly string[]} has @returns {string} */
-function answersOf(el, has) {
+/** @param {Element} el @param {readonly string[]} has @param {readonly string[]} on @returns {string} */
+function answersOf(el, has, on) {
   if (!answers) { answers = new WeakMap(); queueMicrotask(() => { answers = null; }); }
   const hit = answers.get(el);
   if (hit && hit.has === has) return hit.tokens;
-  const tokens = hasTokens(el, has);
+  const tokens = hasTokens(el, has, on);
   answers.set(el, { has, tokens });
   return tokens;
 }
@@ -826,8 +826,8 @@ function ancestorsOf(el, canvas, layerEl) {
  * @param {boolean} [trunc]  trailing children below a pruned tile may be left out: `fold` and no :has() selector
  * @param {import('./css-shake.js').Structure|null} [local]  the page CSS has selectors that depend on sibling positions: where (Ctx.local)
  * @param {boolean} [wrapSelection]  the page CSS has no :has() selector: selected page text may be wrapped in the clone (an extra inline element changes no :has() answer)
- * @param {{has: readonly string[], stubs: boolean}} [context]  what the clone needs of the page around the canvas: `has` the :has() arguments of the CSS (CssBundle.has),
- *   answered by the live element for the root, every shell, every stub and the drawable (HAS_ATTR); `stubs` the CSS has selectors that depend on siblings or :has(), so
+ * @param {{has: readonly string[], hasOn?: readonly string[], stubs: boolean}} [context]  what the clone needs of the page around the canvas: `has` the :has() arguments
+ *   of the CSS (CssBundle.has, their subjects in `hasOn`), answered by the live element for the root, every shell, every stub and the drawable (HAS_ATTR); `stubs` the CSS has selectors that depend on siblings or :has(), so
  *   the ancestors of the canvas, and the canvas, get stubs of their siblings too (`#t:checked ~ .stage .x`, `.panel.open + .stage .x`)
  * @returns {CloneResult}
  */
@@ -858,9 +858,10 @@ export function cloneDrawable(env, req, doc, fold = false, trunc = false, wrapSe
   if (animations.length) ctx.animated = new Set(animations.map((a) => /** @type {KeyframeEffect|null} */ (a.effect)).filter((e) => e && !e.pseudoElement).map((e) => /** @type {Element} */ (e?.target)));
 
   const has = context.has;
+  const on = context.hasOn ?? [];
   /** @param {Element} source @param {Element} node */
   const mark = (source, node) => {
-    const tokens = has.length ? answersOf(source, has) : '';
+    const tokens = has.length ? answersOf(source, has, on) : '';
     if (tokens) node.setAttribute(HAS_ATTR, tokens);
   };
   /** @param {Element} source @param {Element} node @param {Element} parent */
@@ -872,7 +873,7 @@ export function cloneDrawable(env, req, doc, fold = false, trunc = false, wrapSe
   const root = doc.createElement('div');
   copyRootAttributes(live, root);
   // html and body are one root in the clone (rewriteRootSelectors)
-  const rootTokens = has.length ? [...new Set(`${answersOf(live.documentElement, has)} ${live.body ? answersOf(live.body, has) : ''}`.split(' ').filter(Boolean))].join(' ') : '';
+  const rootTokens = has.length ? [...new Set(`${answersOf(live.documentElement, has, on)} ${live.body ? answersOf(live.body, has, on) : ''}`.split(' ').filter(Boolean))].join(' ') : '';
   if (rootTokens) root.setAttribute(HAS_ATTR, rootTokens);
   const lang = shadowLanguageOf(win, req.record.canvas);
   if (lang !== null) root.setAttribute('lang', lang);

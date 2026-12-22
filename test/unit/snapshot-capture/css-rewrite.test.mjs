@@ -4,7 +4,7 @@ import {
   hoverChangesLayout, hoverScope, selectorTokens, parseRules, serializeRules, splitSelectorList, mapSelectors, rewriteViewportUnits, rewriteRootSelectors, rewriteInteractionPseudos, detectPseudos,
   dropUnclonableSelectors, rewriteCanvasSelectors, rewriteHostSelectors, rewriteLinkPseudos, rewriteHasPseudos,
 } from '../../../src/snapshot/capture/css-rewrite.js';
-import { mapHasPseudos } from '../../../src/util/selector-rewrite.js';
+import { mapHasPseudos, noteHas } from '../../../src/util/selector-rewrite.js';
 
 const vp = { width: 1400, height: 800 };
 
@@ -167,12 +167,37 @@ test('mapHasPseudos: each :has() argument as written, strings, escapes and attri
 });
 
 test('rewriteHasPseudos: :has(X) also matches a marked element, with the specificity of the :has() alone; each argument once, nested rules and @media included', () => {
-  const { css, has } = rewriteHasPseudos('body:has(#k:checked) #d{color:red}@media (min-width:1px){.w:has(.k),.v:has(#k:checked){color:blue}}.n{&:has(> i){color:green}}');
+  const { css, has, hasOn } = rewriteHasPseudos('body:has(#k:checked) #d{color:red}@media (min-width:1px){.w:has(.k),.v:has(#k:checked){color:blue}}.n{&:has(> i){color:green}}');
   assert.deepEqual(has, ['#k:checked', '.k', '> i']);
+  assert.deepEqual(hasOn, ['body, .v', '.w', ''], 'the subjects of each argument; a nesting & cannot be told');
   assert.ok(css.includes('body:is(:has(#k:checked),:where([data-hic-has~="h0"])) #d{'));
   assert.ok(css.includes('.w:is(:has(.k),:where([data-hic-has~="h1"])), .v:is(:has(#k:checked),:where([data-hic-has~="h0"]))') || css.includes('.w:is(:has(.k),:where([data-hic-has~="h1"])),.v:is(:has(#k:checked),:where([data-hic-has~="h0"]))'));
   assert.ok(css.includes('&:is(:has(> i),:where([data-hic-has~="h2"]))'));
   assert.ok(css.includes('color:red') && css.includes('color:green'));
   const none = '.a + .b{color:red}';
-  assert.deepEqual(rewriteHasPseudos(none), { css: none, has: [] });
+  assert.deepEqual(rewriteHasPseudos(none), { css: none, has: [], hasOn: [] });
+});
+
+test('mapHasPseudos: the subject is the compound around the :has() without its pseudo-classes, or none', () => {
+  const subjects = (sel) => { const out = []; mapHasPseudos(sel, (arg, subject) => { out.push([arg, subject]); return ''; }); return out; };
+  assert.deepEqual(subjects('.stage:has(> .bar.on) #d'), [['> .bar.on', '.stage']]);
+  assert.deepEqual(subjects('html:has(dialog[open]) body .x'), [['dialog[open]', 'html']]);
+  assert.deepEqual(subjects(':is(.a, div.b:hover:has(.y)[data-x="1"]) .z'), [['.y', 'div.b[data-x="1"]']], 'inside :is(), pseudo-classes left out, an attribute test after it kept');
+  assert.deepEqual(subjects('a:has(b):has(c)'), [['b', 'a'], ['c', 'a']]);
+  assert.deepEqual(subjects('.c:not(:has(x)) .d'), [['x', '']], 'alone inside :not(): any element');
+  assert.deepEqual(subjects(':root:has(.k) .d'), [['.k', '']]);
+  assert.deepEqual(subjects('.a\\:b:has(.k)'), [['.k', '']], 'an escape: not told');
+  assert.deepEqual(subjects('.p + .q:has(~ .r)'), [['~ .r', '.q']]);
+});
+
+test('noteHas: one index per argument, the subjects joined, none as soon as one compound has none', () => {
+  const has = [], on = [];
+  assert.equal(noteHas(has, on, '.k', 'body'), 0);
+  assert.equal(noteHas(has, on, '.j', '.w'), 1);
+  assert.equal(noteHas(has, on, '.k', '.stage'), 0);
+  assert.equal(noteHas(has, on, '.k', 'body'), 0);
+  assert.deepEqual(on, ['body, .stage', '.w']);
+  noteHas(has, on, '.j', '');
+  noteHas(has, on, '.j', '.v');
+  assert.deepEqual([has, on], [['.k', '.j'], ['body, .stage', '']]);
 });
