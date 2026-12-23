@@ -1,0 +1,36 @@
+# GitHub's hosted macOS capacity is short: a job that gets no machine is cancelled and turns its CI macOS run red though nothing was tested. This runs such jobs again,
+# a few times at most, and never a run in which a job failed (test/ci/rerun-unassigned.mjs).
+name: Rerun unassigned macOS jobs
+
+on:
+  workflow_run:
+    workflows: [CI macOS]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: 'id of the CI macOS run to look at'
+        type: string
+        required: true
+
+permissions:
+  contents: read
+  checks: read
+  actions: write
+
+jobs:
+  rerun:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion != 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      # the default branch, never the code of the run's own branch: this job holds a token that can write
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+      - name: Run again the jobs that got no machine
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ inputs.run_id || github.event.workflow_run.id }}
+        run: node test/ci/rerun-unassigned.mjs "$RUN_ID"
