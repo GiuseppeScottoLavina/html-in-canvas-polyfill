@@ -348,7 +348,8 @@ export {};
 
 /**
  * @typedef {Object} DamageOrigin  where a damage came from, kept for the drop log (SnapshotStats.drops). Names only: never an attribute value or a text.
- * @property {'subtree'|'ancestor'|'stylesheet'} via  a mutation inside the layer; an attribute of an element above the canvas; a change of the page's CSS (a sheet, a
+ * @property {'subtree'|'ancestor'|'context'|'stylesheet'} via  a mutation inside the layer; an attribute of an element above the canvas; a sibling of the canvas or of an
+ *   ancestor, or a :has() of one of them that the page now answers otherwise; a change of the page's CSS (a sheet, a
  *   rule, adoptedStyleSheets, fonts, the color scheme)
  * @property {string} [mutation]  the MutationRecord type
  * @property {string} [target]  the element changed, as `tag#id.class.class`
@@ -560,6 +561,10 @@ export {};
  * @property {string} key       changes whenever css would change (viewport, dpr, stylesheet set/version, color-scheme)
  * @property {{hover:boolean, active:boolean, focus:boolean, focusVisible:boolean, focusWithin:boolean, hoverLayout?:boolean, hoverScope?:{sel: string, subject: string[], context: string[]}[]|null}} pseudo  which interaction pseudo-classes appear in any rule (skip damage for the others); `hoverLayout`: a :hover rule sets a property that is not paint-only (absent = assume it does); `hoverScope`: the :hover rules as neutral selectors with the tokens they need (css-rewrite.js hoverScope, selectorTokens): a hover change counts for a drawable only where one matches in it (null or absent = every hover change counts)
  * @property {string[]} pendingUrls  url()s still being fetched (result.complete will be false)
+ * @property {string[]} [has]  the arguments of the :has() pseudo-classes, as written: each `:has(X)` of `css` also matches a clone element marked `data-hic-has~="hN"`, N the
+ *   index of X, which the clone builder sets where the live element matches `:has(X)` (css-rewrite.js rewriteHasPseudos)
+ * @property {string[]} [hasOn]  at the same index, the subject of each argument: the type, id, class and attribute tests of the compounds around it, as a selector
+ *   list ('' none); only an element that matches it is asked (util/selector-rewrite.js hasTokens)
  */
 
 /**

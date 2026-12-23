@@ -10,6 +10,7 @@ import { shadowRootOf } from '../../util/shadow-roots.js';
 import { inHeldLayer } from '../../util/held-layers.js';
 import { describeElement } from '../../util/describe-element.js';
 import { selectorTestsOf, touches } from './selector-tests.js';
+import { hasTokens } from '../../util/selector-rewrite.js';
 
 export { ancestorTokens } from './selector-tests.js';
 
@@ -424,8 +425,11 @@ function ownAttributeWrite(m) {
  * drawables inherit: its inherited and custom properties; styleSignature). A change that restyles only the ancestor (WPT onpaint 'canvas ancestor changes': its own background)
  * paints nothing in the canvas, and natively fires no paint event; nor does another value of an attribute whose tests give the same result for both (DomLoom's stages write
  * `data-renderer`, which their rules test, on the parent of the canvas: only a value that a rule tests repaints).
- * Elements that are neither inside the canvas nor above it are not observed: the snapshot does not draw what a `:has()` or sibling selector finds there (it holds
- * the drawables and shells of their ancestors only), so a change there could only make a build that draws the same picture.
+ * The page around: when a selector depends on siblings or has :has() (SelectorPart.siblings), the clone carries stubs of the siblings of the canvas and of its ancestors,
+ * whose attributes are watched the same way (`.panel.open + .stage .x`), and their `checked` (a `change` event). When a selector has :has(), the clone also marks each
+ * shell and stub that the live element answers with a match (snapshot/capture/clone.js): after a change outside the drawables (an attribute other than `style`, an
+ * element inserted or removed, a `change`, `input` or focus event) those answers are asked again, and another answer damages the canvas (`body:has(#dark:checked) .x`).
+ * A :has() that tests :hover is not asked again when the pointer moves, and changes inside shadow trees other than the document are not seen.
  * The chain is re-read whenever nodes were inserted or removed in a scope (BUS.TREE_CHANGED, from the registry), whatever the cause of the damage that comes with
  * the move: a move inside one task and a move of an ancestor leave the canvas active, and a canvas inserted again after a suspension resumes with `content-attr`
  * damage (it was `forced` until 1.0.0-rc.7 changed it for the runaway guard, and this watcher, which re-read the chain on `forced` only, lost the new parent).
@@ -437,44 +441,117 @@ function ownAttributeWrite(m) {
 function watchAncestors(env, record) {
   /** @type {Element[]} */
   let watched = [];
+  /** @type {Element[]} the siblings of the canvas and of its ancestors, when the selectors depend on siblings */
+  let siblings = [];
   let signature = styleSignature(record.canvas);
-  const roots = () => [...new Set([env.document, ...watched.map((el) => /** @type {Document|ShadowRoot} */ (el.getRootNode())), record.root])];
+  /** the :has() answers of the elements around the canvas */
+  let answers = '';
+  const win = /** @type {Window & typeof globalThis} */ (env.window);
+  const doc = env.document;
+  const roots = () => [...new Set([doc, ...watched.map((el) => /** @type {Document|ShadowRoot} */ (el.getRootNode())), record.root])];
   /** @param {MutationRecord[]} batch @returns {MutationRecord|undefined} the first change that can reach what the drawables paint */
   const reaching = (batch) => {
     const next = styleSignature(record.canvas);
     const inherited = next !== signature;
     signature = next;
     if (inherited) return batch[0];
-    const always = batch.find((m) => ALWAYS_REACHES.has(m.attributeName ?? ''));
+    const always = batch.find((m) => ALWAYS_REACHES.has(m.attributeName ?? '') && watched.includes(/** @type {Element} */ (m.target)));
     if (always) return always;
     const tests = testsFor(env, roots());
     return tests ? batch.find((m) => touches(tests, m)) : batch[0];
   };
-  const mo = new /** @type {Window & typeof globalThis} */ (env.window).MutationObserver((records) => {
+  /** @param {MutationRecord} m */
+  const via = (m) => (watched.includes(/** @type {Element} */ (m.target)) ? 'ancestor' : 'context');
+  const mo = new win.MutationObserver((records) => {
     const batch = records.filter((m) => !ownAttributeWrite(m) && !env.isManagedLayerNode(/** @type {Element} */ (m.target)) && !unchangedAttribute(m));
     const m = batch.length ? reaching(batch) : undefined;
-    if (m) env.scheduler.damage(record, 'mutation', null, null, false, originOf('ancestor', m));
+    if (m) env.scheduler.damage(record, 'mutation', null, null, false, originOf(via(m), m));
   });
-  const observe = () => { for (const el of watched) mo.observe(el, { attributes: true, attributeOldValue: true }); };
+  const observe = () => { for (const el of [...watched, ...siblings]) mo.observe(el, { attributes: true, attributeOldValue: true }); };
+  /** @param {Element[]} chain @returns {Element[]} */
+  const siblingsOf = (chain) => {
+    if (!testsFor(env, roots())?.siblings) return [];
+    const out = [];
+    for (const el of [record.canvas, ...chain]) {
+      for (const sib of Array.from(el.parentElement?.children ?? [])) if (sib !== el && !sib.hasAttribute(MARK.NODE_ATTR) && !env.isManagedLayerNode(sib)) out.push(sib);
+    }
+    return out;
+  };
+  const answersNow = () => {
+    const tests = testsFor(env, roots());
+    const has = tests?.has;
+    return has?.length ? [...watched, record.canvas, ...siblings].map((el) => hasTokens(el, has, tests?.hasOn)).join('|') : '';
+  };
+  let pending = false;
+  const check = () => {
+    pending = false;
+    if (record.state !== 'active') return;
+    const next = answersNow();
+    if (next === answers) return;
+    answers = next;
+    env.scheduler.damage(record, 'mutation', null, null, false, { via: 'context' });
+  };
+  const soon = () => { if (!pending) { pending = true; queueMicrotask(check); } };
+  /** @param {Node} n @returns {boolean} an author element (not one of the polyfill's) */
+  const authored = (n) => n.nodeType === 1 && !env.isManagedLayerNode(/** @type {Element} */ (n));
+  /** @param {MutationRecord} m @returns {boolean} a change outside the drawables of this canvas that can turn a :has() answer */
+  const remoteChange = (m) => {
+    if (record.layer?.element.contains(m.target)) return false;
+    if (m.type === 'childList') return [...Array.from(m.addedNodes), ...Array.from(m.removedNodes)].some(authored);
+    return m.attributeName !== 'style' && authored(m.target) && !ownAttributeWrite(m) && !unchangedAttribute(m);
+  };
+  const remote = new win.MutationObserver((records) => { if (records.some(remoteChange)) soon(); });
+  /** @param {Event} e */
+  const onEvent = (e) => {
+    if (e.type === 'change' && siblings.includes(/** @type {Element} */ (e.target))) env.scheduler.damage(record, 'mutation', null, null, false, { via: 'context', target: describeElement(/** @type {Element} */ (e.target)) });
+    else if (answers) soon();
+  };
+  const EVENTS = ['change', 'input', 'focusin', 'focusout'];
+  let armed = false;
+  /** the selectors were read again (or for the first time): what is watched follows them */
+  const refresh = () => {
+    const nextSiblings = siblingsOf(watched);
+    if (nextSiblings.length !== siblings.length || nextSiblings.some((el, i) => el !== siblings[i])) { mo.disconnect(); siblings = nextSiblings; observe(); }
+    const has = !!testsFor(env, roots())?.has.length;
+    if (has) remote.observe(doc, { attributes: true, attributeOldValue: true, childList: true, subtree: true });
+    else remote.disconnect();
+    const want = has || siblings.length > 0;
+    if (want !== armed) for (const type of EVENTS) (want ? doc.addEventListener : doc.removeEventListener).call(doc, type, onEvent, true);
+    armed = want;
+    answers = answersNow();
+  };
 
   /** @param {boolean} restyle re-read the inherited-style signature even when the chain is the same (forced damage: the whole content is redone) */
   function sync(restyle) {
     const next = ancestorsOf(record.canvas);
-    const same = next.length === watched.length && next.every((el, i) => el === watched[i]);
+    const nextSiblings = siblingsOf(next);
+    const same = next.length === watched.length && next.every((el, i) => el === watched[i]) && nextSiblings.length === siblings.length && nextSiblings.every((el, i) => el === siblings[i]);
     // reading the signature resolves styles: a tree change that did not move the canvas (most of them) must not pay for it
     if (restyle || !same) signature = styleSignature(record.canvas);
     if (same) return;
     mo.disconnect();
     watched = next;
+    siblings = nextSiblings;
     observe();
+    answers = answersNow();
     if (record.state === 'active') env.scheduler.damage(record, 'mutation', null, null);
   }
   watched = ancestorsOf(record.canvas);
   observe();
+  refresh();
+  let reread = 0;
   const offDamage = env.bus.on(BUS.DAMAGE, (/** @type {{record: CanvasRecord, cause: string}} */ e) => {
-    if (e.cause === 'stylesheet') testCaches.delete(env);
-    else if (e.record === record && e.cause === 'forced') sync(true);
+    if (e.cause === 'stylesheet') {
+      testCaches.delete(env);
+      // read once per burst of sheet changes (a CSS-in-JS library inserts rules one by one)
+      win.clearTimeout(reread);
+      reread = win.setTimeout(() => { if (record.state !== 'disposed') refresh(); }, 50);
+    } else if (e.record === record && e.cause === 'forced') sync(true);
   });
   const offTree = env.bus.on(BUS.TREE_CHANGED, () => { if (record.state === 'active') sync(false); });
-  return () => { offDamage(); offTree(); mo.disconnect(); watched = []; };
+  return () => {
+    offDamage(); offTree(); mo.disconnect(); remote.disconnect(); win.clearTimeout(reread);
+    if (armed) for (const type of EVENTS) doc.removeEventListener(type, onEvent, true);
+    watched = []; siblings = [];
+  };
 }

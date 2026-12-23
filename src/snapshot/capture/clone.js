@@ -9,6 +9,8 @@ import { applyFont, buildDocumentSelectionRects, buildSelectionRects, inputSelec
 import { rangeRectsIn } from '../../util/selection-rects.js';
 import { ancestorShell, canvasAncestors } from './custom-props.js';
 import { createTokenCollector, meets } from './css-shake.js';
+import { HAS_ATTR } from './css-rewrite.js';
+import { hasTokens } from '../../util/selector-rewrite.js';
 import { applyScrollState, hasBarGutter, listboxThumb, scrollFacts } from './scroll-emulation.js';
 import { appendWithStubs, buildShell, shellFactsOf, shellNeedsBox, siblingStub } from './shells.js';
 import {
@@ -785,6 +787,18 @@ function inlineComputed(src, clone, cs) {
   appendInlineStyle(clone, text);
 }
 
+/** hasTokens answers within one task: the drawables built in one pump share the page around them, which does not change while they are built */
+let answers = /** @type {WeakMap<Element, {has: readonly string[], tokens: string}>|null} */ (null);
+/** @param {Element} el @param {readonly string[]} has @param {readonly string[]} on @returns {string} */
+function answersOf(el, has, on) {
+  if (!answers) { answers = new WeakMap(); queueMicrotask(() => { answers = null; }); }
+  const hit = answers.get(el);
+  if (hit && hit.has === has) return hit.tokens;
+  const tokens = hasTokens(el, has, on);
+  answers.set(el, { has, tokens });
+  return tokens;
+}
+
 /**
  * Logical ancestors of the drawable, innermost first, up to (excluding) the canvas / the layer.
  * @param {Element} el @param {Element} canvas @param {Element} layerEl
@@ -812,9 +826,12 @@ function ancestorsOf(el, canvas, layerEl) {
  * @param {boolean} [trunc]  trailing children below a pruned tile may be left out: `fold` and no :has() selector
  * @param {import('./css-shake.js').Structure|null} [local]  the page CSS has selectors that depend on sibling positions: where (Ctx.local)
  * @param {boolean} [wrapSelection]  the page CSS has no :has() selector: selected page text may be wrapped in the clone (an extra inline element changes no :has() answer)
+ * @param {{has: readonly string[], hasOn?: readonly string[], stubs: boolean}} [context]  what the clone needs of the page around the canvas: `has` the :has() arguments
+ *   of the CSS (CssBundle.has, their subjects in `hasOn`), answered by the live element for the root, every shell, every stub and the drawable (HAS_ATTR); `stubs` the CSS has selectors that depend on siblings or :has(), so
+ *   the ancestors of the canvas, and the canvas, get stubs of their siblings too (`#t:checked ~ .stage .x`, `.panel.open + .stage .x`)
  * @returns {CloneResult}
  */
-export function cloneDrawable(env, req, doc, fold = false, trunc = false, wrapSelection = false, local = null) {
+export function cloneDrawable(env, req, doc, fold = false, trunc = false, wrapSelection = false, local = null, context = { has: [], stubs: false }) {
   const layer = req.record.layer;
   if (!layer) throw new Error('the canvas has no live layer');
   const el = req.element;
@@ -840,8 +857,24 @@ export function cloneDrawable(env, req, doc, fold = false, trunc = false, wrapSe
   const animations = live.getAnimations ? live.getAnimations() : [];
   if (animations.length) ctx.animated = new Set(animations.map((a) => /** @type {KeyframeEffect|null} */ (a.effect)).filter((e) => e && !e.pseudoElement).map((e) => /** @type {Element} */ (e?.target)));
 
+  const has = context.has;
+  const on = context.hasOn ?? [];
+  /** @param {Element} source @param {Element} node */
+  const mark = (source, node) => {
+    const tokens = has.length ? answersOf(source, has, on) : '';
+    if (tokens) node.setAttribute(HAS_ATTR, tokens);
+  };
+  /** @param {Element} source @param {Element} node @param {Element} parent */
+  const place = (source, node, parent) => {
+    const above = source.parentElement;
+    if (!context.stubs || !above) { parent.appendChild(node); return 0; }
+    return appendWithStubs(doc, parent, source, node, above, mark);
+  };
   const root = doc.createElement('div');
   copyRootAttributes(live, root);
+  // html and body are one root in the clone (rewriteRootSelectors)
+  const rootTokens = has.length ? [...new Set(`${answersOf(live.documentElement, has, on)} ${live.body ? answersOf(live.body, has, on) : ''}`.split(' ').filter(Boolean))].join(' ') : '';
+  if (rootTokens) root.setAttribute(HAS_ATTR, rootTokens);
   const lang = shadowLanguageOf(win, req.record.canvas);
   if (lang !== null) root.setAttribute('lang', lang);
   setInlineStyle(root, `${inheritedStyle(layer.element, layerCs)}${ROOT_NEUTRAL}width:${n3(frame.width)}px!important;height:${n3(frame.height)}px!important;padding:${n3(ink.top)}px 0 0 ${n3(ink.left)}px!important`);
@@ -850,17 +883,18 @@ export function cloneDrawable(env, req, doc, fold = false, trunc = false, wrapSe
   const canvas = req.record.canvas;
   const canvasShell = buildShell(doc, canvas, false, null, true);
   applyInteractionClasses(canvas, canvasShell, ctx.ix);
+  mark(canvas, canvasShell);
   ctx.tokens.add(canvasShell);
   /** @type {Element} */
   let outer = root;
   for (const above of canvasAncestors(canvas, live)) {
     const shell = ancestorShell(doc, above);
+    mark(above, shell);
     ctx.tokens.add(shell);
-    outer.appendChild(shell);
+    ctx.nodes += place(above, shell, outer) + 1;
     outer = shell;
-    ctx.nodes++;
   }
-  outer.appendChild(canvasShell);
+  ctx.nodes += place(canvas, canvasShell, outer);
 
   const dRect = layer.borderBoxRectInLayer(el);
   const chain = ancestorsOf(el, canvas, layer.element).reverse();
@@ -877,20 +911,22 @@ export function cloneDrawable(env, req, doc, fold = false, trunc = false, wrapSe
     }
     const shell = buildShell(doc, a, !!box, box && { width: +box.width, height: +box.height, left: +n3(box.left), top: +n3(box.top) });
     applyInteractionClasses(a, shell, ctx.ix);
+    mark(a, shell);
     ctx.tokens.add(shell);
-    ctx.nodes += appendWithStubs(doc, parent, a, shell, /** @type {Element} */ (a.parentElement)) + 1;
+    ctx.nodes += appendWithStubs(doc, parent, a, shell, /** @type {Element} */ (a.parentElement), mark) + 1;
     parent = shell;
     if (aRect) prevBox = { rect: aRect, border: { left: parseFloat(cs.borderLeftWidth) || 0, top: parseFloat(cs.borderTopWidth) || 0 } };
   }
 
   let dClone = cloneElement(ctx, el) ?? placeholderFor(ctx, el, 'node-budget', 'drawable skipped');
+  mark(el, dClone);
   const left = prevBox && dRect ? dRect.x - prevBox.rect.x - prevBox.border.left : ink.left;
   const top = prevBox && dRect ? dRect.y - prevBox.rect.y - prevBox.border.top : ink.top;
   appendInlineStyle(dClone, `position:absolute!important;left:${n3(left)}px!important;top:${n3(top)}px!important;right:auto!important;bottom:auto!important;margin:0!important;float:none!important;box-sizing:border-box!important;`
     + `width:${n3(size.width)}px!important;height:${n3(size.height)}px!important;min-width:0!important;min-height:0!important;max-width:none!important;max-height:none!important;`
     + 'contain:layout!important;isolation:isolate!important');
   const dParent = el.parentElement;
-  ctx.nodes += dParent ? appendWithStubs(doc, parent, el, dClone, dParent) : (parent.appendChild(dClone), 0);
+  ctx.nodes += dParent ? appendWithStubs(doc, parent, el, dClone, dParent, mark) : (parent.appendChild(dClone), 0);
 
   const uses = addUseTargets(live, root, req.resources, (u) => ctx.tokens.add(u));
   ctx.nodes += uses.added;
