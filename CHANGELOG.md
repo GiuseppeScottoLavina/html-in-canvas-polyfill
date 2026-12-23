@@ -4,6 +4,8 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [1.1.6] - 2026-12-23
+
 Safari: fewer dropped frames when a canvas mounts, when a drawable is drawn first, moved or scaled, and at every key in a focused field. All browsers: a slow image decode no longer stops the page's canvases for seconds. No API change.
 
 ### Changed
@@ -1173,7 +1175,8 @@ First preview, published as `@giuseppe-scotto-lavina/html-in-canvas-polyfill` un
 
 See the README and `docs/SUPPORT-MATRIX.md` for the full list.
 
-[Unreleased]: https://github.com/GiuseppeScottoLavina/html-in-canvas-polyfill/compare/v1.1.5...HEAD
+[Unreleased]: https://github.com/GiuseppeScottoLavina/html-in-canvas-polyfill/compare/v1.1.6...HEAD
+[1.1.6]: https://github.com/GiuseppeScottoLavina/html-in-canvas-polyfill/compare/v1.1.5...v1.1.6
 [1.1.5]: https://github.com/GiuseppeScottoLavina/html-in-canvas-polyfill/compare/v1.1.4...v1.1.5
 [1.1.4]: https://github.com/GiuseppeScottoLavina/html-in-canvas-polyfill/compare/v1.1.3...v1.1.4
 [1.1.3]: https://github.com/GiuseppeScottoLavina/html-in-canvas-polyfill/compare/v1.1.2...v1.1.3
