@@ -272,7 +272,9 @@ if (!docsOnly) {
   // 19214 -> 19290 (2026-12-23, measured 19,290, +76, agreed with the maintainer): Safari without a whole-page restyle per geometry write. The slotted rules of the layer's
   //   children and their slots, adopted sheets per canvas (live/geometry-sheet.js, live-layer.js, layer-style.js), the caret's pixels taken from the tile
   //   (store/caret-patch.js), the charge of a decode capped and a stuck one passed (store.js, pump.js)
-  if (total > 19290) problems.push(`G-size: core is ${total} code lines (> 19290)`);
+  // 19290 -> 19305 (2026-12-23, measured 19,305, +15, agreed with the maintainer): horizontal scrollers composed from cached pages (capture/scroll-pages.js,
+  //   store/scroll-compose.js), an element of the page above the canvas looked through by the planner's hit test (scroll-pages.js shows)
+  if (total > 19305) problems.push(`G-size: core is ${total} code lines (> 19305)`);
   console.log(`checked ${files.length} files, ${total} code lines (comments and blanks not counted)`);
 
   // G-plugins: every folder of plugins/ (the template included, the shared test kit excluded) satisfies the folder contract of plugins/README.md

@@ -4,6 +4,8 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [1.1.7] - 2026-12-23
+
 Horizontal scrolling inside a canvas follows the finger: carousels and strips are drawn from cached pages, as vertical lists already were. No API change.
 
 ### Changed
@@ -1191,7 +1193,8 @@ First preview, published as `@giuseppe-scotto-lavina/html-in-canvas-polyfill` un
 
 See the README and `docs/SUPPORT-MATRIX.md` for the full list.
 
-[Unreleased]: https://github.com/GiuseppeScottoLavina/html-in-canvas-polyfill/compare/v1.1.6...HEAD
+[Unreleased]: https://github.com/GiuseppeScottoLavina/html-in-canvas-polyfill/compare/v1.1.7...HEAD
+[1.1.7]: https://github.com/GiuseppeScottoLavina/html-in-canvas-polyfill/compare/v1.1.6...v1.1.7
 [1.1.6]: https://github.com/GiuseppeScottoLavina/html-in-canvas-polyfill/compare/v1.1.5...v1.1.6
 [1.1.5]: https://github.com/GiuseppeScottoLavina/html-in-canvas-polyfill/compare/v1.1.4...v1.1.5
 [1.1.4]: https://github.com/GiuseppeScottoLavina/html-in-canvas-polyfill/compare/v1.1.3...v1.1.4
