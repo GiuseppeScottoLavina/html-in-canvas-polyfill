@@ -525,7 +525,7 @@ export {};
  * @property {boolean} prune          budget.soft exceeded: only clone what intersects `rect` (+ ancestor skeleton + spacers)
  * @property {InteractionSnapshot} interaction  hover/active chains, focus, caret phase at request time (the clone mirrors them as classes)
  * @property {Element} [hideText]     this field is cloned with transparent text: the backdrop tile of the optimistic text overlay
- * @property {{el: Element, top: number, hide: Element[], bars?: 'track'|'thumb', shape?: 'square'|'backdrop'|'cover', fills?: string[], memo?: Map<Element, TailMemo>}} [scroll]  a PAGE of the scroll compositor: the scroller `el` is rendered at scrollTop `top` instead of its live offset, the `hide` elements (pinned sticky descendants) invisible; `bars`: only the classic bar's track (thumb hidden) or only its thumb (everything else invisible); `shape` (a rounded scroller): 'square' renders `el` with square corners (the compositor clips to the rounded port), 'backdrop' renders it without its content (what lies under that clip); 'cover' (any scroller, ScrollPlan.cover) without its content and with each background of `fills` in turn, one tile each from one clone (CaptureResult.urls); `memo` (owned by the compositor, emptied by every change it is told of): what the walk measured of the layout for the pages of this scroller (TailMemo)
+ * @property {{el: Element, top: number, x?: boolean, hide: Element[], bars?: 'track'|'thumb', shape?: 'square'|'backdrop'|'cover', fills?: string[], memo?: Map<Element, TailMemo>}} [scroll]  a PAGE of the scroll compositor: the scroller `el` is rendered at scrollTop `top` (`x`: at that scrollLeft) instead of its live offset, the `hide` elements (pinned sticky descendants) invisible; `bars`: only the classic bar's track (thumb hidden) or only its thumb (everything else invisible); `shape` (a rounded scroller): 'square' renders `el` with square corners (the compositor clips to the rounded port), 'backdrop' renders it without its content (what lies under that clip); 'cover' (any scroller, ScrollPlan.cover) without its content and with each background of `fills` in turn, one tile each from one clone (CaptureResult.urls); `memo` (owned by the compositor, emptied by every change it is told of): what the walk measured of the layout for the pages of this scroller (TailMemo)
  */
 
 /**
@@ -618,8 +618,10 @@ export {};
  * @property {Rect} port  its scrollport (padding box; overlay scrollbars only)
  * @property {Element[]} pinned  sticky descendants drawn from their own tiles (opaque rectangles)
  * @property {{gutter: Rect, thumbX: number, thumbW: number, thumbH: number, thumbY: (top: number) => number}|null} bar  the vertical classic scrollbar the polyfill paints in the gutter (null: overlay bars, no gutter)
- * @property {number} maxTop
- * @property {number} scrollHeight
+ * @property {boolean} [x]  it scrolls along x: every offset is a scrollLeft and `scrollHeight` its scrollWidth; absent = along y. (A scroller of both axes has no plan.)
+ * @property {number} maxTop  the largest offset
+ * @property {number} [minTop]  the smallest (a right-to-left scroller along x: negative); absent = 0
+ * @property {number} scrollHeight  length of the content along the axis
  * @property {{width: number, height: number}} [client]  clientWidth / clientHeight when planned (whole css px; the port is the padding box at its layout size); absent = the port's size
  * @property {{tl: {x: number, y: number}, tr: {x: number, y: number}, br: {x: number, y: number}, bl: {x: number, y: number}}|null} [round]  inner radii of a rounded padding box (the port and a classic bar gutter; css px); null/absent = square
  * @property {(rects: Rect[]) => boolean} [clear]  true when nothing outside the scroller covers the port inside these damage rects (frame css px), now: a hit test, and no element outside the scroller that may paint (pointer-events: none, a shadow...) meets them
@@ -658,7 +660,7 @@ export {};
  * @property {UnsupportedEntry[]} unsupported
  * @property {{x:number,y:number}|null} layoutOffset  see SnapshotVersion.layoutOffset
  * @property {{rect: Rect, color: string}|null} caret  measured caret of the focused text control in the border-box frame; NOT part of the tile: the store paints it onto the retained surface (ADR-D.2)
- * @property {Element[]} [scrollers]  elements of the tile that scroll vertically (overflow-y auto or scroll, with overflow): candidates the store plans ahead (SnapshotStore.scrollWarm)
+ * @property {Element[]} [scrollers]  elements of the tile that scroll (overflow auto or scroll, with overflow): candidates the store plans ahead (SnapshotStore.scrollWarm)
  * @property {{cloneMs:number, cssMs:number, shakeMs:number, svgMs:number, bytes:number}} timings
  */
 

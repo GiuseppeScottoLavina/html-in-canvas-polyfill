@@ -795,7 +795,7 @@ export function createSnapshotStore(env, capture, extras = {}) {
     round.layoutOffset = l.result.layoutOffset ?? round.layoutOffset;
     round.translation = l.translation ?? round.translation;
     round.tileSeq = Math.max(round.tileSeq ?? 0, l.ovSeq ?? 0);
-    for (const sc of compositor.scrollers(entry)) compositor.tileLanded(entry, crop, l.scTops?.get(sc) ?? null, l.scTops?.has(sc) ? sc : null, l.scSeq ?? null, target.surface);
+    for (const [sc] of compositor.scrollers(entry)) compositor.tileLanded(entry, crop, l.scTops?.get(sc) ?? null, l.scTops?.has(sc) ? sc : null, l.scSeq ?? null, target.surface);
     entry.ovTileSeq = Math.max(entry.ovTileSeq, round.tileSeq);
     counters.tiles++;
     if (l.rect === null) counters.fullTiles++;
@@ -1212,7 +1212,7 @@ export function createSnapshotStore(env, capture, extras = {}) {
         for (const el of entry.scrollers) {
           const h = /** @type {HTMLElement} */ (el);
           if (!el.isConnected || !entry.el.contains(el)) { entry.scrollers.delete(el); continue; }
-          if (h.scrollHeight <= h.clientHeight + 1) continue;
+          if (h.scrollHeight <= h.clientHeight + 1 && h.scrollWidth <= h.clientWidth + 1) continue;
           // the plan composes a port that lies wholly in the viewport (scroll-pages.js): one that does not would be refused
           const r = el.getBoundingClientRect();
           if (r.width < 1 || r.height < 1 || r.left < 0 || r.top < 0 || r.right > win.innerWidth || r.bottom > win.innerHeight) continue;

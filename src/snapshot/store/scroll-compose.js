@@ -25,7 +25,7 @@ import { subtractRects } from './damage.js';
 /** @typedef {import('./pump.js').Entry} Entry */
 /** @typedef {import('./pump.js').Geometry} Geometry */
 /** @typedef {HTMLCanvasElement|OffscreenCanvas} Surface */
-/** @typedef {{el: Element, top: number, hide: Element[], bars?: 'track'|'thumb', shape?: 'square'|'backdrop'|'cover', fills?: string[], memo?: Map<Element, import('../../contracts/types.js').TailMemo>}} PageRequest */
+/** @typedef {{el: Element, top: number, x?: boolean, hide: Element[], bars?: 'track'|'thumb', shape?: 'square'|'backdrop'|'cover', fills?: string[], memo?: Map<Element, import('../../contracts/types.js').TailMemo>}} PageRequest */
 
 /** pages kept per scroller (each one scrollport of surface pixels) */
 const MAX_PAGES = 4;
@@ -52,10 +52,10 @@ const AHEAD_PAGES = 2;
 
 /**
  * @typedef {Object} Page
- * @property {number} top  scrollTop the page was rendered at (whole surface pixels)
+ * @property {number} top  scroll offset the page was rendered at (whole surface pixels): scrollTop, or scrollLeft for a plan along x (ScrollPlan.x)
  * @property {Surface|null} pad  null while it is being built
  * @property {number|null} seq  damage sequence number when its capture read the DOM (null: not captured yet)
- * @property {Rect[]} dirty  stale parts, CONTENT pixels (x: surface px; y: surface px from the scroll origin, i.e. port row + round(offset * scale))
+ * @property {Rect[]} dirty  stale parts, CONTENT pixels (across the scroll axis: surface px; along it: surface px from the scroll origin, i.e. port row + round(offset * scale))
  * @property {number[]} dirtySeq  the damage sequence number of each dirty rect
  * @property {number} misses  steps in a row that needed a dirty part of this page
  */
@@ -165,8 +165,17 @@ const outPx = (r, geo, grid) => {
  * @returns {number}
  */
 export function rowOf(top, s, grid) {
-  return grid ? Math.round(top / grid) * grid * s : Math.round(top * s);
+  return grid ? away(top / grid) * grid * s : away(top * s);
 }
+
+/** nearest whole number, a half away from 0: an offset of a right-to-left scroller is negative, and the engines round it as its mirror image @param {number} v */
+const away = (v) => Math.sign(v) * Math.round(Math.abs(v));
+
+/** the part of the port `R` from `at` on, `len` px long, along the scroll axis @param {boolean|undefined} x @param {Rect} R @param {number} at @param {number} len @returns {Rect} */
+const strip = (x, R, at, len) => (x ? { x: at, y: R.y, width: len, height: R.height } : { x: R.x, y: at, width: R.width, height: len });
+
+/** `r` moved by `d` along the scroll axis @param {boolean|undefined} x @param {Rect} r @param {number} d @returns {Rect} */
+const moved = (x, r, d) => (x ? { ...r, x: r.x + d } : { ...r, y: r.y + d });
 
 /**
  * PURE. Is scroll offset `top` a whole number of surface pixels (ScrollPlan.whole)? Gecko renders a scroll offset at its exact value (app units of 1/60 css px) and then
@@ -199,8 +208,8 @@ const paddingBox = (plan) => (plan.bar ? { ...plan.port, width: plan.port.width 
 /** @param {Geometry} a @param {Geometry} b */
 const sameGeo = (a, b) => a.scale === b.scale && a.widthPx === b.widthPx && a.heightPx === b.heightPx && a.ink.left === b.ink.left && a.ink.top === b.ink.top;
 
-/** @param {Element} el @returns {number} */
-const topOf = (el) => /** @type {HTMLElement} */ (el).scrollTop;
+/** @param {Element} el @param {boolean} [x] ScrollPlan.x @returns {number} the live offset along the scroll axis */
+const topOf = (el, x) => (x ? el.scrollLeft : el.scrollTop);
 
 /** @param {Element} el @returns {string} the scroller's box in the viewport ('' for the fake scrollers of the unit tests, which have none) */
 const placeOf = (el) => {
@@ -369,7 +378,7 @@ export function createScrollCompositor(deps) {
     const h = /** @type {HTMLElement} */ (c.el);
     if (typeof h.scrollHeight !== 'number') return true;
     const client = c.plan.client ?? c.plan.port;
-    return Math.abs(h.scrollHeight - c.plan.scrollHeight) < 0.5 && Math.abs(h.clientHeight - client.height) < 0.5 && Math.abs(h.clientWidth - client.width) < 0.5;
+    return Math.abs((c.plan.x ? h.scrollWidth : h.scrollHeight) - c.plan.scrollHeight) < 0.5 && Math.abs(h.clientHeight - client.height) < 0.5 && Math.abs(h.clientWidth - client.width) < 0.5;
   }
 
   /**
@@ -463,7 +472,7 @@ export function createScrollCompositor(deps) {
     if (plan.whole && !Number.isInteger(geo.scale)) return refuse('scale');
     const portPx = snapPx(plan.port, geo, grid);
     if (portPx.width <= 0 || portPx.height <= 0) return null;
-    const live = topOf(el);
+    const x = plan.x, live = topOf(el, x);
     const round = plan.round ?? null;
     // a rounded port on a grid (WebKit) is composed source-over (compose()): exact over opaque pages only
     if (round && grid && !plan.opaque) return refuse('shape');
@@ -507,8 +516,8 @@ export function createScrollCompositor(deps) {
       ];
       /** @param {number[]|null} want @returns {Slot} the tile of one check, not kept once it is read */
       const tile = (want) => { const t = { pad: /** @type {Surface|null} */ (null), check: (/** @type {Surface} */ pad) => { t.pad = null; vet(entry, cache, { pad, at: { x: 0, y: 0 }, w: vetPx.width, h: vetPx.height, skip, want, y: 0 }); } }; return t; };
-      build(entry, cache, vetPx, { el, top: live, hide: [], shape: 'cover', fills: plan.cover.map((want) => `rgb(${want.join(',')})`) }, plan.cover.map(tile), vgeo);
-      if (!plan.opaque && !round) build(entry, cache, vetPx, { el, top: live, hide: [], shape: 'backdrop' }, tile(null), vgeo);
+      build(entry, cache, vetPx, { el, top: live, x, hide: [], shape: 'cover', fills: plan.cover.map((want) => `rgb(${want.join(',')})`) }, plan.cover.map(tile), vgeo);
+      if (!plan.opaque && !round) build(entry, cache, vetPx, { el, top: live, x, hide: [], shape: 'backdrop' }, tile(null), vgeo);
     }
     if (plan.bar) {
       const b = plan.bar;
@@ -525,7 +534,7 @@ export function createScrollCompositor(deps) {
         const skip = [...cache.corners.map((q) => ({ x: q.x - portPx.x, y: q.y - portPx.y, width: q.width, height: q.height })), ...soft(padPx.width, padPx.height, at, portPx.width, portPx.height)];
         Object.assign(b, { check: (/** @type {Surface} */ pad) => vet(entry, cache, { pad, at, w: portPx.width, h: portPx.height, skip, want: null, y: 0 }) });
       }
-      build(entry, cache, padPx, { el, top: live, hide: [], shape: 'backdrop' }, b);
+      build(entry, cache, padPx, { el, top: live, x, hide: [], shape: 'backdrop' }, b);
     }
     for (const p of plan.pinned) {
       const r = entry.record.layer?.frameRect(p);
@@ -537,7 +546,7 @@ export function createScrollCompositor(deps) {
       if (px.x < port.x - 1 || px.y < port.y - 1 || px.x + px.width > port.x + port.width + 1 || px.y + px.height > port.y + port.height + 1) return refuse('pinned');
       const slot = { pad: /** @type {Surface|null} */ (null), w: px.width, h: px.height };
       cache.pins.set(p, slot);
-      build(entry, cache, px, { el, top: live, hide: [], shape }, slot);
+      build(entry, cache, px, { el, top: live, x, hide: [], shape }, slot);
     }
     if (m.size >= MAX_SCROLLERS) m.delete(/** @type {Element} */ (m.keys().next().value));
     m.set(el, cache);
@@ -545,22 +554,23 @@ export function createScrollCompositor(deps) {
   }
 
   /**
-   * Pages on a grid of one port height (page k renders the port at k * P, the last one at maxTop): the pages under the port at `top`, one more in the scrolling direction
+   * Pages on a grid of one port height (page k renders the port at k * P, the first one at minTop, the last one at maxTop): the pages under the port at `top`, one more in the scrolling direction
    * and half a port behind, nearest first. At most MAX_PAGES are kept; the farthest from `top` is evicted.
    * @param {Entry} entry @param {Cache} cache @param {number} top @param {number} [most]  new pages at most (the nearest)
    */
   function prefetch(entry, cache, top, most = MAX_PAGES) {
     const s = cache.geo.scale;
-    const P = cache.portPx.height / s;
+    const { x, minTop = 0, maxTop } = cache.plan;
+    const P = (x ? cache.portPx.width : cache.portPx.height) / s;
     const dir = top >= cache.last ? 1 : -1;
     cache.last = top;
     const grid = cache.plan.grid;
     // an offset the image renders exactly: a whole surface pixel, or a multiple of the grid (rowOf)
-    const at = (/** @type {number} */ k) => { const t = Math.min(cache.plan.maxTop, Math.max(0, k * P)); return grid ? Math.round(t / grid) * grid : Math.round(t * s) / s; };
+    const at = (/** @type {number} */ k) => { const t = Math.min(maxTop, Math.max(minTop, k * P)); return grid ? Math.round(t / grid) * grid : Math.round(t * s) / s; };
     const lo = Math.floor((top - (dir > 0 ? P / 2 : P)) / P);
     const hi = Math.floor((top + P + (dir > 0 ? P : P / 2)) / P);
     const want = [];
-    for (let k = Math.max(0, lo); k <= hi; k++) want.push(at(k));
+    for (let k = lo; k <= hi; k++) want.push(at(k));
     want.sort((a, b) => Math.abs(a - top) - Math.abs(b - top));
     for (const t of [...new Set(want)]) {
       if (cache.pages.some((p) => p.top === t)) continue;
@@ -577,7 +587,7 @@ export function createScrollCompositor(deps) {
       /** @type {Page} */
       const page = { top: t, pad: null, seq: null, dirty: [], dirtySeq: [], misses: 0 };
       cache.pages.push(page);
-      build(entry, cache, cache.portPx, { el: cache.el, top: t, hide: cache.plan.pinned, shape: cache.backdrop ? 'square' : undefined, memo: cache.memo }, page);
+      build(entry, cache, cache.portPx, { el: cache.el, top: t, x, hide: cache.plan.pinned, shape: cache.backdrop ? 'square' : undefined, memo: cache.memo }, page);
     }
   }
 
@@ -594,17 +604,17 @@ export function createScrollCompositor(deps) {
     if (c.backdrop && !c.backdrop.pad) return null;
     const s = c.geo.scale;
     if (c.plan.whole && !wholeRow(top, s)) return null;
-    const grid = c.plan.grid;
-    const R = c.portPx;
+    const { grid, x } = c.plan;
+    const R = c.portPx, len = x ? R.width : R.height;
     const base = rowOf(top, s, grid);
     /** @type {Page[]} */
     const clean = [];
     for (const p of [...c.pages]) {
       if (!p.pad) continue;
       const off = rowOf(p.top, s, grid) - base;
-      const y0 = Math.max(0, off), y1 = Math.min(R.height, off + R.height);
+      const y0 = Math.max(0, off), y1 = Math.min(len, off + len);
       if (y1 <= y0) continue;
-      const need = { x: R.x, y: base + y0, width: R.width, height: y1 - y0 };
+      const need = strip(x, R, base + y0, y1 - y0);
       if (p.dirty.some((d) => meets(d, need))) {
         if (count && ++p.misses > MAX_MISSES) { c.pages.splice(c.pages.indexOf(p), 1); counters.dirtyMisses++; }
         continue;
@@ -612,7 +622,7 @@ export function createScrollCompositor(deps) {
       if (count) p.misses = 0;
       clean.push(p);
     }
-    if (!covers(clean.map((p) => p.top), top, R.height, s, grid)) return null;
+    if (!covers(clean.map((p) => p.top), top, len, s, grid)) return null;
     return clean.sort((a, b) => Math.abs(b.top - top) - Math.abs(a.top - top));
   }
 
@@ -653,7 +663,7 @@ export function createScrollCompositor(deps) {
       if (!known || !sameGeo(known.geo, entry.geo) || !sameLayout(known)) { this.prepare(entry, scroller); return false; }
       known.early = false;
       known.used = now();
-      const top = topOf(scroller);
+      const top = topOf(scroller, known.plan.x);
       prefetch(entry, known, top);
       if (!usable(known, top, false)) return false;
       known.queued = true;
@@ -714,7 +724,7 @@ export function createScrollCompositor(deps) {
           if (c.plan.unlayered) c.relayer.push(r);
           for (const p of c.pins.keys()) { const pr = entry.record.layer?.frameRect(p); if (pr && meets(pr, r)) c.recheck.add(p); }
         }
-        if (c) prefetch(entry, c, topOf(scroller), early ? AHEAD_PAGES : MAX_PAGES);
+        if (c) prefetch(entry, c, topOf(scroller, c.plan.x), early ? AHEAD_PAGES : MAX_PAGES);
       });
       step(null);
       return true;
@@ -764,7 +774,7 @@ export function createScrollCompositor(deps) {
         if (need <= 0) break;
         need -= cacheBytes(c, false);
         counters.budget++;
-        if (c.queued || (c.shown !== null && c.shown !== topOf(c.el))) owed.push([entry, c.plan.frame]);
+        if (c.queued || (c.shown !== null && c.shown !== topOf(c.el, c.plan.x))) owed.push([entry, c.plan.frame]);
         drop(entry, c);
       }
       return owed;
@@ -789,9 +799,10 @@ export function createScrollCompositor(deps) {
         if (cause === 'scroll' && rect && sameRect(c.plan.frame, rect)) continue;
         // no rect, or one that covers the whole scroller: the scroller itself (or an ancestor) changed, every page may be stale
         if (!rect || holds(rect, c.plan.frame)) { counters.dropped++; drop(entry, c); continue; }
-        const top = topOf(c.el);
+        const { x, minTop = 0, scrollHeight } = c.plan;
+        const top = topOf(c.el, x);
         const P = c.plan.port;
-        const content = intersectRect(rect, { x: P.x, y: P.y - top, width: P.width, height: Math.max(c.plan.scrollHeight, P.height) });
+        const content = intersectRect(rect, strip(x, P, (x ? P.x : P.y) - top + minTop, Math.max(scrollHeight, x ? P.width : P.height)));
         // pages hold scrollport pixels only: a change that reaches none of the content (a counter beside the list) leaves them as they are
         if (!content) { counters.kept++; continue; }
         // Gecko (ScrollPlan.whole): the plan vouched for the styles of the content when it was made (scroll-pages.js clipInvariant); a change inside it may bring
@@ -807,14 +818,14 @@ export function createScrollCompositor(deps) {
         // the content box is none of the pages' business, the scroller clips its content to the port)
         c.memo.clear();
         const px = outPx(content, c.geo, c.plan.grid);
-        const d = { x: px.x, y: px.y - c.portPx.y + rowOf(top, c.geo.scale, c.plan.grid), width: px.width, height: px.height };
+        const d = moved(x, px, rowOf(top, c.geo.scale, c.plan.grid) - (x ? c.portPx.x : c.portPx.y));
         for (const p of c.pages) if (p.seq !== null) { p.dirty.push(d); p.dirtySeq.push(n); }
         if (meets(rect, P)) c.unverified.push(rect);
         if (c.plan.unlayered) c.relayer.push(rect);
         // a pinned element the change reaches is rendered again (no composition until its tile is back), and checked against the pin requirements
         for (const [el, pin] of c.pins) {
           const r = entry.record.layer?.frameRect(el);
-          if (r && meets(r, rect)) { c.recheck.add(el); pin.pad = null; build(entry, c, snapPx(r, c.geo, c.plan.grid), { el: c.el, top, hide: [], shape: c.backdrop ? 'square' : undefined }, pin); }
+          if (r && meets(r, rect)) { c.recheck.add(el); pin.pad = null; build(entry, c, snapPx(r, c.geo, c.plan.grid), { el: c.el, top, x, hide: [], shape: c.backdrop ? 'square' : undefined }, pin); }
         }
         counters.dirtied++;
       }
@@ -831,7 +842,7 @@ export function createScrollCompositor(deps) {
         const p = c.portPx;
         const inside = cropPx.x <= p.x && cropPx.y <= p.y && cropPx.x + cropPx.width >= p.x + p.width && cropPx.y + cropPx.height >= p.y + p.height;
         const touches = cropPx.x < p.x + p.width && cropPx.x + cropPx.width > p.x && cropPx.y < p.y + p.height && cropPx.y + cropPx.height > p.y;
-        if (inside) c.shown = scroller === c.el ? top : topOf(c.el);
+        if (inside) c.shown = scroller === c.el ? top : topOf(c.el, c.plan.x);
         else if (touches) c.shown = null;
         if (scroller === c.el && top !== null && tileSeq !== null && surface && touches) repair(entry, c, cropPx, top, tileSeq, surface);
       }
@@ -851,7 +862,7 @@ export function createScrollCompositor(deps) {
         const promised = c.queued;
         c.queued = false;
         if (!entry.geo || !sameGeo(c.geo, entry.geo) || !sameLayout(c)) { counters.droppedGeometry++; drop(entry, c); if (promised) fallback.push(c.plan.frame); continue; }
-        const top = topOf(c.el);
+        const top = topOf(c.el, c.plan.x);
         if (c.shown === top) continue;
         const pages = verified(entry, c) ? usable(c, top, true) : null;
         const surface = pages ? surfaceOf(c.portPx) : null;
@@ -867,8 +878,8 @@ export function createScrollCompositor(deps) {
       return { dirty, fallback };
     },
 
-    /** @param {Entry} entry @returns {Element[]} scrollers with a cache (the pump records their offsets per build) */
-    scrollers: (entry) => [...(caches.get(entry)?.keys() ?? [])],
+    /** @param {Entry} entry @returns {Array<[Element, number]>} scrollers with a cache and their live offsets (the pump records them per build) */
+    scrollers: (entry) => [...(caches.get(entry)?.values() ?? [])].map((c) => [c.el, topOf(c.el, c.plan.x)]),
 
     /** @param {Entry} entry @returns {Element[]} the sticky elements pinned over the cached scrollers (the store paints no caret under them) */
     pinned: (entry) => [...(caches.get(entry)?.values() ?? [])].flatMap((c) => c.plan.pinned),
@@ -894,45 +905,46 @@ export function createScrollCompositor(deps) {
     const s = c.geo.scale;
     // a tile at an offset that is not a whole surface pixel is no whole-pixel shift of a page (wholeRow)
     if (c.plan.whole && !wholeRow(top, s)) return;
-    const R = c.portPx;
+    const R = c.portPx, x = c.plan.x;
     const crop = intersectRect(cropPx, R);
     if (!crop) return;
     /** @type {Rect[]} */
     const out = [...c.corners];
-    const drift = Math.ceil(Math.abs(topOf(c.el) - top) * s) + 1;
+    const drift = Math.ceil(Math.abs(topOf(c.el, x) - top) * s) + 1;
     for (const el of c.pins.keys()) {
       const r = entry.record.layer?.frameRect(el);
       if (!r) return;
       const px = outPx(r, c.geo, c.plan.grid);
-      out.push({ x: px.x, y: px.y - drift, width: px.width, height: px.height + 2 * drift });
+      out.push(strip(x, px, (x ? px.x : px.y) - drift, (x ? px.width : px.height) + 2 * drift));
     }
     const base = rowOf(top, s, c.plan.grid);
-    const shift = base - R.y;
+    const shift = base - (x ? R.x : R.y);
     /** @type {Rect[]} tile pixels that are content, in content pixels */
-    const good = subtractRects(crop, out).map((r) => ({ ...r, y: r.y + shift }));
+    const good = subtractRects(crop, out).map((r) => moved(x, r, shift));
     for (const p of c.pages) {
       if (!p.pad || !p.dirty.length) continue;
       const ctx = /** @type {CanvasRenderingContext2D} */ (p.pad.getContext('2d'));
-      const pb = rowOf(p.top, s, c.plan.grid);
+      const pb = rowOf(p.top, s, c.plan.grid), left = x ? pb : R.x, up = x ? R.y : pb;
       /** @type {Rect[]} */ const keep = [];
       /** @type {number[]} */ const keepSeq = [];
       p.dirty.forEach((d, i) => {
         if (p.dirtySeq[i] > tileSeq) { keep.push(d); keepSeq.push(p.dirtySeq[i]); return; }
         const done = [];
         for (const g of good) {
-          const x = intersectRect(d, g);
-          if (!x) continue;
+          const q = intersectRect(d, g);
+          if (!q) continue;
+          const from = moved(x, q, -shift);
           ctx.save();
           ctx.globalCompositeOperation = 'copy';
           ctx.beginPath();
-          ctx.rect(x.x - R.x, x.y - pb, x.width, x.height);
+          ctx.rect(q.x - left, q.y - up, q.width, q.height);
           ctx.clip();
-          ctx.drawImage(surface, x.x, x.y - shift, x.width, x.height, x.x - R.x, x.y - pb, x.width, x.height);
+          ctx.drawImage(surface, from.x, from.y, q.width, q.height, q.x - left, q.y - up, q.width, q.height);
           ctx.restore();
-          done.push(x);
+          done.push(q);
           counters.patched++;
         }
-        for (const left of subtractRects(d, done)) { keep.push(left); keepSeq.push(p.dirtySeq[i]); }
+        for (const rest of subtractRects(d, done)) { keep.push(rest); keepSeq.push(p.dirtySeq[i]); }
       });
       p.dirty = keep;
       p.dirtySeq = keepSeq;
@@ -945,7 +957,7 @@ export function createScrollCompositor(deps) {
     if (!ctx || ctx.isContextLost?.()) return false;
     const R = c.portPx;
     const s = c.geo.scale;
-    const grid = c.plan.grid;
+    const { grid, x } = c.plan, len = x ? R.width : R.height;
     const base = rowOf(top, s, grid);
     /** @type {Array<{pad: Surface, px: Rect}>} */
     const pins = [];
@@ -986,15 +998,16 @@ export function createScrollCompositor(deps) {
       for (const p of pages) {
         const off = rowOf(p.top, s, grid) - base;
         const y0 = Math.max(0, off);
-        const y1 = Math.min(R.height, off + R.height);
+        const y1 = Math.min(len, off + len);
         if (y1 <= y0) continue;
         ctx.save();
         shape();
         ctx.beginPath();
-        ctx.rect(R.x, R.y + y0, R.width, y1 - y0);
+        const q = strip(x, R, (x ? R.x : R.y) + y0, y1 - y0);
+        ctx.rect(q.x, q.y, q.width, q.height);
         ctx.clip();
         ctx.globalCompositeOperation = over;
-        ctx.drawImage(/** @type {Surface} */ (p.pad), R.x, R.y + off);
+        ctx.drawImage(/** @type {Surface} */ (p.pad), x ? R.x + off : R.x, x ? R.y : R.y + off);
         ctx.restore();
       }
       if (c.bar && c.plan.bar) {

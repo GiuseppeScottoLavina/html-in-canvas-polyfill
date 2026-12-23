@@ -149,11 +149,11 @@ function pinnable(el, cs) {
  * Nothing but the scroller or its descendants is hit on a grid over its scrollport (32 css px), and every point lies in the viewport. Points outside a rounded
  * corner of the port are skipped (what is hit there is what lies behind the corner). In steps: a hit test costs in proportion to the scroller's children (Chrome
  * 156: 165 us per point over 10,000 rows), so the grid yields every STEP_MS and goes on only while `still()` says nothing it tests has changed.
- * @param {Document} doc @param {Element} scroller @param {DOMRect} port viewport rect of the scrollport @param {ScrollPlan['round']} round
+ * @param {Document} doc @param {Element} scroller @param {Element} drawable @param {DOMRect} port viewport rect of the scrollport @param {ScrollPlan['round']} round
  * @param {() => number} now @param {number} t0  when the current step began @param {() => boolean} still
  * @returns {Generator<void, boolean, void>}
  */
-function* portUnobstructed(doc, scroller, port, round, now, t0, still) {
+function* portUnobstructed(doc, scroller, drawable, port, round, now, t0, still) {
   const win = doc.defaultView;
   if (!win || port.left < 0 || port.top < 0 || port.right > win.innerWidth || port.bottom > win.innerHeight) return false;
   const root = /** @type {Document|ShadowRoot} */ (scroller.getRootNode());
@@ -166,11 +166,21 @@ function* portUnobstructed(doc, scroller, port, round, now, t0, still) {
       const y = port.top + 1 + ((port.height - 2) * r) / Math.max(1, rows - 1);
       if (round && outsideCorner(x - port.left, y - port.top, port.width, port.height, round)) continue;
       if (now() - t0 > STEP_MS) { yield; if (!still()) return false; t0 = now(); }
-      const top = hit.elementFromPoint(x, y);
-      if (!top || (top !== scroller && !scroller.contains(top))) return false;
+      if (!shows(hit, scroller, drawable, x, y)) return false;
     }
   }
   return true;
+}
+
+/**
+ * The scroller or its content is what the drawable shows at a viewport point: what lies over it from outside the drawable (a button of the page above the canvas) is not
+ * in the drawable's snapshot, and is looked through.
+ * @param {Document|ShadowRoot} root @param {Element} s @param {Element} drawable @param {number} x @param {number} y @returns {boolean}
+ */
+function shows(root, s, drawable, x, y) {
+  const top = root.elementFromPoint(x, y);
+  const inside = (/** @type {Node|null} */ e) => { while (e && e !== drawable) e = e.parentNode ?? (/** @type {ShadowRoot} */ (e)).host; return !!e; };
+  return s.contains(top) || (!!top && !inside(top) && s.contains(root.elementsFromPoint(x, y).find(inside) ?? null));
 }
 
 /** @param {number} x @param {number} y point in the port @param {number} w @param {number} h port size @param {NonNullable<ScrollPlan['round']>} r inner radii @returns {boolean} */
@@ -196,7 +206,7 @@ export function composeGrid(engine) {
 }
 
 /**
- * Plan the composition of `scroller` (a vertical scroller inside `drawable`, or the drawable itself). Expensive (a computed-style scan of the subtree and a hit-test grid):
+ * Plan the composition of `scroller` (inside `drawable`, or the drawable itself; one that scrolls along both axes is refused). Expensive (a computed-style scan of the subtree and a hit-test grid):
  * the store caches it until something other than this scroller's own scrolling damages the drawable.
  * @param {Document} doc @param {LiveLayer} layer @param {Element} scroller @param {Element} drawable
  * @returns {ScrollPlan|null}
@@ -233,8 +243,10 @@ export function* planSteps(doc, layer, scroller, drawable, engine = currentEngin
   const gutter = (/** @type {number} */ g) => (Math.abs(g) <= 1 ? 0 : g);
   const gutterX = gutter(s.offsetWidth - s.clientWidth - px(cs.borderLeftWidth) - px(cs.borderRightWidth));
   const gutterY = gutter(s.offsetHeight - s.clientHeight - px(cs.borderTopWidth) - px(cs.borderBottomWidth));
+  const x = s.scrollWidth > s.clientWidth + 1;
   // a vertical classic bar is composed from its track and thumb tiles; a horizontal one (or a corner) is not
-  if (!/^(auto|scroll)$/.test(cs.overflowY) || s.scrollHeight <= s.clientHeight || s.scrollWidth > s.clientWidth + 1 || s.scrollLeft !== 0 || gutterX < -0.5 || Math.abs(gutterY) > 0.5) return null;
+  if (!/^(auto|scroll)$/.test(x ? cs.overflowX : cs.overflowY) || (x ? s.scrollHeight > s.clientHeight + 1 || s.scrollTop !== 0 || gutterX > 0.5 : s.scrollHeight <= s.clientHeight || s.scrollLeft !== 0)
+    || gutterX < -0.5 || Math.abs(gutterY) > 0.5) return null;
   // the author's values: the scroll synchronisation (LiveLayer.syncScroll) overrides these three on the live scroller while it scrolls
   const own = layer.scrollAuthorStyle?.(s) ?? cs;
   if (/ inset/.test(` ${own.boxShadow}`) || !plainEffects(cs) || (own.backgroundImage !== 'none' && !/^local/.test(own.backgroundAttachment))) return null;
@@ -323,7 +335,8 @@ export function* planSteps(doc, layer, scroller, drawable, engine = currentEngin
     }
     if (pos === 'fixed' || (pos === 'absolute' && cs.position === 'static')) return null;
     if (pos === 'sticky') {
-      if (inPin || !pinnable(el, ecs)) { unpinnable.add(s); return null; }
+      // (WebKit does not pin an element to the right edge of a scroller inside an SVG image: its tile would show what lies there instead)
+      if (inPin || !pinnable(el, ecs) || (x && grid && ecs.right !== 'auto')) { unpinnable.add(s); return null; }
       pinned.push(el);
       continue;
     }
@@ -333,7 +346,7 @@ export function* planSteps(doc, layer, scroller, drawable, engine = currentEngin
   // auto / 0 or stacking context of its own: a header without a z-index over a row with opacity or position: relative)
   if (pinned.some((p) => { const z = zOf(win.getComputedStyle(p)); return z <= otherZ || (z === 0 && layered); })) { unpinnable.add(s); return null; }
   const portView = new DOMRect(vr.left + bl, vr.top + bt, s.clientWidth, s.clientHeight);
-  if (!(yield* portUnobstructed(doc, s, portView, round, now, t0, still))) return null;
+  if (!(yield* portUnobstructed(doc, s, drawable, portView, round, now, t0, still))) return null;
   /** @type {Element[]} the drawable's elements outside the scroller, its ancestors left out: read at admission (an element added later is a first
    * sighting, whole-drawable damage, which drops the plan) */
   const outside = outsideOf(doc, drawable, s);
@@ -359,11 +372,12 @@ export function* planSteps(doc, layer, scroller, drawable, engine = currentEngin
   /** @type {Element[]|undefined} the scroller's elements outside its pinned elements: read at the first change inside its content, for a pin of z-index auto or 0 */
   let inside;
   const lowPin = pinned.some((p) => zOf(win.getComputedStyle(p)) === 0);
+  const far = x ? s.scrollWidth - s.clientWidth : s.scrollHeight - s.clientHeight;
   return {
-    port, frame, pinned, bar, maxTop: s.scrollHeight - s.clientHeight, scrollHeight: s.scrollHeight, client: { width: s.clientWidth, height: s.clientHeight }, round,
+    port, frame, pinned, bar, ...(x && cs.direction === 'rtl' ? { minTop: -far, maxTop: 0 } : { maxTop: far }), scrollHeight: x ? s.scrollWidth : s.scrollHeight, ...(x ? { x } : {}), client: { width: s.clientWidth, height: s.clientHeight }, round,
     ...(grid ? { grid, softCorners: true } : {}), ...(gecko ? { whole: true } : {}), opaque: (parseColor(cs.backgroundColor)?.[3] ?? 0) >= 1, cover: COVERS,
     pinnable: (el) => el.isConnected && pinnable(el, win.getComputedStyle(el)),
-    clear: (rects) => clearOver(doc, layer, s, port, rects) && quietOutside(win, s, port, rects, layer, outside, paintsBackdrop(engine)),
+    clear: (rects) => clearOver(doc, layer, s, drawable, port, rects) && quietOutside(win, s, port, rects, layer, outside, paintsBackdrop(engine)),
     ...(lowPin ? { unlayered: (/** @type {Rect[]} */ rects) => unlayered(win, s, rects, layer, (inside ??= insideOf(s, pinned))) } : {}),
   };
 }
@@ -662,9 +676,9 @@ function clippedAway(c, e, g, b, s, k) {
 /**
  * ScrollPlan.clear: a hit test on a small grid of each rect (inside the port): only the scroller or its descendants are hit. Frame css px are mapped to the viewport
  * through the scroller's own box (the layer may carry a transform).
- * @param {Document} doc @param {LiveLayer} layer @param {HTMLElement} s @param {Rect} port @param {Rect[]} rects @returns {boolean}
+ * @param {Document} doc @param {LiveLayer} layer @param {HTMLElement} s @param {Element} drawable @param {Rect} port @param {Rect[]} rects @returns {boolean}
  */
-function clearOver(doc, layer, s, port, rects) {
+function clearOver(doc, layer, s, drawable, port, rects) {
   const fr = layer.frameRect(s);
   if (!fr || !s.isConnected || !(fr.width > 0) || !(fr.height > 0)) return false;
   const vr = s.getBoundingClientRect();
@@ -677,8 +691,7 @@ function clearOver(doc, layer, s, port, rects) {
     if (x1 < x0 || y1 < y0) continue;
     for (let i = 0; i < 3; i++) {
       for (let j = 0; j < 3; j++) {
-        const at = hit.elementFromPoint(vr.left + (x0 + ((x1 - x0) * i) / 2 - fr.x) * kx, vr.top + (y0 + ((y1 - y0) * j) / 2 - fr.y) * ky);
-        if (!at || (at !== s && !s.contains(at))) return false;
+        if (!shows(hit, s, drawable, vr.left + (x0 + ((x1 - x0) * i) / 2 - fr.x) * kx, vr.top + (y0 + ((y1 - y0) * j) / 2 - fr.y) * ky)) return false;
       }
     }
   }
