@@ -321,6 +321,9 @@ function measureLayoutOffset(layerEl, el) {
   return r && { x: r.x, y: r.y };
 }
 
+/** Is the geometry of `el` written in another sheet than `rules`? @param {Element} el @param {GeometryRules} rules @returns {boolean} */
+export const movedSheet = (el, rules) => (states.get(el)?.rules ?? rules) !== rules;
+
 /** @param {HicEnv} env @param {GeometryRules} rules @param {HTMLElement} layerEl @param {Element} el */
 function reapply(env, rules, layerEl, el) {
   const st = states.get(el);

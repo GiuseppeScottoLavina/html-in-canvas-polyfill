@@ -13,10 +13,10 @@ import { makeCanvas } from './surfaces.js';
  * @typedef {Object} CaretPatch
  * @property {(surface: HTMLCanvasElement|OffscreenCanvas, rectPx: Rect, color: string) => void} show  save the pixels under the caret rect, fillRect the caret
  * @property {(surface: HTMLCanvasElement|OffscreenCanvas) => void} hide  put the saved pixels back (no-op when hidden)
- * @property {(landedRectPx: Rect) => void} tileLanded  a tile (or a composed scrollport) covered the caret rect: forget the saved pixels (it is caret-free) so the next show() re-saves
+ * @property {(landedRectPx: Rect) => void} tileLanded  a tile (or a composed scrollport) covered the caret rect: forget the saved pixels (it is caret-free) so the next show() re-saves; and those kept for the next show(), when anything was drawn over a part of them
  * @property {(rectPx: Rect) => 'none'|'inside'|'partly'} meets  where the shown caret lies against `rectPx`: outside it (or hidden), inside it, or across its edge
  * @property {() => boolean} visible
- * @property {(img: CanvasImageSource|null, imgPx?: Rect, rectPx?: Rect) => void} keep  the tile just drawn at `imgPx` holds the pixels under the caret `rectPx`: taken from it now, show() need not read them from the surface. null: the pixels kept are out of date
+ * @property {(img: CanvasImageSource, imgPx: Rect, rectPx?: Rect) => void} keep  the tile just drawn at `imgPx` (after its tileLanded) holds the pixels under the caret `rectPx`: taken from it now, show() need not read them from the surface
  */
 
 /** @param {Surface} surface @returns {Ctx2D|null} */
@@ -33,7 +33,7 @@ const context = (surface) => {
  * @returns {CaretPatch}
  */
 export function createCaretPatch() {
-  /** @type {{x: number, y: number, width: number, height: number}|null} */
+  /** @type {{x: number, y: number, width: number, height: number, padX: number, padY: number}|null} the caret's rect, and where the pad holds its pixels */
   let saved = null;
   /** @type {Surface|null} */
   let pad = null;
@@ -75,7 +75,7 @@ export function createCaretPatch() {
       ctx.rect(s.x, s.y, s.width, s.height);
       ctx.clip();
       ctx.globalCompositeOperation = 'copy';
-      ctx.drawImage(pad, s.x - (kept?.x ?? s.x), s.y - (kept?.y ?? s.y), s.width, s.height, s.x, s.y, s.width, s.height);
+      ctx.drawImage(pad, s.padX, s.padY, s.width, s.height, s.x, s.y, s.width, s.height);
     } finally {
       ctx.restore();
     }
@@ -94,14 +94,14 @@ export function createCaretPatch() {
         pctx.drawImage(surface, x, y, width, height, 0, 0, width, height);
         kept = { x, y, width, height };
       }
-      saved = { x, y, width, height };
+      saved = { x, y, width, height, padX: x - kept.x, padY: y - kept.y };
       ctx.fillStyle = color;
       ctx.fillRect(x, y, width, height);
     },
     hide,
     tileLanded(landedRectPx) {
       if (inside(landedRectPx)) saved = null;
-      if (!saved && !missesKept(landedRectPx)) kept = null;
+      if (!missesKept(landedRectPx)) kept = null;
     },
     meets(rectPx) {
       const s = saved, r = rectPx;
@@ -110,9 +110,7 @@ export function createCaretPatch() {
     },
     visible: () => saved !== null,
     keep(img, imgPx, rectPx) {
-      if (img && imgPx && missesKept(imgPx)) return;
-      kept = null;
-      if (!img || !imgPx || !rectPx || saved) return;
+      if (kept || saved || !rectPx) return;
       const at = rounded({ width: Infinity, height: Infinity }, rectPx);
       if (at.width <= 0 || at.height <= 0 || at.x < imgPx.x || at.y < imgPx.y || at.x + at.width > imgPx.x + imgPx.width || at.y + at.height > imgPx.y + imgPx.height) return;
       // the whole line of the tile: the caret moves along it with each key, before the tile of that key comes

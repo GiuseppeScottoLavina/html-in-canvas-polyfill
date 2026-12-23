@@ -185,9 +185,6 @@ const LAND_DEVS = 2;
  * @property {(fn: () => void) => void} [nextTask]  run `fn` in a later task (absent: at once)
  */
 
-/** The most the bucket may owe: at a share of 0.35 the next build waits 200 ms at most. */
-export const MAX_DEBT_MS = 70;
-
 /** Token bucket of main-thread milliseconds. */
 export class CostBudget {
   constructor() {
@@ -208,13 +205,9 @@ export class CostBudget {
     return this.level >= 0;
   }
 
-  /**
-   * The debt has a floor. What is charged holds the wall time of a decode, which is a wait more than work: one that took 2.5 s because the machine was busy, or three at once
-   * each charged the same second, kept every drawable of the page from being built for its time / share (7 s, with typed text waiting to be drawn).
-   * @param {number} ms charge (negative refunds)
-   */
+  /** @param {number} ms charge (negative refunds) */
   spend(ms) {
-    this.level = Math.max(this.level - ms, Math.min(this.level, -MAX_DEBT_MS));
+    this.level -= ms;
   }
 
   /** @param {number} share @returns {boolean} a first build may borrow: the bucket owes less than one bucket (its capacity, share x 60 ms) */

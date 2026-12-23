@@ -320,12 +320,10 @@ function ruleCount(sheet) {
  * @returns {{schedule: (canvases?: Element[]) => void, forget: (record: CanvasRecord) => void, reads: (attribute: string) => boolean, dispose: () => void}}  `reads`: whether a compound that the last build tested on a canvas names the attribute
  */
 function createMirror(env, mounted, matches) {
-  /** @type {Map<Document|ShadowRoot, CSSStyleSheet>} */
+  /** @type {Map<Document|ShadowRoot, CSSStyleSheet[]>} one per tree scope; WebKit: more for the canvases that came after the last whole write, gone with the next one */
   const sheets = new Map();
   /** @type {Map<Document|ShadowRoot, string>} what each sheet holds: writing the same text again restyles the page for nothing */
   const written = new Map();
-  /** @type {Map<Document|ShadowRoot, CSSStyleSheet[]>} */
-  const more = new Map();
   /**
    * The rules made for each canvas, with the attribute names in the compounds tested on it and the sheets they were made from: a canvas that comes, goes or changes a class
    * costs its own rules, not those of every other canvas of the page (2-5 ms per build in Safari on an iPad Pro, 45 ms for 2,900 rules).
@@ -374,12 +372,9 @@ function createMirror(env, mounted, matches) {
     return css;
   }
 
-  /** The sheets of the canvases that came after the last whole write, gone with the next one. @param {Document|ShadowRoot} root */
-  function dropMore(root) {
-    const old = more.get(root);
-    if (!old) return;
-    more.delete(root);
-    root.adoptedStyleSheets = root.adoptedStyleSheets.filter((s) => !old.includes(s));
+  /** Take `gone` out of the scope. @param {Document|ShadowRoot} root @param {CSSStyleSheet[]} gone */
+  function drop(root, gone) {
+    if (gone.length) root.adoptedStyleSheets = root.adoptedStyleSheets.filter((s) => !gone.includes(s));
   }
 
   function rebuild() {
@@ -389,34 +384,28 @@ function createMirror(env, mounted, matches) {
       const from = mine.length ? authorSheets(root) : [];
       const sizes = from.map(ruleCount).join();
       const css = mine.map((r) => rulesOf(r, from, sizes)).filter(Boolean).join('\n');
-      let sheet = sheets.get(root);
-      if (!css && !sheet) continue;
-      if (!sheet) {
-        sheet = markOwnedSheet(new (/** @type {any} */ (env.window)).CSSStyleSheet());
-        sheets.set(root, sheet);
-        root.adoptedStyleSheets = [...root.adoptedStyleSheets, sheet];
-      }
-      const was = written.get(root);
-      if (was && css.startsWith(`${was}\n`) && currentEngine().engine === 'webkit') {
+      const list = sheets.get(root) ?? [];
+      if (!css && !list.length) continue;
+      const was = written.get(root) ?? '', head = was && `${was}\n`;
+      if (!list.length || (was !== css && css.startsWith(head) && currentEngine().engine === 'webkit')) {
         // canvases that come add their rules in a sheet of their own: WebKit restyles the whole document for a sheet written again, not for one pushed at the end
         const added = markOwnedSheet(new (/** @type {any} */ (env.window)).CSSStyleSheet());
-        added.replaceSync(css.slice(was.length + 1));
-        more.set(root, [...(more.get(root) ?? []), added]);
+        added.replaceSync(css.slice(head.length));
+        list.push(added);
+        sheets.set(root, list);
         root.adoptedStyleSheets.push(added);
-        written.set(root, css);
       } else if (was !== css) {
-        dropMore(root);
-        sheet.replaceSync(css);
-        written.set(root, css);
+        drop(root, list.splice(1));
+        list[0].replaceSync(css);
       }
-      if (!mine.length) dropSheet(root, sheet);
+      written.set(root, css);
+      if (!mine.length) dropSheets(root);
     }
   }
 
-  /** @param {Document|ShadowRoot} root @param {CSSStyleSheet} sheet */
-  function dropSheet(root, sheet) {
-    dropMore(root);
-    root.adoptedStyleSheets = root.adoptedStyleSheets.filter((s) => s !== sheet);
+  /** @param {Document|ShadowRoot} root */
+  function dropSheets(root) {
+    drop(root, sheets.get(root) ?? []);
     sheets.delete(root);
     written.delete(root);
   }
@@ -432,7 +421,7 @@ function createMirror(env, mounted, matches) {
     dispose() {
       live = false;
       for (const off of offs) off();
-      for (const [root, sheet] of [...sheets]) dropSheet(root, sheet);
+      for (const root of [...sheets.keys()]) dropSheets(root);
     },
   };
 }

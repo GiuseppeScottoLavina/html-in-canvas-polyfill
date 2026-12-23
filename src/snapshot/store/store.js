@@ -13,6 +13,7 @@ import { featureStatus } from '../../contracts/feature-status.js';
 import { inflateRect, intersectRect, roundOutRect, unionRect } from '../../util/rect.js';
 import { scopedFilterList } from '../../util/canvas-scope.js';
 import { describeElement } from '../../util/describe-element.js';
+import { currentEngine } from '../../util/engine.js';
 import { createCaretPatch } from './caret-patch.js';
 import { DamageTracker, subtractRects } from './damage.js';
 import { decodeDataUrl, decodedAtOnce, drawTileAtomic, releaseImage } from './decode.js';
@@ -64,6 +65,8 @@ const MAX_BACKOFF_MS = 5000;
 const PREPARE_MS = 4;
 /** Weight of the newest sample in the per-drawable tile cost EMA. */
 const COST_EMA_WEIGHT = 0.3;
+/** The most a decode is charged (settleCost). */
+const DECODE_COST_MAX_MS = 70;
 const SAMPLES = 64;
 /** scrollers remembered per drawable as candidates of scrollWarm, and planned ahead per drawable (the compositor keeps caches for 2) */
 const MAX_WARM_CANDIDATES = 8;
@@ -430,9 +433,13 @@ export function createSnapshotStore(env, capture, extras = {}) {
     env.reporter.caught(err, `snapshot-store:${where}`);
   }
 
-  /** Tile cost = sync build + decode wall + commit draw (decode is main-thread time, ADR-D.8). @param {Entry} entry @param {Landed} l @param {number} drawMs */
+  /**
+   * Tile cost = sync build + decode wall + commit draw (decode is main-thread time, ADR-D.8). A decode is charged DECODE_COST_MAX_MS at most: beyond that the wall time is a wait,
+   * not work. One of 2.5 s on a busy machine, or three at once each charged the same second, stopped every build of the page for its time / share (7 s, typed text waiting).
+   * @param {Entry} entry @param {Landed} l @param {number} drawMs
+   */
   function settleCost(entry, l, drawMs) {
-    const actual = l.syncMs + l.decodeMs + drawMs;
+    const actual = l.syncMs + Math.min(l.decodeMs, DECODE_COST_MAX_MS) + drawMs;
     entry.costEma = entry.costEma === null ? actual : entry.costEma * (1 - COST_EMA_WEIGHT) + actual * COST_EMA_WEIGHT;
     // a first build is charged its fixed estimate (pump.js), unless it started on credit: then what it really cost
     if (!l.first || l.borrowed) state.bucket.spend(actual - l.estCost);
@@ -623,7 +630,7 @@ export function createSnapshotStore(env, capture, extras = {}) {
         noteFailure(entry, err, 'scroll-compose');
         return null;
       }
-    }, (portPx) => { entry.patch.tileLanded(portPx); entry.patch.keep(null); });
+    }, (portPx) => entry.patch.tileLanded(portPx));
     for (const r of out.fallback) markDamage(entry.el, r, 'scroll');
     if (!out.dirty.length) return;
     entry.caret = liveCaret(entry, focusOf(entry));
@@ -778,9 +785,10 @@ export function createSnapshotStore(env, capture, extras = {}) {
     entry.failures = 0;
     entry.failureReported = false;
     bind(entry, target.surface, l.geo);
-    if (target.fresh) { entry.lost = false; entry.patch.tileLanded(crop); round.fresh = true; }
+    if (target.fresh) { entry.lost = false; round.fresh = true; }
+    entry.patch.tileLanded(crop);
     updateCaret(entry, l, crop);
-    if (!entry.patch.visible()) entry.patch.keep(l.image, crop, entry.caret?.rectPx);
+    if (currentEngine().engine === 'webkit') entry.patch.keep(l.image, crop, entry.caret?.rectPx); // elsewhere the read costs less than drawing the tile again
     damage.committed(entry.el, l.generation);
     round.wrote = true;
     round.dirty = l.rect === null || round.dirty === null ? null : unionRect(round.dirty ?? null, l.result.cropCss ?? l.rect);
@@ -903,7 +911,7 @@ export function createSnapshotStore(env, capture, extras = {}) {
       try {
         const surface = writable(entry, 'copy');
         if (surface && entry.patch.visible()) entry.patch.hide(surface);
-        entry.patch.keep(null);
+        entry.patch.tileLanded({ x: 0, y: 0, width: Infinity, height: Infinity });
         painted = !!surface && paintTextOverlay(surface, geo, plan, backdrop);
       } catch (err) {
         noteFailure(entry, err, 'overlay');

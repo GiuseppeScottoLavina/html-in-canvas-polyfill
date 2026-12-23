@@ -124,14 +124,31 @@ test('keep: the pixels under the caret come from the tile, along its whole line,
       assert.ok(samePixels(before, allPixels(s)), `restored exactly at ${x}`);
     }
     assert.equal(pads.length, 0, 'the surface was never read');
-    p.keep(tile, { x: 0, y: 30, width: 60, height: 10 }, rect); // a tile elsewhere: still good
+    p.tileLanded({ x: 0, y: 30, width: 60, height: 10 }); // a tile elsewhere: still good
     p.show(s, rect, 'rgb(255,0,0)'); p.hide(s);
     assert.equal(pads.length, 0);
-    p.keep(null); // painted over by something that is no tile
+    p.tileLanded({ x: 0, y: 0, width: Infinity, height: Infinity }); // painted over by something that is no tile
     p.show(s, rect, 'rgb(255,0,0)'); p.hide(s);
     assert.equal(pads.length, 1, 'read from the surface again');
     assert.ok(samePixels(before, allPixels(s)));
   } finally {
     OffscreenCanvasRenderingContext2D.prototype.drawImage = drawImage;
+  }
+});
+
+test('keep: a caret shown from the kept line is lifted right, also after something else was drawn on that line', () => {
+  for (const paint of [(p, s) => { const c = s.getContext('2d'); c.fillStyle = 'blue'; c.fillRect(40, 0, 20, 40); p.tileLanded({ x: 40, y: 0, width: 20, height: 40 }); }, () => {}]) {
+    const s = patterned();
+    const p = createCaretPatch();
+    p.keep(patterned(), { x: 0, y: 0, width: 60, height: 40 }, rect);
+    p.show(s, rect, 'rgb(255,0,0)');
+    const clean = patterned();
+    paint(p, s);
+    paint({ tileLanded() {} }, clean); // the same drawing without a caret
+    p.hide(s);
+    assert.ok(samePixels(allPixels(clean), allPixels(s)), 'the pixels under the caret, not those at the start of the line');
+    p.show(s, { ...rect, x: 44 }, 'rgb(255,0,0)');
+    p.hide(s);
+    assert.ok(samePixels(allPixels(clean), allPixels(s)), 'and the new pixels further along the line');
   }
 });

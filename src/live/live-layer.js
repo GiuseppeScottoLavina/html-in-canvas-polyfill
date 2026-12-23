@@ -13,7 +13,7 @@ import { collectDrawables, cssPath, nativeDom, nearestDrawableOf, rendersIn } fr
 import { installEventBridge, releaseCanvasListeners } from './event-bridge.js';
 import { installCanvasSelection } from './canvas-selection.js';
 import {
-  appliedMatrixOf, appliedOffsetOf, applyGeometryToElement, applyHitTestOrder, clearGeometry, flushGeometryWrites, revalidateOffsets, revalidateScrolled, scrollMovedElements,
+  appliedMatrixOf, appliedOffsetOf, applyGeometryToElement, applyHitTestOrder, clearGeometry, flushGeometryWrites, movedSheet, revalidateOffsets, revalidateScrolled, scrollMovedElements,
 } from './geometry-apply.js';
 import { borderBoxSize, frameMeasurerOf, frameRectOf, inkOverflowOf, isLaidOut, paintInkOf, rectInLayer } from './measure.js';
 import { boxScale } from '../util/box-scale.js';
@@ -89,7 +89,7 @@ export function createLiveLayer(env, record) {
   layerEl.setAttribute(MARK.NODE_ATTR, '');
   layerEl.setAttribute('role', 'presentation');
 
-  const slottedRules = currentEngine().engine === 'webkit' ? createSlottedRules(layerEl) : null;
+  const slotted = currentEngine().engine === 'webkit' ? createSlottedRules(layerEl) : null;
 
   let mounted = false;
   /** @type {Set<Element>} elements of the layer whose clip path lies outside every drawable canvas (outside-clips.js) */
@@ -136,7 +136,7 @@ export function createLiveLayer(env, record) {
    * @param {Element} el @returns {import('../contracts/types.js').GeometryRules}
    */
   const rulesFor = (el) => {
-    if (slottedRules && nat.parentNode.call(el) === layerEl) return slottedRules;
+    if (slotted && nat.parentNode.call(el) === layerEl) return slotted.rules;
     const root = el.getRootNode();
     if (root === styleRoot || root.nodeType !== 11) return rules();
     let handle = shadowStyles.get(/** @type {ShadowRoot} */ (root));
@@ -191,6 +191,7 @@ export function createLiveLayer(env, record) {
 
   /** @param {boolean} emit */
   function refreshDrawables(emit) {
+    slotted?.admit();
     const next = collectDrawables(logical(), record.legacy, layerEl, env.roots.roots());
     const nextSet = new Set(next);
     const added = next.filter((el) => !drawableSet.has(el));
@@ -202,6 +203,14 @@ export function createLiveLayer(env, record) {
       desired.delete(el);
       drawnSet.delete(el);
       if (style) applyGeometryToElement(env, rulesFor(el), layerEl, el, null, false, null);
+    }
+    // a drawable that moved between the layer's children and a deeper place, or into a shadow root, is matched by another sheet
+    for (const [el, d] of style ? desired : []) {
+      const own = rulesFor(el);
+      if (!movedSheet(el, own)) continue;
+      applyGeometryToElement(env, own, layerEl, el, null, false, null);
+      flushGeometryWrites(); // lifted now: the transform of the old rule would pass for the author's
+      applyGeometryToElement(env, own, layerEl, el, d.geometry, drawnSet.has(el), null);
     }
     // EXT.LIVE_FIRST_ATTR: what enters is shown as the HTML it is until the canvas draws it (setHitTestOrder: the first draw puts it in the drawn list)
     if (!drawables.length) setLayerShown(layerEl, false);
@@ -260,6 +269,7 @@ export function createLiveLayer(env, record) {
     a11y.update(topLevelElements());
     refreshDrawables(true);
     teardown.push(watchCanvas());
+    if (slotted) teardown.push(slotted.watch());
     scrollSync = createScrollSync(styleRoot, () => style?.scroll ?? null);
     revealSelectedOptions(layerEl);
   }
