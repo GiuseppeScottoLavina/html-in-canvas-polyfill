@@ -4,6 +4,12 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [1.1.5] - 2026-12-23
+
+A drawable styled by the page around its canvas through `:has()` or a sibling selector is drawn with that style. No API change.
+
+The core bundle is 402,745 bytes minified (138,086 gzip), 4,443 and 1,602 bytes more than 1.1.4's.
+
 ### Fixed
 
 - A drawable styled by the page around its canvas through `:has()` or a sibling selector is drawn with that style, and drawn again when it changes. The snapshot held the drawable under shells of its ancestors only, so `body:has(#dark:checked) .card`, `#toggle:checked ~ .stage .card` or `.panel.open + .stage .card` matched nothing there, even at the first paint. The clone now carries stubs of the siblings of the canvas and of its ancestors (with their `checked` and `selected`), each `:has(X)` of the page's CSS also matches a clone element marked where the live element matches `:has(X)` (the specificity is unchanged), and the siblings' attributes and those `:has()` answers are watched like the ancestors' attributes. Not seen: a `checked` set from script (no event, no mutation), a `:has()` that tests `:hover` while the pointer moves, changes inside shadow trees other than the document. Cost, measured on a page with 300 `:has()` rules and 2000 list items: a build takes 1.1 ms instead of 0.5 ms, because an element is asked only the `:has()` whose compound can select it (`body`, `.stage`) and an argument that looks below the element is asked with `querySelector(':scope X')`; a page without `:has()` pays nothing.
@@ -1150,7 +1156,8 @@ First preview, published as `@giuseppe-scotto-lavina/html-in-canvas-polyfill` un
 
 See the README and `docs/SUPPORT-MATRIX.md` for the full list.
 
-[Unreleased]: https://github.com/GiuseppeScottoLavina/html-in-canvas-polyfill/compare/v1.1.4...HEAD
+[Unreleased]: https://github.com/GiuseppeScottoLavina/html-in-canvas-polyfill/compare/v1.1.5...HEAD
+[1.1.5]: https://github.com/GiuseppeScottoLavina/html-in-canvas-polyfill/compare/v1.1.4...v1.1.5
 [1.1.4]: https://github.com/GiuseppeScottoLavina/html-in-canvas-polyfill/compare/v1.1.3...v1.1.4
 [1.1.3]: https://github.com/GiuseppeScottoLavina/html-in-canvas-polyfill/compare/v1.1.2...v1.1.3
 [1.1.2]: https://github.com/GiuseppeScottoLavina/html-in-canvas-polyfill/compare/v1.1.1...v1.1.2
