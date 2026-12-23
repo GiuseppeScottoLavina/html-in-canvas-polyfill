@@ -1,6 +1,6 @@
 # Frequently asked questions
 
-Short answers to the questions people ask first, with links to the evidence. Where something was not measured, this page says so. Figures describe the current code (`1.1.6`) unless dated.
+Short answers to the questions people ask first, with links to the evidence. Where something was not measured, this page says so. Figures describe the current code (`1.1.7`) unless dated.
 
 ## What is this?
 
@@ -108,7 +108,7 @@ See [PERFORMANCE-COMPARISON.md](../PERFORMANCE-COMPARISON.md) for numbers measur
 Inner scrolling is drawn from cached pages of the scroller in each step's frame, and the exact snapshot replaces it when scrolling settles. Known cases where that compositor does not apply and each step is rebuilt as a snapshot:
 
 - rows whose `:hover` style changes as they pass under a still mouse pointer (each hovered row is a change);
-- horizontal scrolling (the compositor handles vertical scrollers only);
+- a scroller that overflows both horizontally and vertically, or a horizontal one with a classic (always visible) scrollbar; in Safari also a horizontal one with a sticky element pinned to its right edge;
 - Firefox at a device pixel ratio other than 1, and in Firefox any scroller with rounded corners or with form controls, images, SVG or transforms inside ([PERFORMANCE.md](PERFORMANCE.md#1-summary));
 - Safari and Firefox at a raster scale that is not a whole number, such as a `maxDpr` of 1.5 or 2.5 ([PERFORMANCE.md](PERFORMANCE.md#5-tips));
 - a scroller that holds the focus or a selection, once the pages planned before are dropped (no new plan is made while either is inside it, and a plan still being made ends when either comes inside);
@@ -135,7 +135,7 @@ Yes, for what was tested. A real app in each of React 19, Vue 3, Svelte 5 and Li
 
 ## Is it production-ready?
 
-It is a stable release of a polyfill for a proposed standard (`1.1.6` on npm; a new release goes to the `next` tag first and to `latest` once checked). The API it implements may still change: its stable rows follow Semantic Versioning, so a change of the standard that a page can observe comes in a major version, and the two extensions are experimental. What 1.0.0 promises, row by row, and the versioning policy: [STABILITY.md](../STABILITY.md). Use it where a wrong frame or a missing feature is acceptable, and test your own pages on your own target devices.
+It is a stable release of a polyfill for a proposed standard (`1.1.7` on npm; a new release goes to the `next` tag first and to `latest` once checked). The API it implements may still change: its stable rows follow Semantic Versioning, so a change of the standard that a page can observe comes in a major version, and the two extensions are experimental. What 1.0.0 promises, row by row, and the versioning policy: [STABILITY.md](../STABILITY.md). Use it where a wrong frame or a missing feature is acceptable, and test your own pages on your own target devices.
 
 What is tested:
 

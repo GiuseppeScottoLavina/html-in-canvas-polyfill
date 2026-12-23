@@ -42,7 +42,7 @@ import { shadowRootOf } from '../../util/shadow-roots.js';
  * @property {{rect: Rect, color: string}|null} caret
  * @property {string} extraCss     per-capture rules (scroll markers, the selection wrapper) that go after the shaken sheet
  * @property {CSSStyleDeclaration} layerStyle  computed style of the layer element: the source of the custom properties the root inherits
- * @property {Element[]} scrollers  elements of the clone that scroll vertically (CaptureResult.scrollers)
+ * @property {Element[]} scrollers  elements of the clone that scroll (CaptureResult.scrollers)
  * @property {HTMLElement|null} cover  the scroller's clone of a cover tile (CaptureRequest.scroll shape 'cover'): its background is the first fill
  */
 
@@ -144,10 +144,11 @@ export function spacerHeight(h, display = 'block') {
  * @property {Set<Element>} topLayer  elements of the drawable (in its own tree scope) rendered in the top layer
  * @property {Node} scope  tree scope of the drawable (document or the canvas's shadow root): elements of other scopes are inside shadow trees of the drawable
  * @property {number} shift  css px by which the descendants of CaptureRequest.scroll.el appear moved in the clone (live scrollTop - rendered scrollTop): live rects are shifted by it before a prune test
+ * @property {number} shiftX  the same along x (live scrollLeft - rendered scrollLeft)
  * @property {PageSelection|null} selection  the page text selection recoloured inside the clone, or null (no selection here, or it is drawn as overlay rectangles)
  * @property {import('./selection-paint.js').SelectionPainter|null} painter  selection colours of this capture (created on first use)
  * @property {(el: Element, sized?: boolean) => Rect|null} frame  LiveLayer.frameRect of the elements of this drawable, with the drawable-level reads made once (LiveLayer.frameMeasurer)
- * @property {Element[]} scrollers  cloned elements with vertical overflow to scroll (CloneResult.scrollers)
+ * @property {Element[]} scrollers  cloned elements with overflow to scroll (CloneResult.scrollers)
  * @property {HTMLElement|null} cover  CloneResult.cover
  */
 
@@ -256,7 +257,7 @@ function spacerInfo(ctx, k, window, cs) {
   if (NO_PRUNE_DISPLAY.test(cs.display) || position === 'absolute' || position === 'fixed' || position === 'sticky' || cs.transform !== 'none') return null;
   // a rect without area is never a spacer: the laid-out test is left to its size
   const live = ctx.frame(k, true);
-  const r = live && ctx.shift ? { x: live.x, y: live.y + ctx.shift, width: live.width, height: live.height } : live;
+  const r = live && (ctx.shift || ctx.shiftX) ? { x: live.x + ctx.shiftX, y: live.y + ctx.shift, width: live.width, height: live.height } : live;
   if (!r || r.width <= 0 || r.height <= 0) return null;
   if ((!ctx.keep || intersectRect(r, ctx.keep)) && (!window || intersectRect(r, window))) return null;
   if (ctx.ix.focusWithin.has(k) || k.contains(ctx.drawable)) return null;
@@ -351,9 +352,9 @@ function maybeScroll(ctx, src, clone, cs) {
   if (!over && cs.overflowX === 'visible' && cs.overflowY === 'visible' && !OWN_SCROLLERS.has(src.localName)) return;
   if (!(src.scrollTop || src.scrollLeft || src.scrollHeight > src.clientHeight || src.scrollWidth > src.clientWidth) && !hasBarGutter(src, cs)) return;
   // a candidate of the scroll compositor's planning ahead (store.scrollWarm); the reads are the ones just made
-  if (!over && !OWN_SCROLLERS.has(src.localName) && /^(auto|scroll)$/.test(cs.overflowY) && src.scrollHeight > src.clientHeight + 1) ctx.scrollers.push(src);
+  if (!over && !OWN_SCROLLERS.has(src.localName) && ((/^(auto|scroll)$/.test(cs.overflowY) && src.scrollHeight > src.clientHeight + 1) || (/^(auto|scroll)$/.test(cs.overflowX) && src.scrollWidth > src.clientWidth + 1))) ctx.scrollers.push(src);
   const live = scrollFacts(src, cs);
-  const f = over ? { ...(live ?? { sL: src.scrollLeft, gv: 0, gh: 0, scrollableY: true, scrollableX: false, styled: false }), sT: over.top } : live;
+  const f = over ? { ...(live ?? { sL: src.scrollLeft, gv: 0, gh: 0, scrollableY: true, scrollableX: false, styled: false }), ...(over.x ? { sL: over.top, sT: src.scrollTop } : { sT: over.top }) } : live;
   if (src.localName === 'select') listboxThumb(src, /** @type {HTMLElement} */ (clone), cs, f?.sT ?? src.scrollTop);
   if (!f) return;
   const res = applyScrollState(ctx.env, src, /** @type {HTMLElement} */ (clone), ctx.req, ctx.scroll, f);
@@ -369,15 +370,17 @@ function cloneChildren(ctx, src, clone, cs) {
   const over = ctx.req.scroll?.el === src ? ctx.req.scroll : null;
   if (src.childElementCount > WINDOW_CHILDREN && src.scrollHeight + src.scrollWidth > src.clientHeight + src.clientWidth) {
     const r = ctx.frame(src);
-    if (r) window = inflateRect({ x: r.x, y: r.y + (over ? 0 : ctx.shift), width: r.width, height: r.height }, Math.max(r.width, r.height) * 0.6);
+    if (r) window = inflateRect({ x: r.x + (over ? 0 : ctx.shiftX), y: r.y + (over ? 0 : ctx.shift), width: r.width, height: r.height }, Math.max(r.width, r.height) * 0.6);
   }
   // a page of the scroll compositor renders `src` at another offset: its descendants appear moved by the difference
-  const shifted = ctx.shift;
-  if (over) ctx.shift = /** @type {HTMLElement} */ (src).scrollTop - over.top;
+  const { shift, shiftX } = ctx;
+  if (over?.x) ctx.shiftX = src.scrollLeft - over.top;
+  else if (over) ctx.shift = src.scrollTop - over.top;
   try {
     cloneChildList(ctx, src, clone, window, cs);
   } finally {
-    ctx.shift = shifted;
+    ctx.shift = shift;
+    ctx.shiftX = shiftX;
   }
 }
 
@@ -846,7 +849,7 @@ export function cloneDrawable(env, req, doc, fold = false, trunc = false, wrapSe
   const ctx = {
     env, req, doc, layer, drawable: el, drawables: new Set(layer.drawableElements()), unsupported: [], tokens: createTokenCollector(), ix: interactionContext(req.interaction, layer.element),
     animated: null, scroll: { rules: [], nextId: 0 }, keep: req.prune && req.rect ? inflateRect(req.rect, env.options.inkMargin) : null, nodes: 0, absolute: env.options.nodeBudget.absolute, fold, trunc: fold && trunc, local, scope: el.getRootNode(), topLayer: topLayerIn(el),
-    shift: 0, selection: null, painter: null, frame: layer.frameMeasurer(el), scrollers: [], cover: null,
+    shift: 0, shiftX: 0, selection: null, painter: null, frame: layer.frameMeasurer(el), scrollers: [], cover: null,
   };
   ctx.selection = pageSelectionIn(ctx, el, size, wrapSelection);
   if (req.scroll?.hide.length || req.scroll?.shape === 'backdrop' || req.scroll?.shape === 'cover') ctx.scroll.rules.push('[data-hic-hide] *{visibility:hidden!important}');

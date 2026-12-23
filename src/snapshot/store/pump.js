@@ -160,7 +160,7 @@ const LAND_DEVS = 2;
  * @property {(entry: Entry) => DOMMatrixReadOnly|null} translationOf
  * @property {(landed: Landed) => void} landed
  * @property {(job: Job, err: unknown, stage: 'capture'|'decode') => void} fail
- * @property {(entry: Entry) => Element[]} [scrollers]  composed scrollers of the drawable (their offsets are recorded per build)
+ * @property {(entry: Entry) => Array<[Element, number]>} [scrollers]  composed scrollers of the drawable and their live offsets (recorded per build)
  * @property {() => number} [scrollSeq]  the scroll compositor's damage sequence number (recorded per build)
  * @property {(entry: Entry) => boolean} [heavy]  the first build of the drawable is work for a frame of its own (many nodes, or paused canvases inside to be read)
  * @property {(entry: Entry) => boolean} [prepare]  do ahead, in this task, work the next build of the drawable would do in its own (the pictures of paused canvases inside it);
@@ -539,7 +539,7 @@ function startBuild(env, deps, entry, now, batch, borrowed = false) {
   /** @type {Job} */
   const job = { entry, incarnation: entry.incarnation, epoch: taken.epoch, generation: taken.generation, rect: taken.rect, geo, causes: taken.causes, batch, dmgSeq: taken.seq, startSeq: deps.damage.seq, startedAt: now, syncMs: 0, estCost: est, first: entry.costEma === null, borrowed, translation: null, ovSeq: entry.ovSeq, scTops: null, scSeq: null };
   const scrollers = host.scrollers?.(entry) ?? [];
-  if (scrollers.length) { job.scTops = new Map(scrollers.map((s) => [s, /** @type {HTMLElement} */ (s).scrollTop])); job.scSeq = host.scrollSeq?.() ?? null; }
+  if (scrollers.length) { job.scTops = new Map(scrollers); job.scSeq = host.scrollSeq?.() ?? null; }
   const t0 = env.now();
   /** @type {CaptureResult} */
   let result;

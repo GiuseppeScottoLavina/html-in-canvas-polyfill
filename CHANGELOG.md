@@ -4,6 +4,24 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [1.1.7] - 2026-12-23
+
+Horizontal scrolling inside a canvas follows the finger: carousels and strips are drawn from cached pages, as vertical lists already were. No API change.
+
+### Changed
+
+- A scroller that scrolls horizontally is drawn from cached pages in each step's own frame instead of one snapshot build per step, right-to-left pages and sticky columns included. On an iPad Pro 11" (M1), Safari 27.3, a strip of cards in a WebGPU effect, 400 px in one second: 14-16 → 93-119 new pictures; a smooth scroll of one card: 5-6 → 32.
+- An element of the page that lies above the canvas (a floating button, a menu) no longer keeps the scroller under it from being drawn from cached pages, vertical lists included: it is not part of the canvas's content.
+
+### Fixed
+
+- Chromium: a strip with `scroll-snap-type` was drawn at the nearest snap position while a gesture held it between two.
+
+### Known limits
+
+- Drawn from snapshots, one build per step, as before: a scroller that overflows both axes, a horizontal one with a classic scrollbar, and in Safari one with a sticky element pinned to its right edge.
+- On an iPad a WebGL upload of a large canvas takes about 30 ms. A page that uploads every new picture gets more of them while a strip scrolls (16 → 28 per second) and fewer frames (60 → 30), as it already did for a vertical list. WebGPU uploads take about 1 ms.
+
 ## [1.1.6] - 2026-12-23
 
 Safari: fewer dropped frames when a canvas mounts, when a drawable is drawn first, moved or scaled, and at every key in a focused field. All browsers: a slow image decode no longer stops the page's canvases for seconds. No API change.
@@ -1175,7 +1193,8 @@ First preview, published as `@giuseppe-scotto-lavina/html-in-canvas-polyfill` un
 
 See the README and `docs/SUPPORT-MATRIX.md` for the full list.
 
-[Unreleased]: https://github.com/GiuseppeScottoLavina/html-in-canvas-polyfill/compare/v1.1.6...HEAD
+[Unreleased]: https://github.com/GiuseppeScottoLavina/html-in-canvas-polyfill/compare/v1.1.7...HEAD
+[1.1.7]: https://github.com/GiuseppeScottoLavina/html-in-canvas-polyfill/compare/v1.1.6...v1.1.7
 [1.1.6]: https://github.com/GiuseppeScottoLavina/html-in-canvas-polyfill/compare/v1.1.5...v1.1.6
 [1.1.5]: https://github.com/GiuseppeScottoLavina/html-in-canvas-polyfill/compare/v1.1.4...v1.1.5
 [1.1.4]: https://github.com/GiuseppeScottoLavina/html-in-canvas-polyfill/compare/v1.1.3...v1.1.4

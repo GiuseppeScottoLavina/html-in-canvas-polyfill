@@ -254,7 +254,8 @@ export function applyScrollState(env, src, cloneScroller, req, sink, known) {
     if (f.gv) chromiumListboxBar(win, src, cloneScroller, cs, f);
     return res;
   }
-  let style = 'scroll-behavior:auto!important;';
+  // no snapping of the clone's own: between two snap positions (a gesture under way, a page of the scroll compositor) it would show the nearest one (addMarker sets its own)
+  let style = 'scroll-behavior:auto!important;scroll-snap-type:none!important;';
   if (f.gv || f.gh) {
     const bb = borderBoxOf(cs, /** @type {HTMLElement} */ (src));
     style += `box-sizing:border-box!important;width:${bb.width}px!important;height:${bb.height}px!important;min-width:0!important;min-height:0!important;max-width:none!important;max-height:none!important;`;
