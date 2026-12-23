@@ -382,6 +382,9 @@ export function requestOf(env, record, el, rect, generation, extra = {}) {
   };
 }
 
+/** ms after which the decode of a drawable no longer holds back its next build (a decode takes 10-150 ms, on an iPad Pro too) */
+const STUCK_DECODE_MS = 600;
+
 /** @param {PumpResult} out @param {number} at */
 function later(out, at) {
   out.moreWork = true;
@@ -473,7 +476,8 @@ function pumpRecord(env, deps, record, list, now, budget, out) {
     // whose content kept changing held a 120 Hz frame loop of box checks: ~37 ms of main thread per second). Without a ResizeObserver it is polled as before.
     if (!record.layer.isLaidOut(entry.el)) { deps.host.notLaidOut(entry); pumpHeld ||= !entry.unboxed; continue; }
     if (entry.unboxed) deps.host.boxed(entry);
-    if (entry.decoding >= deps.maxPerDrawable) continue;
+    // a decode that is stuck (it is given up after 4 s, decode.js) does not hold back a newer change for all that time: one more build may pass it, and the older result is refused when it lands
+    if (entry.decoding > deps.maxPerDrawable || (entry.decoding === deps.maxPerDrawable && now - entry.lastTakeAt < STUCK_DECODE_MS)) continue;
     const scrollOnly = scrollDue && deps.damage.pendingScroll(entry.el, SCROLL_RIDERS, env.options.inkMargin + 1);
     const wait = Math.max(entry.notBefore - now, entry.lastNodes > hard && !scrollOnly ? entry.lastTakeAt + DEGRADED_INTERVAL_MS - now : 0);
     if (wait > 0) { later(out, now + wait); continue; }

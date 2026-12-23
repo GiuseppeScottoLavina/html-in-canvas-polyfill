@@ -269,7 +269,10 @@ if (!docsOnly) {
   //   watcher of those siblings and answers (schedule/observers/mutation-observer.js, selector-tests.js)
   // 19162 -> 19214 (2026-12-22, measured 19,214, +52): the :has() answers asked only of the elements the compound around it selects (its subject), and an argument
   //   that looks below the element asked with querySelector(':scope X'); a page with 300 :has() rules took 13 ms per build before (util/selector-rewrite.js)
-  if (total > 19214) problems.push(`G-size: core is ${total} code lines (> 19214)`);
+  // 19214 -> 19290 (2026-12-23, measured 19,290, +76, agreed with the maintainer): Safari without a whole-page restyle per geometry write. The slotted rules of the layer's
+  //   children and their slots, adopted sheets per canvas (live/geometry-sheet.js, live-layer.js, layer-style.js), the caret's pixels taken from the tile
+  //   (store/caret-patch.js), the charge of a decode capped and a stuck one passed (store.js, pump.js)
+  if (total > 19290) problems.push(`G-size: core is ${total} code lines (> 19290)`);
   console.log(`checked ${files.length} files, ${total} code lines (comments and blanks not counted)`);
 
   // G-plugins: every folder of plugins/ (the template included, the shared test kit excluded) satisfies the folder contract of plugins/README.md

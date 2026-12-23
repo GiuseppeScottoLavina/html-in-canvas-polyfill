@@ -172,7 +172,7 @@ runGate('G-regress-paint', async (ctx) => {
   ctx.check('M8: the page moved into a new canvas is painted once and no build of it is thrown away', pt.turn.pagePaints === 1 && pt.turn.dropped === 0, pt.turn, 'rebuild');
   ctx.check('M8: its bitmap sized to its css box at a raster scale that stays 1 (what an effect host does) builds nothing again', pt.bitmap.tiles === 0, pt.bitmap, 'rebuild');
   ctx.check('M8: the canvas still shows the page after that size change (its background, not blank)', pt.bitmap.pageSample.every((v, k) => Math.abs(v - [243, 243, 248][k]) <= 3), pt.bitmap, 'surface');
-  ctx.check('M8: an attribute of an ancestor written again with the value it has (a selector tests it) builds nothing again', pt.rewrite.tiles === 0, pt.rewrite, 'rebuild');
+  ctx.check('M8: an attribute of an ancestor (a selector tests it) and one inside the page, written again with the value they have, build nothing again', pt.rewrite.tiles === 0, pt.rewrite, 'rebuild');
   ctx.check('M8: no drawing error', pt.errors.length === 0, pt.errors, 'surface');
 
   const errs = page.errors({ includeWarnings: false }).slice(errors0);

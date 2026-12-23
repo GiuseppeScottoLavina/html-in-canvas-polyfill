@@ -4,6 +4,25 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [1.1.6] - 2026-12-23
+
+Safari: fewer dropped frames when a canvas mounts, when a drawable is drawn first, moved or scaled, and at every key in a focused field. All browsers: a slow image decode no longer stops the page's canvases for seconds. No API change.
+
+### Changed
+
+- WebKit: the geometry of a layer's own children is written in a small sheet of the layer's own (closed) shadow root, and the rules of a canvas that mounts come in sheets of their own. A rule written in a sheet of the document restyled the whole page each time. On a page of 800 elements, iPad Pro 11" (M1), Safari 27.3: 5 → 1 ms per frame that scales a drawable, 11 → 4 ms per canvas mounted.
+- WebKit: the pixels under the text caret come from the decoded tile instead of being read back from the surface, which made the next GPU upload of the surface wait (21-37 ms at every key in DomLoom's demo on the same iPad, 2 ms now).
+
+### Fixed
+
+- An image decode that takes seconds on a busy machine no longer stops every build of the page for its time / 0.35 (7 s for 2.5 s): at most 70 ms of a decode count as work. The synchronous work of a build is charged in full, as before.
+- A decode that is stuck holds back a newer change of its drawable for 600 ms instead of 4 s.
+- A drawable moved into or out of a shadow root of the canvas's content while it is drawn keeps its position for clicks and `getBoundingClientRect()`.
+
+### Known limits
+
+- WebKit: a positive `tabindex` on an element of a canvas orders it among that canvas's content, no longer among the whole page.
+
 ## [1.1.5] - 2026-12-23
 
 A drawable styled by the page around its canvas through `:has()` or a sibling selector is drawn with that style. No API change.
@@ -1156,7 +1175,8 @@ First preview, published as `@giuseppe-scotto-lavina/html-in-canvas-polyfill` un
 
 See the README and `docs/SUPPORT-MATRIX.md` for the full list.
 
-[Unreleased]: https://github.com/GiuseppeScottoLavina/html-in-canvas-polyfill/compare/v1.1.5...HEAD
+[Unreleased]: https://github.com/GiuseppeScottoLavina/html-in-canvas-polyfill/compare/v1.1.6...HEAD
+[1.1.6]: https://github.com/GiuseppeScottoLavina/html-in-canvas-polyfill/compare/v1.1.5...v1.1.6
 [1.1.5]: https://github.com/GiuseppeScottoLavina/html-in-canvas-polyfill/compare/v1.1.4...v1.1.5
 [1.1.4]: https://github.com/GiuseppeScottoLavina/html-in-canvas-polyfill/compare/v1.1.3...v1.1.4
 [1.1.3]: https://github.com/GiuseppeScottoLavina/html-in-canvas-polyfill/compare/v1.1.2...v1.1.3

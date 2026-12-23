@@ -5,6 +5,7 @@
 
 import { BUS } from '../contracts/events.js';
 import { isLayerElement, nativeDom } from './drawables.js';
+import { currentEngine } from '../util/engine.js';
 import { isOwnedSheet, markOwnedSheet } from './geometry-sheet.js';
 import { compoundSpec, hasScope, padReplacement, replaceScope, rewriteSelectorForCanvas, scopeOf } from '../util/selector-rewrite.js';
 
@@ -319,7 +320,7 @@ function ruleCount(sheet) {
  * @returns {{schedule: (canvases?: Element[]) => void, forget: (record: CanvasRecord) => void, reads: (attribute: string) => boolean, dispose: () => void}}  `reads`: whether a compound that the last build tested on a canvas names the attribute
  */
 function createMirror(env, mounted, matches) {
-  /** @type {Map<Document|ShadowRoot, CSSStyleSheet>} */
+  /** @type {Map<Document|ShadowRoot, CSSStyleSheet[]>} one per tree scope; WebKit: more for the canvases that came after the last whole write, gone with the next one */
   const sheets = new Map();
   /** @type {Map<Document|ShadowRoot, string>} what each sheet holds: writing the same text again restyles the page for nothing */
   const written = new Map();
@@ -371,6 +372,11 @@ function createMirror(env, mounted, matches) {
     return css;
   }
 
+  /** Take `gone` out of the scope. @param {Document|ShadowRoot} root @param {CSSStyleSheet[]} gone */
+  function drop(root, gone) {
+    if (gone.length) root.adoptedStyleSheets = root.adoptedStyleSheets.filter((s) => !gone.includes(s));
+  }
+
   function rebuild() {
     const records = mounted();
     for (const root of new Set([...sheets.keys(), ...records.map((r) => r.root)])) {
@@ -378,24 +384,28 @@ function createMirror(env, mounted, matches) {
       const from = mine.length ? authorSheets(root) : [];
       const sizes = from.map(ruleCount).join();
       const css = mine.map((r) => rulesOf(r, from, sizes)).filter(Boolean).join('\n');
-      let sheet = sheets.get(root);
-      if (!css && !sheet) continue;
-      if (!sheet) {
-        sheet = markOwnedSheet(new (/** @type {any} */ (env.window)).CSSStyleSheet());
-        sheets.set(root, sheet);
-        root.adoptedStyleSheets = [...root.adoptedStyleSheets, sheet];
+      const list = sheets.get(root) ?? [];
+      if (!css && !list.length) continue;
+      const was = written.get(root) ?? '', head = was && `${was}\n`;
+      if (!list.length || (was !== css && css.startsWith(head) && currentEngine().engine === 'webkit')) {
+        // canvases that come add their rules in a sheet of their own: WebKit restyles the whole document for a sheet written again, not for one pushed at the end
+        const added = markOwnedSheet(new (/** @type {any} */ (env.window)).CSSStyleSheet());
+        added.replaceSync(css.slice(head.length));
+        list.push(added);
+        sheets.set(root, list);
+        root.adoptedStyleSheets.push(added);
+      } else if (was !== css) {
+        drop(root, list.splice(1));
+        list[0].replaceSync(css);
       }
-      if (written.get(root) !== css) {
-        sheet.replaceSync(css);
-        written.set(root, css);
-      }
-      if (!mine.length) dropSheet(root, sheet);
+      written.set(root, css);
+      if (!mine.length) dropSheets(root);
     }
   }
 
-  /** @param {Document|ShadowRoot} root @param {CSSStyleSheet} sheet */
-  function dropSheet(root, sheet) {
-    root.adoptedStyleSheets = root.adoptedStyleSheets.filter((s) => s !== sheet);
+  /** @param {Document|ShadowRoot} root */
+  function dropSheets(root) {
+    drop(root, sheets.get(root) ?? []);
     sheets.delete(root);
     written.delete(root);
   }
@@ -411,7 +421,7 @@ function createMirror(env, mounted, matches) {
     dispose() {
       live = false;
       for (const off of offs) off();
-      for (const [root, sheet] of [...sheets]) dropSheet(root, sheet);
+      for (const root of [...sheets.keys()]) dropSheets(root);
     },
   };
 }
