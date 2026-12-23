@@ -60,7 +60,7 @@ body{margin:8px;background:#fff;font:14px/1.4 sans-serif}
   };
   // what the effect host does to the bitmap: its css box, at a raster scale that stays 1 (control: twice the box, raster 2)
   window.__sizeBitmap = () => { const k = control ? 2 : 1; const r = canvas.getBoundingClientRect(); canvas.width = Math.round(r.width * k); canvas.height = Math.round(r.height * k); };
-  // an attribute of the stage written again with the value it has (control: another value, which a selector tests)
-  window.__rewrite = () => { document.getElementById('stage').dataset.draws = control ? 'focus' : 'focus thumbs'; };
+  // an attribute of an element of the page, and one of the stage, written again with the value they have (control: another value of the stage's, which a selector tests)
+  window.__rewrite = () => { const knob = canvas.querySelector('.knob'); knob.className = 'knob'; document.getElementById('stage').dataset.draws = control ? 'focus' : 'focus thumbs'; };
   window.__pixel = (x, y) => Array.from(canvas.getContext('2d').getImageData(Math.round(x * canvas.width / canvas.clientWidth), Math.round(y * canvas.height / canvas.clientHeight), 1, 1).data.slice(0, 3));
 </script></body></html>
