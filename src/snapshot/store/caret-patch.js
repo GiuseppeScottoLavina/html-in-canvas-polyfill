@@ -16,6 +16,7 @@ import { makeCanvas } from './surfaces.js';
  * @property {(landedRectPx: Rect) => void} tileLanded  a tile (or a composed scrollport) covered the caret rect: forget the saved pixels (it is caret-free) so the next show() re-saves
  * @property {(rectPx: Rect) => 'none'|'inside'|'partly'} meets  where the shown caret lies against `rectPx`: outside it (or hidden), inside it, or across its edge
  * @property {() => boolean} visible
+ * @property {(img: CanvasImageSource|null, imgPx?: Rect, rectPx?: Rect) => void} keep  the tile just drawn at `imgPx` holds the pixels under the caret `rectPx`: taken from it now, show() need not read them from the surface. null: the pixels kept are out of date
  */
 
 /** @param {Surface} surface @returns {Ctx2D|null} */
@@ -26,6 +27,8 @@ const context = (surface) => {
 
 /**
  * One patch per drawable. Painting counts as a write: the store forks a pinned surface first (rare: a pinned ElementImage while a text control blinks).
+ * In Safari the surface read into the scratch canvas and then painted (the caret) is copied whole, and the next upload to the GPU waits for it: 30 ms per key and per blink on an
+ * iPad Pro, 2 ms without. So the pixels come from the decoded tile where there is one (keep), and stay good until something else is drawn there.
  * The pixels under the caret are saved with a GPU-side drawImage into a tiny scratch canvas, never getImageData (a readback stalls the GPU pipeline); the whole blink costs O(caret rect).
  * @returns {CaretPatch}
  */
@@ -35,11 +38,23 @@ export function createCaretPatch() {
   /** @type {Surface|null} */
   let pad = null;
 
+  /** @type {{x: number, y: number, width: number, height: number}|null} the part of the caret-free surface the pad holds, from its corner */
+  let kept = null;
+
+  /** @param {{width: number, height: number}} surface @param {Rect} rectPx */
+  const rounded = (surface, rectPx) => {
+    const x = Math.max(0, Math.floor(rectPx.x)), y = Math.max(0, Math.floor(rectPx.y));
+    return { x, y, width: Math.min(surface.width, Math.ceil(rectPx.x + rectPx.width)) - x, height: Math.min(surface.height, Math.ceil(rectPx.y + rectPx.height)) - y };
+  };
+
   /** @param {number} w @param {number} h @returns {Surface} */
   const padOf = (w, h) => {
     if (!pad || pad.width < w || pad.height < h) pad = makeCanvas(Math.max(w, pad?.width ?? 0), Math.max(h, pad?.height ?? 0));
     return pad;
   };
+
+  /** Whether something drawn at `r` leaves the kept pixels as they are. @param {Rect} r */
+  const missesKept = (r) => !!kept && (r.x >= kept.x + kept.width || r.y >= kept.y + kept.height || r.x + r.width <= kept.x || r.y + r.height <= kept.y);
 
   /** @param {Rect} r @returns {boolean} */
   const inside = (r) => {
@@ -60,7 +75,7 @@ export function createCaretPatch() {
       ctx.rect(s.x, s.y, s.width, s.height);
       ctx.clip();
       ctx.globalCompositeOperation = 'copy';
-      ctx.drawImage(pad, 0, 0, s.width, s.height, s.x, s.y, s.width, s.height);
+      ctx.drawImage(pad, s.x - (kept?.x ?? s.x), s.y - (kept?.y ?? s.y), s.width, s.height, s.x, s.y, s.width, s.height);
     } finally {
       ctx.restore();
     }
@@ -69,16 +84,16 @@ export function createCaretPatch() {
   return {
     show(surface, rectPx, color) {
       hide(surface);
-      const x = Math.max(0, Math.floor(rectPx.x));
-      const y = Math.max(0, Math.floor(rectPx.y));
-      const width = Math.min(surface.width, Math.ceil(rectPx.x + rectPx.width)) - x;
-      const height = Math.min(surface.height, Math.ceil(rectPx.y + rectPx.height)) - y;
+      const { x, y, width, height } = rounded(surface, rectPx);
       const ctx = context(surface);
       if (!ctx || width <= 0 || height <= 0) return;
-      const p = padOf(width, height);
-      const pctx = /** @type {Ctx2D} */ (p.getContext('2d'));
-      pctx.clearRect(0, 0, width, height);
-      pctx.drawImage(surface, x, y, width, height, 0, 0, width, height);
+      if (!kept || x < kept.x || y < kept.y || x + width > kept.x + kept.width || y + height > kept.y + kept.height) {
+        const p = padOf(width, height);
+        const pctx = /** @type {Ctx2D} */ (p.getContext('2d'));
+        pctx.clearRect(0, 0, width, height);
+        pctx.drawImage(surface, x, y, width, height, 0, 0, width, height);
+        kept = { x, y, width, height };
+      }
       saved = { x, y, width, height };
       ctx.fillStyle = color;
       ctx.fillRect(x, y, width, height);
@@ -86,6 +101,7 @@ export function createCaretPatch() {
     hide,
     tileLanded(landedRectPx) {
       if (inside(landedRectPx)) saved = null;
+      if (!saved && !missesKept(landedRectPx)) kept = null;
     },
     meets(rectPx) {
       const s = saved, r = rectPx;
@@ -93,5 +109,18 @@ export function createCaretPatch() {
       return inside(r) ? 'inside' : 'partly';
     },
     visible: () => saved !== null,
+    keep(img, imgPx, rectPx) {
+      if (img && imgPx && missesKept(imgPx)) return;
+      kept = null;
+      if (!img || !imgPx || !rectPx || saved) return;
+      const at = rounded({ width: Infinity, height: Infinity }, rectPx);
+      if (at.width <= 0 || at.height <= 0 || at.x < imgPx.x || at.y < imgPx.y || at.x + at.width > imgPx.x + imgPx.width || at.y + at.height > imgPx.y + imgPx.height) return;
+      // the whole line of the tile: the caret moves along it with each key, before the tile of that key comes
+      const r = { x: imgPx.x, y: at.y, width: imgPx.width, height: at.height };
+      const pctx = /** @type {Ctx2D} */ (padOf(r.width, r.height).getContext('2d'));
+      pctx.clearRect(0, 0, r.width, r.height);
+      pctx.drawImage(img, 0, imgPx.y - r.y, imgPx.width, imgPx.height);
+      kept = r;
+    },
   };
 }

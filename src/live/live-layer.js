@@ -4,6 +4,8 @@
  */
 
 import { BUS, EXT, MARK } from '../contracts/events.js';
+import { currentEngine } from '../util/engine.js';
+import { createSlottedRules } from './geometry-sheet.js';
 import { onCanvasSuspension } from '../util/suspension.js';
 import { createA11yLink } from './a11y-link.js';
 import { createAncestorClip } from './ancestor-clip.js';
@@ -87,6 +89,8 @@ export function createLiveLayer(env, record) {
   layerEl.setAttribute(MARK.NODE_ATTR, '');
   layerEl.setAttribute('role', 'presentation');
 
+  const slottedRules = currentEngine().engine === 'webkit' ? createSlottedRules(layerEl) : null;
+
   let mounted = false;
   /** @type {Set<Element>} elements of the layer whose clip path lies outside every drawable canvas (outside-clips.js) */
   let outsideClips = new Set();
@@ -132,6 +136,7 @@ export function createLiveLayer(env, record) {
    * @param {Element} el @returns {import('../contracts/types.js').GeometryRules}
    */
   const rulesFor = (el) => {
+    if (slottedRules && nat.parentNode.call(el) === layerEl) return slottedRules;
     const root = el.getRootNode();
     if (root === styleRoot || root.nodeType !== 11) return rules();
     let handle = shadowStyles.get(/** @type {ShadowRoot} */ (root));

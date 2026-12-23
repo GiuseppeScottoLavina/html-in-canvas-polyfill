@@ -4,6 +4,15 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Changed
+
+- WebKit: the geometry of a layer's own children is written in a sheet of the layer's shadow root, and the rules of a canvas that mounts come in a sheet of their own. A rule written in a sheet of the document restyles the whole page, about 20 ms for 819 elements and one `@font-face` in Safari on an iPad Pro, each time a drawable was drawn first or scaled.
+- The pixels under the text caret come from the decoded tile instead of being read from the surface. In Safari that read made the next GPU upload wait 21-37 ms at every key; it takes 2 ms.
+
+### Fixed
+
+- A decode that took seconds on a busy machine no longer stops every build of the page for its time / 0.35 (7 s for 2.5 s): the cost budget owes 70 ms at most. A decode that is stuck holds back a newer change of its drawable for 600 ms instead of 4 s.
+
 ## [1.1.5] - 2026-12-23
 
 A drawable styled by the page around its canvas through `:has()` or a sibling selector is drawn with that style. No API change.

@@ -64,7 +64,7 @@ export function layerCss() {
  * @property {CSSStyleSheet} geometrySheet
  * @property {GeometryRules} rules
  * @property {GeometryRules} scroll  rules of the scroll synchronisation (scroll-sync.js), in the geometry sheet
- * @property {Map<number, CSSRule>} anchors
+ * @property {Map<number, CSSRule|CSSStyleSheet>} anchors  WebKit: a sheet per canvas
  */
 
 /** @type {WeakMap<Document|ShadowRoot, RootStyle>} */
@@ -122,7 +122,8 @@ export function installLayerStyle(root) {
   function remove(id) {
     if (!mine.delete(id)) return;
     const rule = state.anchors.get(id);
-    if (rule) deleteRule(state, rule);
+    if (rule && 'cssRules' in rule && !('cssText' in rule)) root.adoptedStyleSheets = root.adoptedStyleSheets.filter((s) => s !== rule);
+    else if (rule) deleteRule(state, /** @type {CSSRule} */ (rule));
     state.anchors.delete(id);
   }
 
@@ -131,6 +132,14 @@ export function installLayerStyle(root) {
       if (disposed || mine.has(id)) return;
       mine.add(id);
       const sheet = state.layerSheet;
+      if (currentEngine().engine === 'webkit') {
+        // a sheet pushed at the end of the list restyles what it matches; a rule inserted into one restyles the whole document (geometry-sheet.js createSlottedRules)
+        const own = markOwnedSheet(new (windowOf(root).CSSStyleSheet)());
+        own.replaceSync(anchorRule(id));
+        root.adoptedStyleSheets.push(own);
+        state.anchors.set(id, own);
+        return;
+      }
       const index = sheet.insertRule(anchorRule(id), sheet.cssRules.length);
       state.anchors.set(id, sheet.cssRules[index]);
     },

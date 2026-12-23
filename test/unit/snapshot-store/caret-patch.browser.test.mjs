@@ -106,3 +106,32 @@ test('meets(): where the shown caret lies against a rect (none when hidden); til
   p.tileLanded({ x: 10, y: 0, width: 20, height: 40 });
   assert.equal(p.visible(), false, 'a rect over it does');
 });
+
+test('keep: the pixels under the caret come from the tile, along its whole line, until something else is drawn there', () => {
+  const s = patterned();
+  const tile = patterned(); // drawn 1:1 at 0,0: what the surface shows
+  const before = allPixels(s);
+  const p = createCaretPatch();
+  const pads = [];
+  const { drawImage } = OffscreenCanvasRenderingContext2D.prototype;
+  OffscreenCanvasRenderingContext2D.prototype.drawImage = function (img, ...a) { if (img === s) pads.push(a); return drawImage.call(this, img, ...a); };
+  try {
+    p.keep(tile, { x: 0, y: 0, width: 60, height: 40 }, rect);
+    for (const x of [20, 26, 41]) {
+      p.show(s, { ...rect, x }, 'rgb(255,0,0)');
+      assert.deepEqual(pixel(s, x, 12), RGBA.red);
+      p.hide(s);
+      assert.ok(samePixels(before, allPixels(s)), `restored exactly at ${x}`);
+    }
+    assert.equal(pads.length, 0, 'the surface was never read');
+    p.keep(tile, { x: 0, y: 30, width: 60, height: 10 }, rect); // a tile elsewhere: still good
+    p.show(s, rect, 'rgb(255,0,0)'); p.hide(s);
+    assert.equal(pads.length, 0);
+    p.keep(null); // painted over by something that is no tile
+    p.show(s, rect, 'rgb(255,0,0)'); p.hide(s);
+    assert.equal(pads.length, 1, 'read from the surface again');
+    assert.ok(samePixels(before, allPixels(s)));
+  } finally {
+    OffscreenCanvasRenderingContext2D.prototype.drawImage = drawImage;
+  }
+});

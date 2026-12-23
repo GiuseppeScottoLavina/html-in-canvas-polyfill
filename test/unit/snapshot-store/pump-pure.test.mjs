@@ -52,6 +52,15 @@ test('CostBudget: refills at the share, goes negative on overspend and says how 
   assert.ok(b.level <= 0.35 * 60 + 1e-9, 'capped, no unbounded credit');
 });
 
+test('CostBudget: a decode that waited for seconds does not hold the next builds back for its time / share', () => {
+  const b = new CostBudget();
+  b.refill(0, 0.35);
+  for (let i = 0; i < 3; i++) b.spend(2500);
+  assert.ok(b.waitMs(0.35) <= 200 + 1e-9, `${b.waitMs(0.35)} ms`);
+  b.spend(-30);
+  assert.equal(b.level, -40, 'a refund counts in full');
+});
+
 test('PhaseGate: a new gate allows one start, then paces at the interval (a few ms early is fine); a stream on a 120 Hz display builds every second frame', () => {
   const g = new PhaseGate();
   const interval = 1000 / 60;

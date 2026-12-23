@@ -623,7 +623,7 @@ export function createSnapshotStore(env, capture, extras = {}) {
         noteFailure(entry, err, 'scroll-compose');
         return null;
       }
-    }, (portPx) => entry.patch.tileLanded(portPx));
+    }, (portPx) => { entry.patch.tileLanded(portPx); entry.patch.keep(null); });
     for (const r of out.fallback) markDamage(entry.el, r, 'scroll');
     if (!out.dirty.length) return;
     entry.caret = liveCaret(entry, focusOf(entry));
@@ -780,6 +780,7 @@ export function createSnapshotStore(env, capture, extras = {}) {
     bind(entry, target.surface, l.geo);
     if (target.fresh) { entry.lost = false; entry.patch.tileLanded(crop); round.fresh = true; }
     updateCaret(entry, l, crop);
+    if (!entry.patch.visible()) entry.patch.keep(l.image, crop, entry.caret?.rectPx);
     damage.committed(entry.el, l.generation);
     round.wrote = true;
     round.dirty = l.rect === null || round.dirty === null ? null : unionRect(round.dirty ?? null, l.result.cropCss ?? l.rect);
@@ -902,6 +903,7 @@ export function createSnapshotStore(env, capture, extras = {}) {
       try {
         const surface = writable(entry, 'copy');
         if (surface && entry.patch.visible()) entry.patch.hide(surface);
+        entry.patch.keep(null);
         painted = !!surface && paintTextOverlay(surface, geo, plan, backdrop);
       } catch (err) {
         noteFailure(entry, err, 'overlay');

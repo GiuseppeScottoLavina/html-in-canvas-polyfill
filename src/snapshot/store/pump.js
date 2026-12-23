@@ -185,6 +185,9 @@ const LAND_DEVS = 2;
  * @property {(fn: () => void) => void} [nextTask]  run `fn` in a later task (absent: at once)
  */
 
+/** The most the bucket may owe: at a share of 0.35 the next build waits 200 ms at most. */
+export const MAX_DEBT_MS = 70;
+
 /** Token bucket of main-thread milliseconds. */
 export class CostBudget {
   constructor() {
@@ -205,9 +208,13 @@ export class CostBudget {
     return this.level >= 0;
   }
 
-  /** @param {number} ms charge (negative refunds) */
+  /**
+   * The debt has a floor. What is charged holds the wall time of a decode, which is a wait more than work: one that took 2.5 s because the machine was busy, or three at once
+   * each charged the same second, kept every drawable of the page from being built for its time / share (7 s, with typed text waiting to be drawn).
+   * @param {number} ms charge (negative refunds)
+   */
   spend(ms) {
-    this.level -= ms;
+    this.level = Math.max(this.level - ms, Math.min(this.level, -MAX_DEBT_MS));
   }
 
   /** @param {number} share @returns {boolean} a first build may borrow: the bucket owes less than one bucket (its capacity, share x 60 ms) */
@@ -382,6 +389,9 @@ export function requestOf(env, record, el, rect, generation, extra = {}) {
   };
 }
 
+/** ms after which the decode of a drawable no longer holds back its next build (a decode takes 10-150 ms, on an iPad Pro too) */
+const STUCK_DECODE_MS = 600;
+
 /** @param {PumpResult} out @param {number} at */
 function later(out, at) {
   out.moreWork = true;
@@ -473,7 +483,8 @@ function pumpRecord(env, deps, record, list, now, budget, out) {
     // whose content kept changing held a 120 Hz frame loop of box checks: ~37 ms of main thread per second). Without a ResizeObserver it is polled as before.
     if (!record.layer.isLaidOut(entry.el)) { deps.host.notLaidOut(entry); pumpHeld ||= !entry.unboxed; continue; }
     if (entry.unboxed) deps.host.boxed(entry);
-    if (entry.decoding >= deps.maxPerDrawable) continue;
+    // a decode that is stuck (it is given up after 4 s, decode.js) does not hold back a newer change for all that time: one more build may pass it, and the older result is refused when it lands
+    if (entry.decoding > deps.maxPerDrawable || (entry.decoding === deps.maxPerDrawable && now - entry.lastTakeAt < STUCK_DECODE_MS)) continue;
     const scrollOnly = scrollDue && deps.damage.pendingScroll(entry.el, SCROLL_RIDERS, env.options.inkMargin + 1);
     const wait = Math.max(entry.notBefore - now, entry.lastNodes > hard && !scrollOnly ? entry.lastTakeAt + DEGRADED_INTERVAL_MS - now : 0);
     if (wait > 0) { later(out, now + wait); continue; }

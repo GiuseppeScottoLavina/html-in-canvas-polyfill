@@ -5,6 +5,7 @@
 
 import { BUS } from '../contracts/events.js';
 import { isLayerElement, nativeDom } from './drawables.js';
+import { currentEngine } from '../util/engine.js';
 import { isOwnedSheet, markOwnedSheet } from './geometry-sheet.js';
 import { compoundSpec, hasScope, padReplacement, replaceScope, rewriteSelectorForCanvas, scopeOf } from '../util/selector-rewrite.js';
 
@@ -323,6 +324,8 @@ function createMirror(env, mounted, matches) {
   const sheets = new Map();
   /** @type {Map<Document|ShadowRoot, string>} what each sheet holds: writing the same text again restyles the page for nothing */
   const written = new Map();
+  /** @type {Map<Document|ShadowRoot, CSSStyleSheet[]>} */
+  const more = new Map();
   /**
    * The rules made for each canvas, with the attribute names in the compounds tested on it and the sheets they were made from: a canvas that comes, goes or changes a class
    * costs its own rules, not those of every other canvas of the page (2-5 ms per build in Safari on an iPad Pro, 45 ms for 2,900 rules).
@@ -371,6 +374,14 @@ function createMirror(env, mounted, matches) {
     return css;
   }
 
+  /** The sheets of the canvases that came after the last whole write, gone with the next one. @param {Document|ShadowRoot} root */
+  function dropMore(root) {
+    const old = more.get(root);
+    if (!old) return;
+    more.delete(root);
+    root.adoptedStyleSheets = root.adoptedStyleSheets.filter((s) => !old.includes(s));
+  }
+
   function rebuild() {
     const records = mounted();
     for (const root of new Set([...sheets.keys(), ...records.map((r) => r.root)])) {
@@ -385,7 +396,16 @@ function createMirror(env, mounted, matches) {
         sheets.set(root, sheet);
         root.adoptedStyleSheets = [...root.adoptedStyleSheets, sheet];
       }
-      if (written.get(root) !== css) {
+      const was = written.get(root);
+      if (was && css.startsWith(`${was}\n`) && currentEngine().engine === 'webkit') {
+        // canvases that come add their rules in a sheet of their own: WebKit restyles the whole document for a sheet written again, not for one pushed at the end
+        const added = markOwnedSheet(new (/** @type {any} */ (env.window)).CSSStyleSheet());
+        added.replaceSync(css.slice(was.length + 1));
+        more.set(root, [...(more.get(root) ?? []), added]);
+        root.adoptedStyleSheets.push(added);
+        written.set(root, css);
+      } else if (was !== css) {
+        dropMore(root);
         sheet.replaceSync(css);
         written.set(root, css);
       }
@@ -395,6 +415,7 @@ function createMirror(env, mounted, matches) {
 
   /** @param {Document|ShadowRoot} root @param {CSSStyleSheet} sheet */
   function dropSheet(root, sheet) {
+    dropMore(root);
     root.adoptedStyleSheets = root.adoptedStyleSheets.filter((s) => s !== sheet);
     sheets.delete(root);
     written.delete(root);
