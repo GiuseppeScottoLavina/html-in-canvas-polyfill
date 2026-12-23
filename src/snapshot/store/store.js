@@ -1201,7 +1201,7 @@ export function createSnapshotStore(env, capture, extras = {}) {
       const entry = entries.get(drawable);
       if (entry && extras.scrollPlan) compositor.prepare(entry, scroller);
     },
-    scrollWarm(record) {
+    scrollWarm(record, hidden) {
       if (!extras.scrollPlan) return false;
       const win = env.window;
       let queued = false;
@@ -1215,7 +1215,7 @@ export function createSnapshotStore(env, capture, extras = {}) {
           if (h.scrollHeight <= h.clientHeight + 1 && h.scrollWidth <= h.clientWidth + 1) continue;
           // the plan composes a port that lies wholly in the viewport (scroll-pages.js): one that does not would be refused
           const r = el.getBoundingClientRect();
-          if (r.width < 1 || r.height < 1 || r.left < 0 || r.top < 0 || r.right > win.innerWidth || r.bottom > win.innerHeight) continue;
+          if (r.width < 1 || r.height < 1 || r.left < 0 || r.top < 0 || r.right > win.innerWidth || r.bottom > win.innerHeight) { hidden?.(el); continue; }
           seen.push([el, r.width * r.height]);
         }
         // the largest first, as many as the compositor keeps caches per drawable

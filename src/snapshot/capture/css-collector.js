@@ -8,7 +8,7 @@ import { inlineCssUrls, resolveResource } from './inline-resources.js';
 import { engineSkins } from './engine-skins.js';
 import { markOwnedSheet, scratchSheet } from '../../util/owned-sheets.js';
 import {
-  detectPseudos, dropUnclonableSelectors, hoverScope, selectorTokens, parseRules, rewriteLinkPseudos, rewriteCanvasSelectors, rewriteHasPseudos, rewriteHostSelectors, rewriteInteractionPseudos, rewriteRootSelectors, rewriteViewportUnits, serializeRules,
+  detectPseudos, dropUnclonableSelectors, pointerScope, selectorTokens, parseRules, rewriteLinkPseudos, rewriteCanvasSelectors, rewriteHasPseudos, rewriteHostSelectors, rewriteInteractionPseudos, rewriteRootSelectors, rewriteViewportUnits, serializeRules,
 } from './css-rewrite.js';
 
 /** @typedef {import('../../contracts/types.js').CanvasRecord} CanvasRecord */
@@ -113,9 +113,9 @@ function sourceRules(text) {
 }
 
 /** @param {CssBundle['pseudo']} pseudo @param {string} css @returns {CssBundle['pseudo']} with the neutral :hover selectors (computed once per bundle, i.e. per stylesheet change) */
-const withHoverScope = (pseudo, css) => {
-  const scope = pseudo.hover ? hoverScope(css) : [];
-  return { ...pseudo, hoverScope: scope && scope.map((sel) => ({ sel, ...selectorTokens(sel) })) };
+const withScopes = (pseudo, css) => {
+  const scope = (/** @type {'hover'|'active'} */ state) => (pseudo[state] ? pointerScope(css, state)?.map((e) => ({ ...e, ...selectorTokens(e.sel) })) ?? null : []);
+  return { ...pseudo, hoverScope: scope('hover'), activeScope: scope('active') };
 };
 
 /**
@@ -143,7 +143,7 @@ export function createCssCollector(env) {
       // :has() first: its arguments are kept as written, for the live elements the clone builder asks
       const marked = rewriteHasPseudos(text);
       const css = dropUnclonableSelectors(rewriteLinkPseudos(rewriteInteractionPseudos(rewriteRootSelectors(rewriteViewportUnits(marked.css, { width, height })))));
-      prepared = { text, width, height, css, has: marked.has, hasOn: marked.hasOn, pseudo: withHoverScope(detectPseudos(text), text) };
+      prepared = { text, width, height, css, has: marked.has, hasOn: marked.hasOn, pseudo: withScopes(detectPseudos(text), text) };
     }
     return prepared;
   };

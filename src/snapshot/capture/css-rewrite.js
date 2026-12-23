@@ -324,9 +324,11 @@ export function detectPseudos(css) {
 const UNSCOPED_COMBINATOR = /[+~&]/;
 /** structural, scoping and shadow pseudos: the match depends on the tree outside the drawn subtree, which nothing observes, or on a scope */
 const UNSCOPED_PSEUDO = /:(?:has|nth-[\w-]+|first-child|last-child|only-child|first-of-type|last-of-type|only-of-type|empty|host|host-context|scope)(?![\w-])|::(?:slotted|part)\b/i;
-const HOVER_ALL = /(?<![\\:]):hover(?![\w-])/g;
 /** pseudo-elements, dropped from the neutral form (querySelector matches elements) */
 const PSEUDO_ELEMENT = /::[\w-]+(?:\([^()]*\))?|:(?:before|after|first-line|first-letter)(?![\w-])/gi;
+
+/** strings, escapes and attribute selectors hold no combinator and no pseudo-class: masked at the same length, so that matches index `sel` @param {string} sel */
+const masked = (sel) => sel.replace(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\\./g, (m) => '_'.repeat(m.length)).replace(/\[[^\]]*\]/g, (m) => '_'.repeat(m.length));
 
 /**
  * PURE. `sel` with every pseudo-class replaced by `:is(*)`, except a :not() / :is() / :where() of plain tokens (types, classes, ids, attributes), so that it matches in
@@ -336,8 +338,7 @@ const PSEUDO_ELEMENT = /::[\w-]+(?:\([^()]*\))?|:(?:before|after|first-line|firs
  * @param {string} sel @returns {string}
  */
 function anyState(sel) {
-  // strings, escapes and attribute selectors hold no pseudo-class: masked at the same length, so that the matches index `sel`
-  const mask = sel.replace(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\\./g, (m) => '_'.repeat(m.length)).replace(/\[[^\]]*\]/g, (m) => '_'.repeat(m.length));
+  const mask = masked(sel);
   let out = '';
   let from = 0;
   for (const m of mask.matchAll(/(?<!:):([\w-]+)(\()?/g)) {
@@ -350,45 +351,62 @@ function anyState(sel) {
   return out + sel.slice(from);
 }
 
+/** @typedef {'hover'|'active'} PointerState  the pseudo-classes a pointer sets */
+/** @type {Record<PointerState, RegExp>} */
+const STATE = { hover: /(?<![\\:]):hover(?![\w-])/g, active: /(?<![\\:]):active(?![\w-])/g };
+/** @param {PointerState} state @param {string} text @returns {number} */
+const uses = (state, text) => (text.match(STATE[state]) ?? []).length;
+
 /**
- * PURE. The :hover rules of `css` as NEUTRAL selectors: each complex selector that has :hover, with every :hover replaced by `:is(*)`, every other pseudo-class made
- * state-free (anyState) and its pseudo-elements dropped, so that it matches every element the rule styles in some hover state and in any other state. The interaction
- * tracker counts a hover change in a drawn source only when one of them matches the drawable or an element inside it; the ancestors outside it are part of the match (`body:hover .x` gives `body:is(*) .x`, which counts for an `.x` inside).
- * null when some :hover rule cannot be scoped that way, and then every hover change counts (the conservative answer): a :hover inside a functional pseudo-class
+ * PURE. The :hover (or :active) rules of `css` as NEUTRAL selectors: each complex selector that has the pseudo-class, with every pseudo-class made state-free (anyState)
+ * and its pseudo-elements dropped, so that `sel` matches every element the rule styles in some hover state and in any other state. The interaction tracker counts a
+ * change in a drawn source only when one of them matches the drawable or an element inside it; the ancestors outside it are part of the match (`body:hover .x` gives
+ * `body:is(*) .x`, which counts for an `.x` inside). `on`: the same selector up to each compound that has the pseudo-class, a list that matches every element whose
+ * state the rule looks at (`.row:hover .b` gives `.row:is(*)`): a change of elements that match none of them changes no style.
+ * null when some rule cannot be scoped that way, and then every change counts (the conservative answer): the pseudo-class inside a functional one
  * (`:not(:hover)`, `:is(a:hover, b)`, `:has(:hover)`), a sibling combinator, a structural pseudo-class (it depends on siblings outside the subtree, which no observer
- * watches), `:host`, `:scope`, `::slotted`, `::part`, a :hover rule with nested rules or nested in one, a :hover rule in `@scope`, or :hover in an unknown at-rule.
- * @param {string} css
- * @returns {string[]|null}
+ * watches), `:host`, `:scope`, `::slotted`, `::part`, a rule with nested rules or nested in one, a rule in `@scope`, or in an unknown at-rule.
+ * @param {string} css @param {PointerState} state
+ * @returns {{sel: string, on: string}[]|null}
  */
-export function hoverScope(css) {
-  /** @type {string[]} */
-  const out = [];
-  /** @param {string} sel @returns {boolean} the selector could be made neutral (pushed to `out`) */
+export function pointerScope(css, state) {
+  /** @type {Map<string, {sel: string, on: string}>} */
+  const out = new Map();
+  const free = (/** @type {string} */ sel) => anyState(mapUnprotected(sel, (chunk) => chunk.replace(PSEUDO_ELEMENT, '')).trim());
+  /** @param {string} sel @returns {boolean} the selector could be made neutral (added to `out`) */
   const neutral = (sel) => {
-    // strings, escapes and attribute selectors cannot hold a combinator or a pseudo-class
-    const bare = sel.replace(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/g, '""').replace(/\\./g, '_').replace(/\[[^\]]*\]/g, '[]');
-    if (UNSCOPED_COMBINATOR.test(bare) || UNSCOPED_PSEUDO.test(bare)) return false;
-    let top = bare;
-    for (let prev = ''; prev !== top;) { prev = top; top = top.replace(/\([^()]*\)/g, '()'); }
-    // a :hover inside an argument (`:not(:hover)`) cannot be replaced by "any state"
-    if ((top.match(HOVER_ALL) ?? []).length !== (bare.match(HOVER_ALL) ?? []).length) return false;
-    const n = anyState(mapUnprotected(sel, (chunk) => chunk.replace(HOVER_ALL, ':is(*)').replace(PSEUDO_ELEMENT, '')).trim());
-    if (n) out.push(n);
+    const mask = masked(sel);
+    if (UNSCOPED_COMBINATOR.test(mask) || UNSCOPED_PSEUDO.test(mask)) return false;
+    /** @type {string[]} */
+    const on = [];
+    for (const m of mask.matchAll(STATE[state])) {
+      let depth = 0;
+      for (let i = 0; i < m.index; i++) depth += mask[i] === '(' ? 1 : mask[i] === ')' ? -1 : 0;
+      // inside an argument (`:not(:hover)`) it cannot be replaced by "any state"
+      if (depth) return false;
+      let end = m.index;
+      for (; end < mask.length && (depth || !/[\s>]/.test(mask[end])); end++) depth += mask[end] === '(' ? 1 : mask[end] === ')' ? -1 : 0;
+      on.push(free(sel.slice(0, end)));
+    }
+    // only in a string or an attribute test
+    if (!on.length) return true;
+    const n = free(sel);
+    if (n) out.set(n + '|' + on, { sel: n, on: on.join(',') });
     return !!n;
   };
-  /** @param {RuleNode[]} nodes @param {boolean} nested @param {boolean} scoped @returns {boolean} false: some :hover rule cannot be scoped */
+  /** @param {RuleNode[]} nodes @param {boolean} nested @param {boolean} scoped @returns {boolean} false: some rule cannot be scoped */
   const walk = (nodes, nested, scoped) => nodes.every((r) => {
     if (r.k === 'group') return walk(/** @type {RuleNode[]} */ (r.kids), nested, scoped || atName(r.pre) === 'scope');
-    if (r.k === 'opaque') return !HOVER.test(r.pre) && !HOVER.test(r.body);
+    if (r.k === 'opaque') return !uses(state, r.pre) && !uses(state, r.body);
     if (r.k !== 'style') return true;
     const kids = r.body.includes('{') ? parseRules(r.body).filter((d) => d.k !== 'stmt') : [];
-    if (HOVER.test(r.pre)) {
+    if (uses(state, r.pre)) {
       if (nested || scoped || kids.length) return false;
-      if (!splitSelectorList(r.pre.trim()).every((sel) => !HOVER.test(sel) || neutral(sel))) return false;
+      if (!splitSelectorList(r.pre.trim()).every((sel) => !uses(state, sel) || neutral(sel))) return false;
     }
     return walk(kids, true, scoped);
   });
-  return walk(parseRules(css), false, false) ? [...new Set(out)] : null;
+  return walk(parseRules(css), false, false) ? [...out.values()] : null;
 }
 const IDENT_RE = /^(?:[\w-]|[^\x00-\x7f]|\\(?:[0-9a-fA-F]{1,6}\s?|[^\n]))+/;
 /** @param {string} ident @returns {string} CSS identifier with its escapes resolved */
