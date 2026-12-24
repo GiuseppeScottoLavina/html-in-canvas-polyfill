@@ -4,6 +4,8 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [1.1.11] - 2026-12-24
+
 Safari on iPadOS: controls with the system look are drawn pressed as Safari draws them. No API change.
 
 ### Fixed
