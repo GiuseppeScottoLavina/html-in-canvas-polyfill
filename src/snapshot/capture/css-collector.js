@@ -6,7 +6,7 @@
 import { BUS } from '../../contracts/events.js';
 import { inlineCssUrls, resolveResource } from './inline-resources.js';
 import { engineSkins } from './engine-skins.js';
-import { markOwnedSheet, scratchSheet } from '../../util/owned-sheets.js';
+import { isOwnedSheet, markOwnedSheet, scratchSheet } from '../../util/owned-sheets.js';
 import {
   detectPseudos, dropUnclonableSelectors, pointerScope, selectorTokens, parseRules, rewriteLinkPseudos, rewriteCanvasSelectors, rewriteHasPseudos, rewriteHostSelectors, rewriteInteractionPseudos, rewriteRootSelectors, rewriteViewportUnits, serializeRules,
 } from './css-rewrite.js';
@@ -163,10 +163,14 @@ export function createCssCollector(env) {
 
   /** @param {CSSStyleSheet} sheet @returns {boolean} the polyfill's own layer/geometry sheet */
   const isOwnSheet = (sheet) => {
+    if (isOwnedSheet(sheet)) return true;
     const owner = /** @type {Element|null} */ (sheet.ownerNode);
     if (owner) return env.isManagedLayerNode(owner);
     try { return /hic-layer|\[data-hic/.test(sheet.cssRules[0]?.cssText ?? ''); } catch { return false; }
   };
+
+  /** The polyfill adopts sheets for every canvas that comes: counted, each new canvas had the CSS of all the others collected again. @returns {number} */
+  const authorAdopted = () => Array.from(doc.adoptedStyleSheets).filter((s) => !isOwnSheet(s)).length;
 
   /** sourceRules of the texts seen in the last bundle builds (a sheet's text is parsed again only when it changed) @type {Map<string, Map<string, string>>} */
   const sources = new Map();
@@ -274,7 +278,7 @@ export function createCssCollector(env) {
   return {
     bundle(record, resources) {
       if (!watched.has(resources)) { watched.add(resources); resources.onReady(() => { ready++; }); }
-      const key = [epoch, ready, record.id, win.innerWidth, win.innerHeight, win.devicePixelRatio, canvasIdentity(record.canvas), dark.matches ? 'd' : 'l', reduced.matches ? 'r' : 'n', doc.styleSheets.length, doc.adoptedStyleSheets.length,
+      const key = [epoch, ready, record.id, win.innerWidth, win.innerHeight, win.devicePixelRatio, canvasIdentity(record.canvas), dark.matches ? 'd' : 'l', reduced.matches ? 'r' : 'n', doc.styleSheets.length, authorAdopted(),
         record.root === doc ? '' : 'shadow', engineCss() ? 'e' : ''].join('|');
       const hit = cache.get(record.id);
       if (hit && hit.key === key) return hit.bundle;

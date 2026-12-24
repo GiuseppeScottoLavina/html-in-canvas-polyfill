@@ -115,6 +115,7 @@ const LAND_DEVS = 2;
  * @property {Element|null} ovOk  the field whose last overlay was painted (its snapshot may wait for a typing pause)
  * @property {boolean} ovDeferred  the pending overlay request deferred the field's snapshot (a failure must damage it)
  * @property {number} caretLiveAt  performance.now() of the last live caret measurement (caretNow): tiles built before it do not replace that caret
+ * @property {number} caretWait  until when (env.now()) the caret of a new focus waits for its tile; 0: it does not
  * @property {Element|null|undefined} caretAsk  store.caretNow: undefined = nothing asked; null = drop the caret; an element = measure its caret at the next commit
  * @property {string} blend  computed mix-blend-mode of the drawable, read with its transform-origin when a build starts (SnapshotVersion.blend)
  * @property {string} backdrop  its computed backdrop-filter, read at the same time (SnapshotVersion.backdrop)

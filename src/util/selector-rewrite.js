@@ -356,7 +356,7 @@ export function hasTokens(el, has, on = []) {
       }
       if (!ok) continue;
     }
-    if (hasOne(el, has[i])) out += `${out ? ' ' : ''}h${i}`;
+    if (hasAnswer(el, has[i])) out += `${out ? ' ' : ''}h${i}`;
   }
   return out;
 }
@@ -367,7 +367,7 @@ export function hasTokens(el, has, on = []) {
  * 6.5 times faster on a page of 2000 elements (Chrome stable, 2026-12-22).
  * @param {Element} el @param {string} arg @returns {boolean}
  */
-function hasOne(el, arg) {
+export function hasAnswer(el, arg) {
   if (!/^[+~]|,|:scope/i.test(arg)) {
     try { return el.querySelector(`:scope ${arg}`) !== null; } catch { /* asked as :has() below */ }
   }

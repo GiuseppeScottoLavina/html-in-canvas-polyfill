@@ -9,10 +9,10 @@ import { INHERITED_PROPS } from '../../util/inherited-props.js';
 import { shadowRootOf } from '../../util/shadow-roots.js';
 import { inHeldLayer } from '../../util/held-layers.js';
 import { describeElement } from '../../util/describe-element.js';
-import { selectorTestsOf, touches } from './selector-tests.js';
-import { hasTokens } from '../../util/selector-rewrite.js';
+import { OWN_ATTRIBUTE, ownAttributeWrite, selectorTestsOf, touches, unchangedAttribute } from './selector-tests.js';
+import { hasWatch } from './has-watch.js';
 
-export { ancestorTokens } from './selector-tests.js';
+export { ancestorTokens, unchangedAttribute } from './selector-tests.js';
 
 /** @typedef {import('../../contracts/types.js').CanvasRecord} CanvasRecord */
 /** @typedef {import('../../contracts/types.js').DamageCause} DamageCause */
@@ -21,8 +21,6 @@ export { ancestorTokens } from './selector-tests.js';
 /** @typedef {import('../../contracts/types.js').DamageOrigin} DamageOrigin */
 /** @typedef {import('./selector-tests.js').SelectorPart} SelectorPart */
 
-/** Attributes the polyfill itself writes on author nodes. */
-const OWN_ATTRIBUTE = /^(data-hic-|aria-owns$)/;
 /**
  * Where a damage came from, for the drop log (SnapshotStats.drops): names only, never a value or a text.
  * @param {DamageOrigin['via']} via @param {MutationRecord} m @returns {DamageOrigin}
@@ -31,16 +29,6 @@ function originOf(via, m) {
   const t = m.target;
   const el = t.nodeType === 1 ? /** @type {Element} */ (t) : t.parentElement ?? /** @type {ShadowRoot} */ (/** @type {unknown} */ (t)).host ?? null;
   return { via, mutation: m.type, target: describeElement(el), ...(m.attributeName ? { attribute: m.attributeName } : {}) };
-}
-/**
- * An attribute written with the value it had: nothing to restyle or repaint (natively no style change follows either). DomLoom wrote `data-draws` again at every page
- * change, an ancestor of two canvases whose selectors test it, and both were built again. The MutationObservers here record old values; a record without one is kept.
- * @param {MutationRecord} m @returns {boolean}
- */
-export function unchangedAttribute(m) {
-  if (m.type !== 'attributes' || m.oldValue === null) return false;
-  const el = /** @type {Element} */ (m.target);
-  return m.oldValue === el.getAttributeNS(m.attributeNamespace, m.attributeName ?? '');
 }
 
 /** Attributes that decide which elements are drawables. */
@@ -411,12 +399,6 @@ function testsFor(env, roots) {
   return tests;
 }
 
-/** @param {MutationRecord} m @returns {boolean} an attribute the polyfill writes on author nodes (OWN_ATTRIBUTE, the ids it gives for aria-owns) */
-function ownAttributeWrite(m) {
-  const name = m.attributeName ?? '';
-  return OWN_ATTRIBUTE.test(name) || (name === 'id' && ((m.oldValue ?? '').startsWith(MARK.OWNS_ID_PREFIX) || /** @type {Element} */ (m.target).id.startsWith(MARK.OWNS_ID_PREFIX)));
-}
-
 /**
  * The clone carries attribute-only shells of the canvas's ancestors and the custom properties computed above it, so a class / data-theme / lang / style change on an ancestor (a theme toggle on <html>, a wrapper's
  * `--accent`) can change every tile of the canvas. One MutationObserver per canvas watches ONLY the attributes of the few ancestor elements (not their subtrees: idle cost is zero).
@@ -428,7 +410,8 @@ function ownAttributeWrite(m) {
  * The page around: when a selector depends on siblings or has :has() (SelectorPart.siblings), the clone carries stubs of the siblings of the canvas and of its ancestors,
  * whose attributes are watched the same way (`.panel.open + .stage .x`), and their `checked` (a `change` event). When a selector has :has(), the clone also marks each
  * shell and stub that the live element answers with a match (snapshot/capture/clone.js): after a change outside the drawables (an attribute other than `style`, an
- * element inserted or removed, a `change`, `input` or focus event) those answers are asked again, and another answer damages the canvas (`body:has(#dark:checked) .x`).
+ * element inserted or removed, a `change`, `input` or focus event) the answers it can turn are asked again (has-watch.js), and another answer damages the canvas
+ * (`body:has(#dark:checked) .x`).
  * A :has() that tests :hover is not asked again when the pointer moves, and changes inside shadow trees other than the document are not seen.
  * The chain is re-read whenever nodes were inserted or removed in a scope (BUS.TREE_CHANGED, from the registry), whatever the cause of the damage that comes with
  * the move: a move inside one task and a move of an ancestor leave the canvas active, and a canvas inserted again after a suspension resumes with `content-attr`
@@ -444,8 +427,6 @@ function watchAncestors(env, record) {
   /** @type {Element[]} the siblings of the canvas and of its ancestors, when the selectors depend on siblings */
   let siblings = [];
   let signature = styleSignature(record.canvas);
-  /** the :has() answers of the elements around the canvas */
-  let answers = '';
   const win = /** @type {Window & typeof globalThis} */ (env.window);
   const doc = env.document;
   const roots = () => [...new Set([doc, ...watched.map((el) => /** @type {Document|ShadowRoot} */ (el.getRootNode())), record.root])];
@@ -477,34 +458,15 @@ function watchAncestors(env, record) {
     }
     return out;
   };
-  const answersNow = () => {
-    const tests = testsFor(env, roots());
-    const has = tests?.has;
-    return has?.length ? [...watched, record.canvas, ...siblings].map((el) => hasTokens(el, has, tests?.hasOn)).join('|') : '';
-  };
-  let pending = false;
-  const check = () => {
-    pending = false;
-    if (record.state !== 'active') return;
-    const next = answersNow();
-    if (next === answers) return;
-    answers = next;
-    env.scheduler.damage(record, 'mutation', null, null, false, { via: 'context' });
-  };
-  const soon = () => { if (!pending) { pending = true; queueMicrotask(check); } };
-  /** @param {Node} n @returns {boolean} an author element (not one of the polyfill's) */
-  const authored = (n) => n.nodeType === 1 && !env.isManagedLayerNode(/** @type {Element} */ (n));
-  /** @param {MutationRecord} m @returns {boolean} a change outside the drawables of this canvas that can turn a :has() answer */
-  const remoteChange = (m) => {
-    if (record.layer?.element.contains(m.target)) return false;
-    if (m.type === 'childList') return [...Array.from(m.addedNodes), ...Array.from(m.removedNodes)].some(authored);
-    return m.attributeName !== 'style' && authored(m.target) && !ownAttributeWrite(m) && !unchangedAttribute(m);
-  };
-  const remote = new win.MutationObserver((records) => { if (records.some(remoteChange)) soon(); });
+  /** the :has() answers of the elements around the canvas (has-watch.js) */
+  const has = hasWatch(env)({
+    record, tests: () => testsFor(env, roots()), elements: () => [...watched, record.canvas, ...siblings], plain: () => roots().length === 1,
+    turned: () => env.scheduler.damage(record, 'mutation', null, null, false, { via: 'context' }),
+  });
   /** @param {Event} e */
   const onEvent = (e) => {
     if (e.type === 'change' && siblings.includes(/** @type {Element} */ (e.target))) env.scheduler.damage(record, 'mutation', null, null, false, { via: 'context', target: describeElement(/** @type {Element} */ (e.target)) });
-    else if (answers) soon();
+    else has.event();
   };
   const EVENTS = ['change', 'input', 'focusin', 'focusout'];
   let armed = false;
@@ -512,13 +474,10 @@ function watchAncestors(env, record) {
   const refresh = () => {
     const nextSiblings = siblingsOf(watched);
     if (nextSiblings.length !== siblings.length || nextSiblings.some((el, i) => el !== siblings[i])) { mo.disconnect(); siblings = nextSiblings; observe(); }
-    const has = !!testsFor(env, roots())?.has.length;
-    if (has) remote.observe(doc, { attributes: true, attributeOldValue: true, childList: true, subtree: true });
-    else remote.disconnect();
-    const want = has || siblings.length > 0;
+    const want = !!testsFor(env, roots())?.has.length || siblings.length > 0;
     if (want !== armed) for (const type of EVENTS) (want ? doc.addEventListener : doc.removeEventListener).call(doc, type, onEvent, true);
     armed = want;
-    answers = answersNow();
+    has.reset();
   };
 
   /** @param {boolean} restyle re-read the inherited-style signature even when the chain is the same (forced damage: the whole content is redone) */
@@ -533,7 +492,7 @@ function watchAncestors(env, record) {
     watched = next;
     siblings = nextSiblings;
     observe();
-    answers = answersNow();
+    has.reset();
     if (record.state === 'active') env.scheduler.damage(record, 'mutation', null, null);
   }
   watched = ancestorsOf(record.canvas);
@@ -550,7 +509,7 @@ function watchAncestors(env, record) {
   });
   const offTree = env.bus.on(BUS.TREE_CHANGED, () => { if (record.state === 'active') sync(false); });
   return () => {
-    offDamage(); offTree(); mo.disconnect(); remote.disconnect(); win.clearTimeout(reread);
+    offDamage(); offTree(); mo.disconnect(); has.leave(); win.clearTimeout(reread);
     if (armed) for (const type of EVENTS) doc.removeEventListener(type, onEvent, true);
     watched = []; siblings = [];
   };

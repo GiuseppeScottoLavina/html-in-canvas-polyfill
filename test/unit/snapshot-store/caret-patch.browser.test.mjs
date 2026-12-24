@@ -152,3 +152,16 @@ test('keep: a caret shown from the kept line is lifted right, also after somethi
     assert.ok(samePixels(allPixels(clean), allPixels(s)), 'and the new pixels further along the line');
   }
 });
+
+test('keep: a tile over another line replaces the pixels kept for the line the caret left; holds() tells which are kept', () => {
+  const s = patterned();
+  const before = allPixels(s);
+  const p = createCaretPatch();
+  p.keep(patterned(), { x: 0, y: 0, width: 60, height: 40 }, { x: 20, y: 2, width: 2, height: 8 });
+  assert.deepEqual([p.holds({ x: 40, y: 2, width: 2, height: 8 }), p.holds(rect)], [true, false]);
+  p.keep(patterned(), { x: 0, y: 0, width: 60, height: 40 }, rect);
+  assert.deepEqual([p.holds({ x: 40, y: 2, width: 2, height: 8 }), p.holds(rect)], [false, true]);
+  p.show(s, rect, 'rgb(255,0,0)');
+  p.hide(s);
+  assert.ok(samePixels(before, allPixels(s)));
+});

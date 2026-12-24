@@ -4,6 +4,16 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [1.1.12] - 2026-12-24
+
+Pages with several canvases, and Safari: three costs that DomLoom measured on an iPad. No API change. The figures are of DomLoom's demo and guide on an iPad Pro 11" (M1), Safari, 1.1.11 and then this version.
+
+### Changed
+
+- A page with `:has()` rules asks for its answers once for all its canvases, and a change asks again only those it can turn (an attribute, the arguments that test it and those with a state such as `:checked`). Every canvas asked all of them at every change of the page. One second of dragging a splitter: about 20,000 questions, now 1,600. The second key typed in a guide page with ten canvases: 83 ms in frames over 24 ms, now 0.
+- A canvas that a page adds no longer has the CSS of the other canvases collected again: the sheets that the polyfill adopts for it are not counted as the page's.
+- Safari: the first focus of a field no longer reads the drawn surface to save the pixels under the caret (the next upload to the GPU waited for that read). The caret comes with the tile that the focus asks for, 4 to 20 ms later than before; if that tile does not come within 100 ms, the caret is shown as before. Longest frame at the first focus of three fields: 48 to 63 ms, now 36 to 41 ms.
+
 ## [1.1.11] - 2026-12-24
 
 Safari on iPadOS: controls with the system look are drawn pressed as Safari draws them. No API change.
