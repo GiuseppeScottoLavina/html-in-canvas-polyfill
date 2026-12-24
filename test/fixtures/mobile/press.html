@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mobile fixture: pressed controls</title>
+<!-- The mobile gate's `press` scenario (test/mobile/scenarios.mjs): which presses rebuild the drawable in WebKit. The page's own :active rules match #rule only
+     (and .elsewhere, outside the canvas). ?mode=ref|poly&bundle=... (shared/boot.js) -->
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: #fff; font: 14px/1.4 system-ui, -apple-system, sans-serif; }
+  #hic-surface { display: block; width: 340px; height: 320px; }
+  #root { width: 340px; height: 320px; padding: 12px; background: #fff; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; align-items: center; justify-items: start; }
+  #full, #rule { padding: 8px 14px; border: 0; border-radius: 8px; background: #246; color: #fff; }
+  #colour { background-color: #cde; }
+  #rule:active { background: #e00; }
+  .elsewhere:active { color: red; }
+</style></head>
+<body>
+<canvas id="hic-surface" content="drawable" aria-label="Pressed controls fixture">
+  <div id="root" drawable>
+    <button type="button" id="full">Restyled</button><button type="button" id="colour">Colour only</button>
+    <button type="button" id="plain">Plain</button><button type="button" id="rule">With a rule</button>
+    <input type="checkbox" id="check" aria-label="check"><input type="radio" id="radio" aria-label="radio">
+    <input type="range" id="range" aria-label="range">
+  </div>
+</canvas>
+<button type="button" class="elsewhere">Outside</button>
+<script src="/test/fixtures/shared/boot.js"></script>
+</body></html>

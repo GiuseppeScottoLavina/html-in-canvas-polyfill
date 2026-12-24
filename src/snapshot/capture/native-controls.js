@@ -10,7 +10,7 @@
 
 import { appendInlineStyle } from './inline-style.js';
 import { currentEngine } from '../../util/engine.js';
-import { pressOnThumb } from '../../util/native-states.js';
+import { noteSteady, pressOnThumb } from '../../util/native-states.js';
 import { accentPalette, geckoArrow, geckoBoxSkin, geckoDisabledBorder, geckoListboxBar, geckoListboxThumb, geckoProgressSkin, geckoRangeSkin, geckoToggleSkin } from './gecko-skins.js';
 import { usedColorScheme } from './color-scheme.js';
 import { declaredWidth } from './webkit-caret.js';
@@ -166,12 +166,13 @@ function uaLook(src, cs, pseudo = '') {
   return look;
 }
 
-/** @type {WeakMap<Element, boolean>} the authored-look verdict of a control taken while it was neither hovered nor pressed */
+/** @type {WeakMap<Element, boolean>} the authored-look verdict of a control taken at rest (see authoredLook) */
 const idleVerdicts = new WeakMap();
 
 /**
  * Did the author restyle the control's border / background? Compared with a hidden UA probe, which is never hovered or pressed: Gecko's UA sheet itself recolours a hovered or
- * pressed button (-moz-buttonhoverface), so in those states the verdict taken at rest is reused (without one, colours are left out of the comparison).
+ * pressed button (-moz-buttonhoverface), so in those states the verdict taken at rest is reused (without one, colours are left out of the comparison). WebKit's UA sheet has no
+ * hover look, and a tapped control stays :hover on a touch device: there only the press counts as a state.
  * @param {Element} src @param {CSSStyleDeclaration} cs @returns {boolean}
  */
 function authoredLook(src, cs) {
@@ -184,7 +185,7 @@ function authoredLook(src, cs) {
     parts[4] = ua.split('|')[4];
     live = parts.join('|');
   }
-  if (src.matches(':hover') || src.matches(':active')) {
+  if (src.matches(':active') || (currentEngine().engine !== 'webkit' && src.matches(':hover'))) {
     const known = idleVerdicts.get(src);
     if (known !== undefined) return known;
     const shape = (/** @type {string} */ look) => look.split('|').filter((_, i) => i !== 5 && i !== 7).join('|');
@@ -436,7 +437,11 @@ export function paintNativeControl(src, clone, known) {
   if (kind === 'file') return engine === 'webkit' && fileButton(src, clone, cs);
   const box = borderBox(cs, /** @type {HTMLElement} */ (src));
   if (!(box.w > 0 && box.h > 0)) return false;
-  if (cs.appearance === 'none' || (DEVOLVABLE.has(kind) && authoredLook(src, cs))) return cssControl(src, clone, cs, kind, box, engine);
+  const authored = cs.appearance === 'none' || (DEVOLVABLE.has(kind) && authoredLook(src, cs));
+  // does a press repaint it (themedStateChange)? Measured: an authored button keeps its pixels, except on macOS where it kept the UA border (`button:active` turns outset into
+  // inset); a range keeps its native thumb even with appearance:none
+  if (engine === 'webkit' && !src.matches(':active')) noteSteady(src, authored && kind !== 'range' && (currentEngine().os === 'ios' || !cs.borderStyle.includes('outset')));
+  if (authored) return cssControl(src, clone, cs, kind, box, engine);
   return engine === 'gecko' ? paintGecko(src, clone, cs, kind, box) : paintWebkit(src, clone, cs, kind, box);
 }
 

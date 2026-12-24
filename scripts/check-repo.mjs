@@ -276,7 +276,9 @@ if (!docsOnly) {
   //   store/scroll-compose.js), an element of the page above the canvas looked through by the planner's hit test (scroll-pages.js shows)
   // 19305 -> 19341 (2026-12-23, measured 19,341, +36, a fix, by the maintainer's rule): :active rules scoped as :hover ones (capture/css-rewrite.js,
   //   observers/interaction-tracker.js), scrollers brought into view planned ahead (observers/scroll-observer.js), the rubber band composed (store/scroll-compose.js)
-  if (total > 19341) problems.push(`G-size: core is ${total} code lines (> 19341)`);
+  // 19341 -> 19346 (2026-12-24, measured 19,346, +5, a fix, by the maintainer's rule): a press on a button the author restyled rebuilds nothing in Safari (util/native-states.js
+  //   noteSteady, capture/native-controls.js)
+  if (total > 19346) problems.push(`G-size: core is ${total} code lines (> 19346)`);
   console.log(`checked ${files.length} files, ${total} code lines (comments and blanks not counted)`);
 
   // G-plugins: every folder of plugins/ (the template included, the shared test kit excluded) satisfies the folder contract of plugins/README.md

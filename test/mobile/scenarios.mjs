@@ -573,5 +573,38 @@ export async function nativeFirst(ctx) {
   ctx.numbers.nativeFirst = numbers;
 }
 
-export const SCENARIOS = { gate, nativeFirst, explainer, form, moved, touchScroll, scrollCompose, rotation, keyboard, selection, controls };
-export const CONTROL_CLASSES = { gate: [], nativeFirst: ['pixel', 'hit', 'typing'], explainer: ['pixel', 'hit', 'typing'], form: ['pixel', 'hit'], moved: ['hit'], touchScroll: ['scroll'], scrollCompose: ['grid', 'corner', 'empty'], rotation: ['hit'], keyboard: ['hit'], selection: ['hit'], controls: ['control-look'], unsupported: ['refusal'] };
+/**
+ * Which presses rebuild the drawable in WebKit, with a trusted touch held on each control: none for a button the author restyled (the first press after load, and one whose
+ * only difference is its colours), the press and the release for the system look and for a button an :active rule matches, whose colour shows while it is held.
+ */
+export async function press(ctx) {
+  const { s } = ctx;
+  if (ctx.platform !== 'ios') { ctx.check('press: WebKit only (Chrome has no pressed look of its own for the polyfill to follow)', true, null, 'n/a'); return; }
+  const state = (id) => s.evaluate(`(() => { const c = document.querySelector('#hic-surface'), r = c.getBoundingClientRect(), e = document.getElementById('${id}'), b = e.getBoundingClientRect(), k = c.width / r.width;
+    const d = c.getContext('2d').getImageData(Math.round((b.left - r.left + 6) * k), Math.round((b.top - r.top + b.height / 2) * k), 1, 1).data;
+    return { tiles: __HIC__.installed.report().canvases[0].stats.snapshot.tiles, px: [d[0], d[1], d[2]], active: e.matches(':active'), x: Math.round(b.left + b.width / 2), y: Math.round(b.top + b.height / 2) }; })()`);
+  const touch = (actions) => s.cmd('POST', '/actions', { actions: [{ type: 'pointer', id: 'finger', parameters: { pointerType: 'touch' }, actions }] }, { timeoutMs: 15000 });
+  const rows = {};
+  for (const ids of [['full', 'colour', 'plain', 'rule', 'check', 'radio', 'range'], ['colour']]) {
+    await s.navigate(url(ctx, '/test/fixtures/mobile/press.html', { bundle: ctx.bundle }));
+    await until(s, 'window.__HIC_FIXTURE && window.__HIC_FIXTURE.ready').catch(() => null); await sleep(800);
+    for (const id of ids) {
+      const rest = await state(id);
+      await touch([{ type: 'pointerMove', duration: 0, origin: 'viewport', x: rest.x, y: rest.y }, { type: 'pointerDown', button: 0 }, { type: 'pause', duration: 300 }]);
+      const held = await state(id);
+      await touch([{ type: 'pointerUp', button: 0 }, { type: 'pause', duration: 300 }]); await s.cmd('DELETE', '/actions');
+      const after = await state(id);
+      rows[rows[id] ? `${id}First` : id] = { press: held.tiles - rest.tiles, release: after.tiles - held.tiles, active: held.active, rest: rest.px, held: held.px, after: after.px };
+    }
+  }
+  await mode(ctx, 'press');
+  ctx.numbers.press = rows;
+  const steady = [rows.full, rows.colour, rows.colourFirst], themed = [rows.plain, rows.check, rows.radio, rows.range], red = (px) => px[0] > 200 && px[2] < 60;
+  ctx.check('press: a restyled button rebuilds nothing, on its first press after load too', steady.every((r) => r.press + r.release === 0), rows, 'surface');
+  ctx.check('press: a button, checkbox, radio and slider with the system look are rebuilt', themed.every((r) => r.press > 0 && r.release > 0), rows, 'press');
+  ctx.check('press: a matching :active rule shows while the finger is down and goes away', red(rows.rule.held) && !red(rows.rule.rest) && !red(rows.rule.after), rows.rule, 'press');
+  await noErrors(ctx, 'press');
+}
+
+export const SCENARIOS = { gate, nativeFirst, explainer, form, moved, touchScroll, scrollCompose, rotation, keyboard, selection, controls, press };
+export const CONTROL_CLASSES = { gate: [], nativeFirst: ['pixel', 'hit', 'typing'], explainer: ['pixel', 'hit', 'typing'], form: ['pixel', 'hit'], moved: ['hit'], touchScroll: ['scroll'], scrollCompose: ['grid', 'corner', 'empty'], rotation: ['hit'], keyboard: ['hit'], selection: ['hit'], controls: ['control-look'], press: ['press'], unsupported: ['refusal'] };
