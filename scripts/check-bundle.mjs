@@ -349,7 +349,8 @@ const LIMITS = {
   //   beside a full-width range out of its grid row in Safari and Firefox
   // 46.375 -> 46.625 KB, gzip 17.75 -> 17.875 KB (2026-12-24, measured 46,599 / 17,778): whether a press repaints a control in Safari is decided where the control is drawn
   //   (native-controls.js, native-states.js noteSteady); before it every press on a restyled button rebuilt its drawable twice
-  'hic-live-engines.iife.min.js': { target: 46.625 * KB, ceiling: 46.625 * KB, gzip: 17.875 * KB },
+  // 46.625 -> 46.75 KB (2026-12-24, measured 46,708 / 17,861): the pressed look of iPadOS controls (webkit-skins.js IOS_PRESSED)
+  'hic-live-engines.iife.min.js': { target: 46.75 * KB, ceiling: 46.75 * KB, gzip: 17.875 * KB },
   // WebGL / WebGPU element textures, outside the core; 16 -> 10.75 KB (2026-10-15, measured 10,469 / 4,015)
   // the worker side of an ElementImage posted to a dedicated worker (2026-10-22, measured 9,687 / 3,922); 10 -> 9.25 KB (2026-10-22, measured 9,215 / 3,790):
   //   OffscreenCanvas.getElementTransform removed

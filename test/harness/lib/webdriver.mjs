@@ -96,8 +96,15 @@ export class WdSession {
     throw new Error('viewport marker not found in the screenshot');
   }
 
+  /**
+   * Mobile Safari shows its "for Automation" banner 2.2 to 2.5 s after every load and moves the page down by it (innerHeight 748 -> 690 on an iPad Pro 11"): it cancels a
+   * touch that is down at that moment, with or without the polyfill (touchstart, then no focus and no click). A touch waits until the page is 3 s old.
+   */
+  async touchReady() { if (this.engine === 'ios') await this.evaluate('new Promise((ok) => setTimeout(() => ok(true), Math.max(0, 3000 - performance.now())))'); }
+
   /** Trusted touch tap at viewport CSS coordinates (pointerType touch). */
-  tap(x, y, { holdMs = 60 } = {}) {
+  async tap(x, y, { holdMs = 60 } = {}) {
+    await this.touchReady();
     return this.actions([{ type: 'pointer', id: 'finger', parameters: { pointerType: 'touch' }, actions: [
       { type: 'pointerMove', duration: 0, origin: 'viewport', x: Math.round(x), y: Math.round(y) }, { type: 'pointerDown', button: 0 }, { type: 'pause', duration: holdMs }, { type: 'pointerUp', button: 0 }] }]);
   }
@@ -106,7 +113,8 @@ export class WdSession {
   longPress(x, y, ms = 900) { return this.tap(x, y, { holdMs: ms }); }
 
   /** Trusted touch drag from (x1, y1) to (x2, y2) over `ms` (touch scroll when the start point is in a scroller). */
-  swipe(x1, y1, x2, y2, ms = 400) {
+  async swipe(x1, y1, x2, y2, ms = 400) {
+    await this.touchReady();
     // Mobile Safari's driver hangs on a pointerMove with a duration (measured on the iOS 26.4 simulator): the drag is a series of instant moves with pauses
     const steps = 12, moves = [];
     for (let i = 1; i <= steps; i++) moves.push({ type: 'pointerMove', duration: 0, origin: 'viewport', x: Math.round(x1 + ((x2 - x1) * i) / steps), y: Math.round(y1 + ((y2 - y1) * i) / steps) }, { type: 'pause', duration: Math.round(ms / steps) });

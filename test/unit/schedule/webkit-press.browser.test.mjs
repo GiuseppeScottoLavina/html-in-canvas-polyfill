@@ -47,12 +47,28 @@ test('an :active rule that matches repaints a restyled button all the same', (t)
   assert.equal(press(t, `<button class="b" style="${FULL}">x</button>`, { css: '.b:active{background:red!important}' }), 2);
 });
 
-test('toggles and sliders repaint, a slider also without its appearance (its thumb stays native); a toggle without it does not', (t) => {
-  for (const type of ['checkbox', 'radio', 'range']) assert.equal(press(t, `<input type="${type}">`), 2, type);
-  assert.equal(press(t, '<input type="range" style="appearance:none">'), 2, 'range, appearance:none');
+test('toggles repaint, one without its appearance does not; a slider, also without its appearance (its thumb stays native), only on macOS; a select and a date field only on iPadOS', (t) => {
+  for (const type of ['checkbox', 'radio']) assert.equal(press(t, `<input type="${type}">`), 2, type);
+  assert.equal(press(t, '<input type="range">'), IOS ? 0 : 2, 'range');
+  assert.equal(press(t, '<input type="range" style="appearance:none">'), IOS ? 0 : 2, 'range, appearance:none');
+  assert.equal(press(t, '<select><option>x</select>'), IOS ? 2 : 0, 'select');
+  assert.equal(press(t, '<input type="date">'), IOS ? 2 : 0, 'date');
   assert.equal(press(t, '<input type="checkbox" style="appearance:none;width:16px;height:16px">'), 0, 'checkbox, appearance:none');
 });
 
 test('the verdict follows the control: a button given back its system look repaints again once it is drawn', (t) => {
   assert.equal(press(t, `<button style="${FULL}">x</button>`, { before: (el) => { el.removeAttribute('style'); paintNativeControl(el, /** @type {Element} */ (el.cloneNode(true))); } }), 2);
+});
+
+test('a control is drawn pressed only while the tracker holds it: the :active of the mousedown iPadOS sends after a tap draws nothing', (t) => {
+  const rig = createRig({ html: '<div drawable id="d"><button>x</button></div>' });
+  const el = /** @type {HTMLElement} */ (rig.layerEl.querySelector('button'));
+  const real = el.matches.bind(el);
+  el.matches = (/** @type {string} */ q) => q === ':active' || real(q);
+  const draw = (/** @type {boolean} */ held) => { const c = /** @type {HTMLElement} */ (el.cloneNode(true)); paintNativeControl(el, c, undefined, held); return decodeURIComponent(c.getAttribute('style') ?? ''); };
+  const rest = (() => { const m = el.matches; el.matches = real; const s = draw(true); el.matches = m; return s; })();
+  assert.equal(draw(false), rest, 'not held');
+  assert.notEqual(draw(true), rest, 'held');
+  if (IOS) assert.ok(draw(true).includes(',0.75)'), 'at 75 % opacity');
+  t.cleanup(() => { rig.layerEl.remove(); });
 });

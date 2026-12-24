@@ -248,8 +248,8 @@ export function createInteractionTracker(env, capture) {
     if (used.length) publish(record, kind, [], kind === 'hover' && usage.hoverLayout === false ? [] : used, kind === 'hover' && usage.hoverLayout === false ? used : []);
     if (used.length < diff.length) {
       // the widget theme's own hover / pressed look (Gecko, WebKit pressed buttons) needs no author rule to change the pixels
-      const engine = currentEngine().engine;
-      const own = diff.filter((el) => !used.includes(el) && themedStateChange(el, kind, engine));
+      const { engine, os } = currentEngine();
+      const own = diff.filter((el) => !used.includes(el) && themedStateChange(el, kind, engine, os === 'ios'));
       if (own.length) publish(record, kind, own, []);
     }
   }

@@ -98,6 +98,12 @@ export function inactiveTints(p) {
  */
 export const pressedShade = (c, dark, k = 0.2) => over(dark ? [255, 255, 255, k] : [0, 0, 0, k], c);
 
+/**
+ * iPadOS draws a pressed button, select, date field, checkbox and radio with its fill and its rim at this opacity, over whatever lies behind; the text and the mark stay
+ * opaque (measured on an iPad Pro, Safari 27.3, light, dark and over a coloured page: fill 233 -> 238 on white, 201 on 102; accent 0,136,255 -> 64,166,255, dark 0,145,255 -> 0,109,191).
+ */
+export const IOS_PRESSED = 0.75;
+
 /** @param {Rgba} c @returns {string} */
 export const css = (c) => `rgba(${Math.round(c[0])},${Math.round(c[1])},${Math.round(c[2])},${+c[3].toFixed(3)})`;
 
@@ -131,6 +137,7 @@ const CHECK = 'M28.174 68.652C31.006 68.652 33.154 67.578 34.668 65.332L70.02 11
  * @property {Rgba} tint  the accent after tintWithContrast (inactive window: inactiveTints().fill)
  * @property {Rgba} [ink]  the mark colour (inactive window: the label colour), else white or black for the fill
  * @property {boolean} [pressed]
+ * @property {number} [fade]  opacity of the fill and the rim (IOS_PRESSED)
  */
 
 /**
@@ -148,9 +155,11 @@ export function toggleSkin(w, h, s, p) {
   if (s.pressed) bg = pressedShade(bg, p.dark);
   let ink = s.ink ?? foregroundOn(bg);
   if (s.disabled) { ink = alpha(ink, 0.5); bg = over(alpha(bg, 0.5), p.canvas); }
+  if (s.fade) bg = alpha(bg, s.fade);
   if (!on) {
     let border = s.disabled ? alpha(p.secondaryLabel, 0.5) : p.secondaryLabel;
     if (s.pressed) border = pressedShade(border, p.dark);
+    if (s.fade) border = alpha(border, s.fade);
     return svgDoc(w, h, rect(x, y, side, side, r, bg) + rect(x + 0.75, y + 0.75, side - 1.5, side - 1.5, Math.max(0, r - 0.75), [0, 0, 0, 0], ` fill-opacity="0" stroke="${css(border)}" stroke-width="1.5"`));
   }
   let mark;
