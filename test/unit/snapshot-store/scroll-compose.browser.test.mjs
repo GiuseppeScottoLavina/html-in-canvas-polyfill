@@ -318,18 +318,18 @@ function liveScroller(t, a) {
   return sc;
 }
 
-test('planned ahead (a touch-first device at rest): the scrollers a tile found get a plan and two pages, so the first step of the first gesture is composed', async (t) => {
+test('planned ahead (a touch-first device at rest): the scrollers a tile found get a plan and their pages, so the first step of the first gesture is composed', async (t) => {
   const rig = await makeRig(t, { scrollPlan: () => ({ frame: FRAME, port: FRAME, pinned: [], maxTop: 1000, scrollHeight: 1040 }) });
   const a = rig.add('a', 100, 60);
   const sc = liveScroller(t, a);
   rig.script.push({ color: 'red', scrollers: [sc] });
   await rig.build(a);
-  rig.script.push({ color: 'lime' }, { color: 'blue' });
+  rig.script.push({ color: 'lime' }, { color: 'blue' }, { color: 'red' });
   const calls = rig.calls.length;
   assert.equal(rig.store.scrollWarm(rig.record), true, 'the scroller the tile found is planned');
   assert.equal(rig.calls.length, calls, 'nothing is built inside the call: the plan and pages are side builds');
   rig.pump();
-  assert.equal(rig.calls.length - calls, 2, 'two pages, the one under the port and the next (AHEAD_PAGES)');
+  assert.deepEqual(rig.calls.slice(calls).map((c) => c.scroll.top), [0, 40, 80], 'the page under the port, the next, and the one the first scroll event asks for');
   await until(() => rig.store.isSettled(a), 3000, 'pages decoded');
   assert.equal(rig.store.scrollWarm(rig.record), false, 'planned already: nothing more to do at rest');
   sc.scrollTop = 20;
@@ -401,6 +401,71 @@ test('a finger landing stops what is planned ahead and still waits to be built (
   rig.script.push({ color: 'lime' }, { color: 'blue' }, { color: 'lime' }, { color: 'blue' });
   rig.pump();
   assert.ok(rig.calls.length > calls, 'and its pages are built');
+});
+
+/** a drawable with one live scroller, seen by its first tile */
+async function aheadRig(t, options) {
+  const rig = await makeRig(t, { scrollPlan: () => ({ frame: FRAME, port: FRAME, pinned: [], maxTop: 1000, scrollHeight: 1040 }), ...(options ? { options } : {}) });
+  const a = rig.add('a', 100, 60);
+  const sc = liveScroller(t, a);
+  rig.script.push({ color: 'red', scrollers: [sc] });
+  await rig.build(a);
+  const from = rig.calls.length;
+  return { rig, a, sc, tops: () => rig.calls.slice(from).map((c) => c.scroll?.top) };
+}
+
+test('planned ahead: the first gesture builds nothing until it needs a page past those prepared, also in the middle of the range (four pages)', async (t) => {
+  const { rig, a, sc, tops } = await aheadRig(t);
+  rig.store.scrollWarm(rig.record);
+  rig.pump();
+  await until(() => rig.store.isSettled(a), 3000, 'pages decoded');
+  const n = tops().length;
+  for (const top of [5, 20, 39]) {
+    sc.scrollTop = top;
+    assert.equal(rig.store.scrollCompose(a, sc), true);
+    rig.pump();
+    rig.store.commitLanded();
+  }
+  assert.equal(tops().length, n, 'no build inside the drag');
+  const mid = await aheadRig(t);
+  mid.sc.scrollTop = 412;
+  mid.rig.store.scrollWarm(mid.rig.record);
+  mid.rig.pump();
+  assert.deepEqual([...mid.tops()].sort((x, y) => x - y), [360, 400, 440, 480], 'the two pages under the port, the next and the one half a port behind');
+});
+
+test('a finger landing between the first two pages and the next gives up that page only: the gesture is composed, and the next rest builds it', async (t) => {
+  const { rig, a, sc, tops } = await aheadRig(t);
+  const one = { ...rig.budget, mainThreadMs: 0 };
+  rig.script.push({ color: 'lime' }, { color: 'blue' });
+  rig.store.scrollWarm(rig.record);
+  rig.pump(one); // the plan
+  rig.pump(one);
+  rig.pump(one);
+  assert.deepEqual(tops(), [0, 40], 'one page per job');
+  rig.store.scrollYield();
+  rig.pump();
+  assert.deepEqual(tops(), [0, 40], 'the third page is not built once the finger landed');
+  await until(() => rig.store.isSettled(a), 3000, 'pages decoded');
+  assert.equal(rig.store.scrollWarm(rig.record), true, 'a tap: the next rest goes on');
+  assert.equal(rig.store.scrollWarm(rig.record), false, 'queued already');
+  rig.store.scrollYield();
+  rig.pump();
+  sc.scrollTop = 20;
+  assert.equal(rig.store.scrollCompose(a, sc), true, 'the first two pages compose the first step');
+  rig.store.commitLanded();
+  assert.deepEqual(rig.css(a, 20, 15), RGBA.lime);
+  assert.deepEqual(rig.css(a, 20, 45), RGBA.blue);
+});
+
+test('the pages past the first two are built only where another scroller would still fit, and are never the reason a budget is reported', async (t) => {
+  const { rig, a, tops } = await aheadRig(t, { maxTotalSurfaceBytes: 60000 });
+  rig.store.scrollWarm(rig.record);
+  rig.pump();
+  assert.deepEqual(tops(), [0, 40]);
+  await until(() => rig.store.isSettled(a), 3000, 'pages decoded');
+  assert.equal(rig.store.stats().scroll.budget, 0, 'nothing reported');
+  assert.equal(rig.store.scrollWarm(rig.record), false, 'no work loop at rest');
 });
 
 test('the rubber band of Safari: past either end of the scroll range the steps are composed, the rows beyond the content from one page without it', async (t) => {
