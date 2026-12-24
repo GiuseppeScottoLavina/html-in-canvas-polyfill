@@ -76,7 +76,7 @@ export function observeScroll(env, record) {
   /**
    * Planning ahead, on a touch-first device (primary pointer coarse): a finger's first contact is its gesture, so the plan and the first pages cannot be built
    * between the two as they are for a mouse (onOver). WARM_MS after the last commit of the canvas, the visible scrollers its tiles found are planned and get their first
-   * two pages (store.scrollWarm, side builds of the post-frame pump), each one once until it is scrolled. Without it, the first gesture over each list began with
+   * pages (store.scrollWarm, side builds of the post-frame pump), each one once until it is scrolled. Without it, the first gesture over each list began with
    * plain builds until its plan and pages were ready (iOS Simulator: 4 builds, the first composed step 83 ms after the first scroll event). A timer per commit, none
    * while the page is quiet; nothing on a desktop. A scroller not wholly in the viewport then would be refused: it is watched, and planned WARM_MS after it came into
    * view, once the canvas no longer moves on the screen (a page scroll commits nothing, so nothing else would plan it, and its first gesture began with plain builds).

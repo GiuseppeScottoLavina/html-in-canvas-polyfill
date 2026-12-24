@@ -4,6 +4,14 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [1.1.9] - 2026-12-24
+
+On a touch-first device the first drag of a list or strip inside a canvas builds nothing, up to about one port of travel. No API change.
+
+### Changed
+
+- A scroller prepared while the page rests gets every cached page its first scroll step asks for (three at an end of the range, up to four elsewhere), not only the first two: the third was built inside the first drag, and that build cost one frame. The pages after the first two are built one at a time, only where another scroller of the same size would still fit `maxTotalSurfaceBytes`; a finger that lands meanwhile gives up the page not built yet and keeps the others.
+
 ## [1.1.8] - 2026-12-23
 
 Scrolling inside a canvas is smooth from the first gesture in more pages: a press no longer throws the cached pages of a list or strip away, and one that a page scroll brings into view is prepared too. No API change.

@@ -47,7 +47,7 @@ const VET_PIXELS = 1 << 18;
  * drawn in every browser, and not a band, which allocates a megabyte: both crossed 5 ms on a busy machine in Chrome, once each in a full run of the unit tests
  */
 const VET_SLOW_MS = 5;
-/** pages a scroller planned ahead gets (prepare `ahead`): the one under its port and the next, enough for the first steps of a gesture either way */
+/** pages a scroller planned ahead gets at once (prepare `early`): the one under its port and the next, enough for the first steps of a gesture; the others prefetch wants follow one by one (more) */
 const AHEAD_PAGES = 2;
 
 /**
@@ -59,6 +59,7 @@ const AHEAD_PAGES = 2;
  * @property {Rect[]} dirty  stale parts, CONTENT pixels (across the scroll axis: surface px; along it: surface px from the scroll origin, i.e. port row + round(offset * scale))
  * @property {number[]} dirtySeq  the damage sequence number of each dirty rect
  * @property {number} misses  steps in a row that needed a dirty part of this page
+ * @property {boolean} [extra]  planned ahead after the first AHEAD_PAGES (more): a finger landing gives up this page only, not the cache
  */
 
 /**
@@ -345,7 +346,13 @@ export function createScrollCompositor(deps) {
     const slots = Array.isArray(slot) ? slot : [slot];
     deps.schedule(entry, () => {
       if (mapOf(entry).get(cache.el) !== cache) return;
-      if (cache.early && at !== epoch) { ahead.delete(cache.el); drop(entry, cache); return; }
+      if (cache.early && at !== epoch) {
+        const page = /** @type {Page} */ (slots[0]);
+        // the pages before an extra one are built: the gesture has them, and the next rest goes on (prepare)
+        if (page.extra) cache.pages.splice(cache.pages.indexOf(page), 1);
+        else { ahead.delete(cache.el); drop(entry, cache); }
+        return;
+      }
       if ('seq' in slots[0]) slots[0].seq = seq;
       const got = deps.capture(entry, toCss(px, geo), geo, scroll);
       if (!got) { counters.failed++; drop(entry, cache); return; }
@@ -365,7 +372,21 @@ export function createScrollCompositor(deps) {
           img.src = '';
         }, () => drop(entry, cache)).finally(() => track(entry, -1));
       });
+      if ('seq' in slots[0]) more(entry, cache);
     });
+  }
+
+  /**
+   * The next page prefetch wants of a scroller planned ahead whose pages so far are all built, one per job, so that a finger landing waits for one build at most. Without
+   * them the first scroll event asked for the third page, a build inside the gesture (about 30 ms in Safari on an iPad: one frame lost in every first drag). Only when
+   * a scroller of the same size would still find room for its first pages: these are a comfort, and never the reason another scroller is refused or a budget is reported.
+   * @param {Entry} entry @param {Cache} cache @returns {boolean} a page was queued
+   */
+  function more(entry, cache) {
+    if (!cache.early || cache.pages.length >= MAX_PAGES || cache.pages.some((p) => p.seq === null) || (1 + AHEAD_PAGES) * area(cache.portPx) * 4 > room()) return false;
+    const had = cache.pages.length;
+    prefetch(entry, cache, topOf(cache.el, cache.plan.x), 1, true);
+    return cache.pages.length > had;
   }
 
   /** @param {Entry} entry @param {Cache} cache */
@@ -561,8 +582,9 @@ export function createScrollCompositor(deps) {
    * Pages on a grid of one port height (page k renders the port at k * P, the first one at minTop, the last one at maxTop): the pages under the port at `top`, one more in the scrolling direction
    * and half a port behind, nearest first. At most MAX_PAGES are kept; the farthest from `top` is evicted.
    * @param {Entry} entry @param {Cache} cache @param {number} top @param {number} [most]  new pages at most (the nearest)
+   * @param {boolean} [extra]  Page.extra
    */
-  function prefetch(entry, cache, top, most = MAX_PAGES) {
+  function prefetch(entry, cache, top, most = MAX_PAGES, extra = false) {
     const s = cache.geo.scale;
     const { x, minTop = 0, maxTop } = cache.plan;
     const P = (x ? cache.portPx.width : cache.portPx.height) / s;
@@ -594,7 +616,7 @@ export function createScrollCompositor(deps) {
       }
       const blank = t === end;
       /** @type {Page} */
-      const page = { top: t, pad: null, seq: null, blank, dirty: [], dirtySeq: [], misses: 0 };
+      const page = { top: t, pad: null, seq: null, blank, dirty: [], dirtySeq: [], misses: 0, extra };
       cache.pages.push(page);
       build(entry, cache, cache.portPx, blank ? { el: cache.el, top: top > maxTop ? maxTop : minTop, x, hide: [], shape: 'backdrop' }
         : { el: cache.el, top: t, x, hide: cache.plan.pinned, shape: cache.backdrop ? 'square' : undefined, memo: cache.memo }, page);
@@ -683,14 +705,14 @@ export function createScrollCompositor(deps) {
     /**
      * `scroller` was seen (the pointer is over it, or it scrolled, or its scrolling settled): plan it and build its first pages in the post-frame pump (side builds,
      * never inside a frame), so its next scroll steps can be composed. `early`: planned AHEAD, before anything showed it will scroll (store.scrollWarm): only
-     * AHEAD_PAGES pages, and once until it is scrolled. Returns true when a plan was queued.
+     * AHEAD_PAGES pages at first, the others one by one (more), and once until it is scrolled. Returns true when a plan or a page was queued.
      * @param {Entry} entry @param {Element} scroller @param {boolean} [early]
      * @returns {boolean}
      */
     prepare(entry, scroller, early = false) {
       if (!entry.surface || !entry.geo || entry.lost) return false;
       const known = mapOf(entry).get(scroller);
-      if (known && sameGeo(known.geo, entry.geo) && sameLayout(known)) return false;
+      if (known && sameGeo(known.geo, entry.geo) && sameLayout(known)) return early && more(entry, known);
       if (early && ahead.has(scroller)) return false;
       let set = planning.get(entry);
       if (!set) planning.set(entry, (set = new Map()));

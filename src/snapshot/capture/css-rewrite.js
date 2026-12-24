@@ -408,9 +408,9 @@ export function pointerScope(css, state) {
   });
   return walk(parseRules(css), false, false) ? [...out.values()] : null;
 }
-const IDENT_RE = /^(?:[\w-]|[^\x00-\x7f]|\\(?:[0-9a-fA-F]{1,6}\s?|[^\n]))+/;
+export const IDENT = /^(?:[\w-]|[^\x00-\x7f]|\\(?:[0-9a-fA-F]{1,6}\s?|[^\n]))+/;
 /** @param {string} ident @returns {string} CSS identifier with its escapes resolved */
-const unescapeIdent = (ident) => (ident.includes('\\') ? ident.replace(/\\([0-9a-fA-F]{1,6})\s?|\\([^\n])/g, (_m, hex, ch) => (hex ? String.fromCodePoint(Math.min(parseInt(hex, 16), 0x10ffff) || 0xfffd) : ch)) : ident);
+export const unescapeIdent = (ident) => (ident.includes('\\') ? ident.replace(/\\([0-9a-fA-F]{1,6})\s?|\\([^\n])/g, (_m, hex, ch) => (hex ? String.fromCodePoint(Math.min(parseInt(hex, 16), 0x10ffff) || 0xfffd) : ch)) : ident);
 
 /**
  * PURE. The tokens an element must carry for a selector WITHOUT sibling combinators to match it: `subject` for the rightmost compound (the element itself), `context` for
@@ -435,7 +435,7 @@ export function selectorTokens(sel) {
     }
     const cur = compounds[compounds.length - 1];
     if (c === '.' || c === '#') {
-      const m = IDENT_RE.exec(s.slice(i + 1));
+      const m = IDENT.exec(s.slice(i + 1));
       if (m) cur.push(c + unescapeIdent(m[0]));
       i += 1 + (m ? m[0].length : 0);
     } else if (c === '[') {
@@ -443,12 +443,12 @@ export function selectorTokens(sel) {
       for (; i < s.length; i++) { if (s[i] === '"' || s[i] === "'") i = skipString(s, i) - 1; else if (s[i] === '[') depth++; else if (s[i] === ']' && --depth === 0) { i++; break; } }
     } else if (c === ':') {
       i += s[i + 1] === ':' ? 2 : 1;
-      const m = IDENT_RE.exec(s.slice(i));
+      const m = IDENT.exec(s.slice(i));
       i += m ? m[0].length : 0;
       if (s[i] === '(') i = skipParens(s, i);
     } else if (c === '*') i++;
     else if (atStart) {
-      const m = IDENT_RE.exec(s.slice(i));
+      const m = IDENT.exec(s.slice(i));
       if (!m) { i++; continue; }
       if (s[i + m[0].length] !== '|') cur.push('t:' + unescapeIdent(m[0]).toLowerCase());
       i += m[0].length;

@@ -4,7 +4,7 @@
  */
 
 import { collectVarNames } from './custom-props.js';
-import { parseRules, serializeRules, splitSelectorList, skipParens, skipString } from './css-rewrite.js';
+import { IDENT, parseRules, serializeRules, splitSelectorList, skipParens, skipString, unescapeIdent } from './css-rewrite.js';
 
 /** @typedef {import('./css-rewrite.js').RuleNode} RuleNode */
 
@@ -96,15 +96,6 @@ export function createTokenCollector() {
 }
 
 // ---------------------------------------------------------------------------------------------- selector matching
-
-const IDENT = /^(?:[\w-]|[^\x00-\x7f]|\\(?:[0-9a-fA-F]{1,6}\s?|[^\n]))+/;
-
-/** @param {string} ident @returns {string} CSS identifier with its escapes resolved */
-function unescapeIdent(ident) {
-  return ident.includes('\\')
-    ? ident.replace(/\\([0-9a-fA-F]{1,6})\s?|\\([^\n])/g, (_m, hex, ch) => (hex ? String.fromCodePoint(Math.min(parseInt(hex, 16), 0x10ffff) || 0xfffd) : ch))
-    : ident;
-}
 
 /** @param {string} sel one complex selector @returns {string} its rightmost compound */
 function rightmostCompound(sel) {
@@ -322,10 +313,10 @@ function readCompound(comp) {
   return out;
 }
 
-/** @param {RuleNode[]} nodes @returns {boolean} a counting selector in a nested rule (relative to its parent rule: not tied to a container here) */
-function anyCounting(nodes) {
+/** @param {RuleNode[]} nodes @param {RegExp} re @returns {boolean} a rule at any depth, nested rules included, whose selector `re` finds */
+function anyRule(nodes, re) {
   for (const n of nodes) {
-    if (n.k === 'group' ? anyCounting(n.kids ?? []) : n.k === 'style' && (COUNTING.test(n.pre) || (n.body.includes('{') && anyCounting(parseRules(n.body))))) return true;
+    if (n.k === 'group' ? anyRule(n.kids ?? [], re) : n.k === 'style' && (re.test(n.pre) || (n.body.includes('{') && anyRule(parseRules(n.body), re)))) return true;
   }
   return false;
 }
@@ -340,7 +331,7 @@ function collectStructure(nodes, st) {
       continue;
     }
     if (n.k !== 'style') continue;
-    if (n.body.includes('{') && anyCounting(parseRules(n.body))) { st.global = true; return; }
+    if (n.body.includes('{') && anyRule(parseRules(n.body), COUNTING)) { st.global = true; return; }
     if (!COUNTING.test(n.pre)) continue;
     for (const sel of splitSelectorList(n.pre)) {
       if (!COUNTING.test(sel)) continue;
@@ -366,14 +357,6 @@ function collectStructure(nodes, st) {
 
 const STRUCTURAL = /:(?:nth-|first-|last-|only-|empty)|[+~](?!=)/i;
 
-/** @param {RuleNode[]} nodes @returns {boolean} */
-function anyStructural(nodes) {
-  for (const n of nodes) {
-    if (n.k === 'group' ? anyStructural(n.kids ?? []) : n.k === 'style' && (STRUCTURAL.test(n.pre) || (n.body.includes('{') && anyStructural(parseRules(n.body))))) return true;
-  }
-  return false;
-}
-
 /**
  * Does any selector depend on sibling positions at all (:nth-*, :first/last/only-*, :empty, `+`, `~`)? Without one, a pruned clone merges and leaves out siblings
  * freely, and a wrapper may be added among an element's children (the selection's). With one, structureOf() says what may be done where.
@@ -382,7 +365,7 @@ function anyStructural(nodes) {
  */
 export function hasStructuralSelectors(css) {
   if (!lastParse || lastParse.css !== css) lastParse = { css, nodes: parseRules(css) };
-  return anyStructural(lastParse.nodes);
+  return anyRule(lastParse.nodes, STRUCTURAL);
 }
 
 /** @type {{css: string, structure: Structure}|null} */
