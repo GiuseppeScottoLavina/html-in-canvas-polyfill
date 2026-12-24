@@ -4,6 +4,19 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [1.1.10] - 2026-12-24
+
+Safari: a tap on a button that the page styles itself no longer rebuilds its drawable. No API change.
+
+### Changed
+
+- WebKit: pressing and releasing a button (an `input` button too) that the page restyled rebuilds nothing, unless an `:active` rule matches; so does a checkbox or radio with `appearance: none`. Safari draws a pressed look only on its own controls, but every press on any button cost two snapshot builds. On an iPad Pro 11" (M1), Safari 27.3, from the first press after load: 0 builds. Controls with the system look, and sliders, are still repainted with their pressed look.
+
+### Known limits
+
+- Safari on macOS turns the system border of a button from outset to inset while it is pressed: a button that keeps that border (only its background is the page's, say) is still rebuilt there. On iPadOS it is not.
+- A control pressed before it was ever drawn is rebuilt.
+
 ## [1.1.9] - 2026-12-24
 
 On a touch-first device the first drag of a list or strip inside a canvas builds nothing, up to about one port of travel. No API change.

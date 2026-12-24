@@ -347,7 +347,9 @@ const LIMITS = {
   // 45.875 -> 46.375 KB, gzip 17.5 -> 17.75 KB (+544 / +288 bytes, 2026-11-10, measured 46,325 / 17,697): a pinned control keeps the percentage of its width, with the
   //   page's min-width and max-width (native-controls.js pinnedSize; webkit-caret.js declaredWidth for Gecko, which has no CSS Typed OM); a px width there moved the readout
   //   beside a full-width range out of its grid row in Safari and Firefox
-  'hic-live-engines.iife.min.js': { target: 46.375 * KB, ceiling: 46.375 * KB, gzip: 17.75 * KB },
+  // 46.375 -> 46.625 KB, gzip 17.75 -> 17.875 KB (2026-12-24, measured 46,599 / 17,778): whether a press repaints a control in Safari is decided where the control is drawn
+  //   (native-controls.js, native-states.js noteSteady); before it every press on a restyled button rebuilt its drawable twice
+  'hic-live-engines.iife.min.js': { target: 46.625 * KB, ceiling: 46.625 * KB, gzip: 17.875 * KB },
   // WebGL / WebGPU element textures, outside the core; 16 -> 10.75 KB (2026-10-15, measured 10,469 / 4,015)
   // the worker side of an ElementImage posted to a dedicated worker (2026-10-22, measured 9,687 / 3,922); 10 -> 9.25 KB (2026-10-22, measured 9,215 / 3,790):
   //   OffscreenCanvas.getElementTransform removed
