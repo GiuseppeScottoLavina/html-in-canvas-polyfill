@@ -19,11 +19,13 @@ const GECKO_FIELD_TYPES = new Set(['text', 'search', 'email', 'url', 'tel', 'pas
 const PRESS_TYPES = new Set(['button', 'submit', 'reset', 'color', 'range']);
 /** Safari 27.0.1: pressed push buttons, checkboxes, radios and sliders are drawn darker (lighter in the dark appearance); hover changes nothing. */
 const WEBKIT_PRESS_TYPES = new Set(['button', 'submit', 'reset', 'checkbox', 'radio', 'range']);
+/** iPadOS 27.3 (measured on an iPad Pro): the fill and rim of these and of a select are drawn at 75 % opacity while pressed; a slider and a colour well keep their look. */
+const IOS_PRESS_TYPES = new Set(['button', 'submit', 'reset', 'checkbox', 'radio', 'date', 'time', 'datetime-local', 'month', 'week']);
 
 /**
- * @param {Element} el @param {'hover'|'active'} state @param {string} engine 'gecko' | 'webkit' | ... @returns {boolean} the engine's theme draws `el` differently in `state`
+ * @param {Element} el @param {'hover'|'active'} state @param {string} engine 'gecko' | 'webkit' | ... @param {boolean} [ios] @returns {boolean} the engine's theme draws `el` differently in `state`
  */
-export function themedStateChange(el, state, engine) {
+export function themedStateChange(el, state, engine, ios = false) {
   const ln = el.localName;
   const type = ln === 'input' ? /** @type {HTMLInputElement} */ (el).type : '';
   if (engine === 'gecko') {
@@ -31,7 +33,7 @@ export function themedStateChange(el, state, engine) {
     return ln === 'button' || (ln === 'input' && PRESS_TYPES.has(type));
   }
   // a control never drawn at rest has no verdict and counts
-  if (engine === 'webkit') return state === 'active' && !steady.has(el) && (ln === 'button' || (ln === 'input' && WEBKIT_PRESS_TYPES.has(type)));
+  if (engine === 'webkit') return state === 'active' && !steady.has(el) && (ln === 'button' || (ios && ln === 'select') || (ln === 'input' && (ios ? IOS_PRESS_TYPES : WEBKIT_PRESS_TYPES).has(type)));
   return false;
 }
 

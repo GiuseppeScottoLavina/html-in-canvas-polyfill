@@ -575,19 +575,21 @@ export async function nativeFirst(ctx) {
 
 /**
  * Which presses rebuild the drawable in WebKit, with a trusted touch held on each control: none for a button the author restyled (the first press after load, and one whose
- * only difference is its colours), the press and the release for the system look and for a button an :active rule matches, whose colour shows while it is held.
+ * only difference is its colours) and for a slider, the press and the release for the system look, whose fill is drawn at 75 % opacity while it is held (what the live
+ * controls do, measured on an iPad), and for a button an :active rule matches, whose colour shows while it is held.
  */
 export async function press(ctx) {
   const { s } = ctx;
   if (ctx.platform !== 'ios') { ctx.check('press: WebKit only (Chrome has no pressed look of its own for the polyfill to follow)', true, null, 'n/a'); return; }
   const state = (id) => s.evaluate(`(() => { const c = document.querySelector('#hic-surface'), r = c.getBoundingClientRect(), e = document.getElementById('${id}'), b = e.getBoundingClientRect(), k = c.width / r.width;
-    const d = c.getContext('2d').getImageData(Math.round((b.left - r.left + 6) * k), Math.round((b.top - r.top + b.height / 2) * k), 1, 1).data;
+    const d = c.getContext('2d').getImageData(Math.round((b.left - r.left + 3) * k), Math.round((b.top - r.top + b.height / 2) * k), 1, 1).data;
     return { tiles: __HIC__.installed.report().canvases[0].stats.snapshot.tiles, px: [d[0], d[1], d[2]], active: e.matches(':active'), x: Math.round(b.left + b.width / 2), y: Math.round(b.top + b.height / 2) }; })()`);
   const touch = (actions) => s.cmd('POST', '/actions', { actions: [{ type: 'pointer', id: 'finger', parameters: { pointerType: 'touch' }, actions }] }, { timeoutMs: 15000 });
   const rows = {};
-  for (const ids of [['full', 'colour', 'plain', 'rule', 'check', 'radio', 'range'], ['colour']]) {
+  for (const ids of [['full', 'colour', 'plain', 'rule', 'check', 'radio', 'range', 'select'], ['colour']]) {
     await s.navigate(url(ctx, '/test/fixtures/mobile/press.html', { bundle: ctx.bundle }));
     await until(s, 'window.__HIC_FIXTURE && window.__HIC_FIXTURE.ready').catch(() => null); await sleep(800);
+    await s.touchReady();
     for (const id of ids) {
       const rest = await state(id);
       await touch([{ type: 'pointerMove', duration: 0, origin: 'viewport', x: rest.x, y: rest.y }, { type: 'pointerDown', button: 0 }, { type: 'pause', duration: 300 }]);
@@ -599,9 +601,11 @@ export async function press(ctx) {
   }
   await mode(ctx, 'press');
   ctx.numbers.press = rows;
-  const steady = [rows.full, rows.colour, rows.colourFirst], themed = [rows.plain, rows.check, rows.radio, rows.range], red = (px) => px[0] > 200 && px[2] < 60;
-  ctx.check('press: a restyled button rebuilds nothing, on its first press after load too', steady.every((r) => r.press + r.release === 0), rows, 'surface');
-  ctx.check('press: a button, checkbox, radio and slider with the system look are rebuilt', themed.every((r) => r.press > 0 && r.release > 0), rows, 'press');
+  const steady = [rows.full, rows.colour, rows.colourFirst, rows.range], themed = [rows.plain, rows.check, rows.radio, rows.select], red = (px) => px[0] > 200 && px[2] < 60;
+  ctx.check('press: a restyled button and a slider rebuild nothing, a button on its first press after load too', steady.every((r) => r.press + r.release === 0), rows, 'surface');
+  ctx.check('press: a button, checkbox, radio and select with the system look are rebuilt', themed.every((r) => r.press > 0 && r.release > 0), rows, 'press');
+  const faded = (r) => r.rest.every((v, i) => Math.abs(r.held[i] - (v * 0.75 + 255 * 0.25)) <= 2 && Math.abs(r.after[i] - v) <= 2) && r.held[0] > r.rest[0] + 2;
+  ctx.check('press: the fill of a held button and select is drawn at 75 % opacity over the white page, and whole again after', faded(rows.plain) && faded(rows.select), rows, 'press');
   ctx.check('press: a matching :active rule shows while the finger is down and goes away', red(rows.rule.held) && !red(rows.rule.rest) && !red(rows.rule.after), rows.rule, 'press');
   await noErrors(ctx, 'press');
 }

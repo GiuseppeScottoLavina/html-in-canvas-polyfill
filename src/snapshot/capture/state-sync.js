@@ -513,7 +513,7 @@ export function syncNodeState(env, src, clone, req, unsupported, cs) {
   inlineStyleUrls(env, clone, req, unsupported, src);
   if (scaleMode() === 'transform') webkitShadows(src, clone, cs);
   const skins = skinsFor(env, req);
-  const painted = skins ? skins.paintNativeControl(src, clone, cs) : false;
+  const painted = skins ? skins.paintNativeControl(src, clone, cs, req.interaction.active.has(src)) : false;
   if (skins?.consumeSkinPending()) markPending(unsupported);
   if (typeof painted === 'object') return painted;
   return true;

@@ -110,7 +110,7 @@ test('checkbox/radio baseline: appearance:none moves the baseline to the margin 
 
 // ---- Firefox listbox bar, hover / pressed / focus states, Safari inactive window and pressed looks
 import { geckoBoxSkin, geckoListboxBar, geckoListboxThumb } from '../../../src/snapshot/capture/gecko-skins.js';
-import { inactiveTints, pressedShade } from '../../../src/snapshot/capture/webkit-skins.js';
+import { IOS_PRESSED, inactiveTints, pressedShade } from '../../../src/snapshot/capture/webkit-skins.js';
 import { notePress, pressOnThumb, themedStateChange } from '../../../src/util/native-states.js';
 
 test('Gecko listbox thumb (measured Firefox 157: track 82, client 82 / scroll 122 -> drawn 48 px from 1.5 to 80.5; scroll 242 -> 23 px; >= 27 px frame)', () => {
@@ -162,6 +162,14 @@ test('WebKit inactive window (measured Safari 27): checked fill 243 / 40, bars 1
   assert.equal(+pressedShade([0, 0, 0, 0.5], false)[3].toFixed(2), 0.6, 'the 50 % border of a pressed empty box reads 60 %');
   const cb = toggleSkin(16, 16, { type: 'checkbox', checked: true, indeterminate: false, disabled: false, tint: light.fill, ink: [0, 0, 0, 0.85] }, /** @type {any} */ ({ canvas: [255, 255, 255, 1], controlBg: [255, 255, 255, 1] }));
   assert.match(cb, /fill="rgba\(0,0,0,0.85\)"/, 'inactive mark in the label colour');
+});
+
+test('iPadOS pressed toggles (measured on an iPad, Safari 27.3): the fill and the rim at 75 % opacity, the mark opaque', () => {
+  const p = /** @type {any} */ ({ canvas: [255, 255, 255, 1], controlBg: [255, 255, 255, 1], secondaryLabel: [60, 60, 67, 0.6] });
+  const skin = (/** @type {boolean} */ checked) => toggleSkin(16, 16, { type: 'checkbox', checked, indeterminate: false, disabled: false, tint: [0, 136, 255, 1], fade: IOS_PRESSED }, p);
+  assert.match(skin(true), /fill="rgba\(0,136,255,0\.75\)"/);
+  assert.match(skin(true), /<path[^>]*fill="(#fff|rgba?\(255,255,255(,1)?\))"/, 'the mark');
+  assert.match(skin(false), /fill="rgba\(255,255,255,0\.75\)".*stroke="rgba\(60,60,67,0\.45\)"/);
 });
 
 test('native interaction states: Gecko themes hover on fields and toggles and press on buttons / range; WebKit only press; slider press counts only on the thumb (value before the press)', () => {

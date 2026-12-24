@@ -4,6 +4,17 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+Safari on iPadOS: controls with the system look are drawn pressed as Safari draws them. No API change.
+
+### Fixed
+
+- On iPadOS a pressed button, select, date field, checkbox or radio with the system look is drawn with its fill and rim at 75 % opacity, its text and mark opaque, as Safari draws it (measured on an iPad Pro 11" (M1), Safari 27.3, light, dark and over a coloured page). Checkboxes and radios had the darker look of macOS, lighter in the dark appearance; buttons, selects and date fields had none.
+- On iPadOS a press on a slider rebuilds nothing: Safari draws it alike at rest and pressed. It was darkened as on macOS.
+
+### Tests
+
+- A touch of the mobile gate waits until the page is 3 s old. Safari's automation banner moves the page 2.2 to 2.5 s after each load and cancels a touch that is down at that moment, with or without the polyfill: the `form` scenario failed now and then.
+
 ## [1.1.10] - 2026-12-24
 
 Safari: a tap on a button that the page styles itself no longer rebuilds its drawable. No API change.

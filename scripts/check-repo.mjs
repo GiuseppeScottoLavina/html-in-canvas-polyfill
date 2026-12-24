@@ -278,7 +278,8 @@ if (!docsOnly) {
   //   observers/interaction-tracker.js), scrollers brought into view planned ahead (observers/scroll-observer.js), the rubber band composed (store/scroll-compose.js)
   // 19341 -> 19346 (2026-12-24, measured 19,346, +5, a fix, by the maintainer's rule): a press on a button the author restyled rebuilds nothing in Safari (util/native-states.js
   //   noteSteady, capture/native-controls.js)
-  if (total > 19346) problems.push(`G-size: core is ${total} code lines (> 19346)`);
+  // 19346 -> 19350 (2026-12-24, measured 19,350, +4, a fix, by the maintainer's rule): the pressed look of iPadOS controls (capture/webkit-skins.js IOS_PRESSED)
+  if (total > 19350) problems.push(`G-size: core is ${total} code lines (> 19350)`);
   console.log(`checked ${files.length} files, ${total} code lines (comments and blanks not counted)`);
 
   // G-plugins: every folder of plugins/ (the template included, the shared test kit excluded) satisfies the folder contract of plugins/README.md

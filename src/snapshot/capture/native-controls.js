@@ -15,7 +15,7 @@ import { accentPalette, geckoArrow, geckoBoxSkin, geckoDisabledBorder, geckoList
 import { usedColorScheme } from './color-scheme.js';
 import { declaredWidth } from './webkit-caret.js';
 import {
-  THUMB, alpha, buttonSkin, cancelGlyph, css, inactiveTints, iosColorWellSkin, luminance, magnifierGlyph, pressedShade, searchSkin, svgDoc, colorWellSkin, foregroundOn, meterSkin, over, popupGlyph, progressSkin, rangeSkin, resizerGlyph, skinUrl, spinGlyph, textFieldSkin,
+  THUMB, alpha, buttonSkin, cancelGlyph, css, inactiveTints, IOS_PRESSED, iosColorWellSkin, luminance, magnifierGlyph, pressedShade, searchSkin, svgDoc, colorWellSkin, foregroundOn, meterSkin, over, popupGlyph, progressSkin, rangeSkin, resizerGlyph, skinUrl, spinGlyph, textFieldSkin,
   tintWithContrast, toggleSkin,
 } from './webkit-skins.js';
 
@@ -400,12 +400,12 @@ const CALENDAR = 'M13.5 2H13V1c0-.6-.4-1-1-1s-1 .4-1 1v1H5V1c0-.6-.4-1-1-1S3 .4 
 /**
  * iOS paints its button-like controls (buttons, popup buttons, date / time pills, search fields) as their computed border and background in a pill (measured on the iOS 26.4
  * simulator: a 1 px border in the computed border colour, white in light and black in dark, around the computed background), so the skin is drawn from the computed style.
- * @param {Document} doc @param {CSSStyleDeclaration} cs @param {number} w @param {number} h @param {string} [extra] @returns {string}
+ * @param {Document} doc @param {CSSStyleDeclaration} cs @param {number} w @param {number} h @param {string} [extra] @param {number} [fade] opacity of the fill (IOS_PRESSED) @returns {string}
  */
-function iosBox(doc, cs, w, h, extra = '') {
+function iosBox(doc, cs, w, h, extra = '', fade = 1) {
   const r = Math.min(w, h) / 2, b = cs.borderTopStyle === 'none' ? 0 : parseFloat(cs.borderTopWidth) || 0;
   const ring = b ? `<rect width="${w}" height="${h}" rx="${r}" fill="${css(rgbaOf(doc, cs.borderTopColor))}"/>` : '';
-  return svgDoc(w, h, `${ring}<rect x="${b}" y="${b}" width="${Math.max(0, w - 2 * b)}" height="${Math.max(0, h - 2 * b)}" rx="${Math.max(0, r - b)}" fill="${css(rgbaOf(doc, cs.backgroundColor))}"/>${extra}`);
+  return svgDoc(w, h, `${ring}<rect x="${b}" y="${b}" width="${Math.max(0, w - 2 * b)}" height="${Math.max(0, h - 2 * b)}" rx="${Math.max(0, r - b)}" fill="${css(alpha(rgbaOf(doc, cs.backgroundColor), fade))}"/>${extra}`);
 }
 
 /**
@@ -424,9 +424,11 @@ function iosListText(src, clone, cs) {
  * Draw `src` (a control the live WebKit page paints natively) into `clone` in the refreshed look. No-op for controls drawn by CSS (appearance:none, or a devolvable control with an
  * author border/background), for kinds without a refreshed look here (listbox select) and for zero-size boxes.
  * @param {Element} src @param {Element} clone @param {CSSStyleDeclaration} [known]  computed style of `src`, when the capture has it
+ * @param {boolean} [held]  the interaction tracker holds `src` pressed: after a tap iPadOS sends a mousedown that sets :active again until the mouseup, with no pointer event, and
+ *   the focus it moves starts a capture in between (measured: a tapped select stayed drawn pressed)
  * @returns {boolean|Element} the clone was changed (true), left alone (false) or must be replaced by the returned element
  */
-export function paintNativeControl(src, clone, known) {
+export function paintNativeControl(src, clone, known, held = true) {
   const engine = currentEngine().engine;
   if (engine !== 'webkit' && engine !== 'gecko') return false;
   const kind = controlKind(src, engine);
@@ -442,7 +444,7 @@ export function paintNativeControl(src, clone, known) {
   // inset); a range keeps its native thumb even with appearance:none
   if (engine === 'webkit' && !src.matches(':active')) noteSteady(src, authored && kind !== 'range' && (currentEngine().os === 'ios' || !cs.borderStyle.includes('outset')));
   if (authored) return cssControl(src, clone, cs, kind, box, engine);
-  return engine === 'gecko' ? paintGecko(src, clone, cs, kind, box) : paintWebkit(src, clone, cs, kind, box);
+  return engine === 'gecko' ? paintGecko(src, clone, cs, kind, box) : paintWebkit(src, clone, cs, kind, box, held);
 }
 
 /**
@@ -467,9 +469,9 @@ function cssControl(src, clone, cs, kind, box, engine) {
 
 /**
  * The refreshed WebKit look (webkit-skins.js).
- * @param {Element} src @param {Element} clone @param {CSSStyleDeclaration} cs @param {string} kind @param {{w: number, h: number}} box @returns {boolean|Element}
+ * @param {Element} src @param {Element} clone @param {CSSStyleDeclaration} cs @param {string} kind @param {{w: number, h: number}} box @param {boolean} held @returns {boolean|Element}
  */
-function paintWebkit(src, clone, cs, kind, box) {
+function paintWebkit(src, clone, cs, kind, box, held) {
   const doc = src.ownerDocument;
   const dark = isDark(doc, cs);
   const p = paletteOf(doc, dark);
@@ -479,13 +481,13 @@ function paintWebkit(src, clone, cs, kind, box) {
   const tint = tintWithContrast(authored ? rgbaOf(doc, cs.accentColor) : p.accent, dark, authored);
   const el = /** @type {HTMLInputElement} */ (src);
   const disabled = src.matches(':disabled');
-  const pressed = !disabled && src.matches(':active');
   const ios = currentEngine().os === 'ios';
+  const active = held && !disabled && src.matches(':active'), pressed = active && !ios, fade = active && ios ? IOS_PRESSED : undefined;
   const { w, h } = box;
   let decl = pinBox(cs, box, src);
   switch (kind) {
     case 'checkbox': case 'radio':
-      decl += skinDecl(toggleSkin(w, h, { type: kind, checked: el.checked, indeterminate: el.indeterminate, disabled, tint: inactive?.fill ?? tint, ink: inactive ? p.label : undefined, pressed }, p), 0, kind === 'radio' ? Math.min(w, h) / 2 : Math.min(w, h) * 5.5 / 16);
+      decl += skinDecl(toggleSkin(w, h, { type: kind, checked: el.checked, indeterminate: el.indeterminate, disabled, tint: inactive?.fill ?? tint, ink: inactive ? p.label : undefined, pressed, fade }, p), 0, kind === 'radio' ? Math.min(w, h) / 2 : Math.min(w, h) * 5.5 / 16);
       decl += toggleBaseline(cs, 2);
       break;
     case 'range':
@@ -510,7 +512,7 @@ function paintWebkit(src, clone, cs, kind, box) {
       const fs = parseFloat(cs.fontSize) || 13, inner = ios ? { top: 0, right: 0, bottom: 0, left: 0 } : popupPadding(fs);
       const end = (parseFloat(cs.borderRightWidth) || 0) + (ios ? fs / 2 : (parseFloat(cs.paddingRight) || 0) + inner.left);
       const glyph = kind === 'menulist' ? popupGlyph(w, h, fs, end, disabled ? p.tertiaryLabel : p.label) : '';
-      decl += ios ? skinDecl(iosBox(doc, cs, w, h, glyph), 0, h / 2) : skinDecl(buttonSkin(w, h, { fill, disabled }, p, glyph), 0, 6);
+      decl += ios ? skinDecl(iosBox(doc, cs, w, h, glyph, fade), 0, h / 2) : skinDecl(buttonSkin(w, h, { fill, disabled }, p, glyph), 0, 6);
       const text = submit ? alpha(foregroundOn(tint), disabled ? (luminanceIsWhite(foregroundOn(tint)) ? 0.6 : 0.3) : 1) : null;
       const ink = text ? `rgba(${text.slice(0, 3).join(',')},${text[3]})` : cs.color;
       // iOS: the image document fills button and popup labels in the system blue whatever the colour (measured): the fill colour is pinned too
@@ -535,7 +537,7 @@ function paintWebkit(src, clone, cs, kind, box) {
       if (src.localName === 'input' && el.type === 'search') return searchField(el, clone, cs, box, p, dark, disabled, decl);
       if (kind === 'textarea' || /** @type {HTMLInputElement} */ (src).type !== 'text') clone.setAttribute('data-hic-wk', '');
       // iOS draws a date / time input as a filled pill (its background colour, no rim) with the value centred
-      decl += (ios && kind === 'date' ? skinDecl(iosBox(doc, cs, w, h), 0, Math.min(w, h) / 2)
+      decl += (ios && kind === 'date' ? skinDecl(iosBox(doc, cs, w, h, '', fade), 0, Math.min(w, h) / 2)
         : skinDecl(textFieldSkin(w, h, { bg, disabled }, p, extra), 0, 5)) + `color:${cs.color}!important;`;
       if (kind === 'textarea') decl += 'resize:none!important;';
       if (kind === 'date') return dateStandIn(el, clone, cs, decl);
