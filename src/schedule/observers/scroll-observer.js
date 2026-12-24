@@ -15,6 +15,8 @@ import { inHeldLayer } from '../../util/held-layers.js';
 const SETTLE_MS = 100;
 /** ms without a commit of the canvas after which, on a touch-first device, the scrollers of its drawables are planned ahead (store.scrollWarm) */
 const WARM_MS = 250;
+/** share of a scroller in view that asks for the planning above: just under 1, a fractional box may never report exactly 1 */
+const IN_VIEW = 0.98;
 
 /** @param {Element} el @returns {boolean} el is a scroll container with overflow to scroll (layout reads; cheap while the layout is clean) */
 function scrolls(el) {
@@ -76,18 +78,35 @@ export function observeScroll(env, record) {
    * between the two as they are for a mouse (onOver). WARM_MS after the last commit of the canvas, the visible scrollers its tiles found are planned and get their first
    * two pages (store.scrollWarm, side builds of the post-frame pump), each one once until it is scrolled. Without it, the first gesture over each list began with
    * plain builds until its plan and pages were ready (iOS Simulator: 4 builds, the first composed step 83 ms after the first scroll event). A timer per commit, none
-   * while the page is quiet; nothing on a desktop.
+   * while the page is quiet; nothing on a desktop. A scroller not wholly in the viewport then would be refused: it is watched, and planned WARM_MS after it came into
+   * view, once the canvas no longer moves on the screen (a page scroll commits nothing, so nothing else would plan it, and its first gesture began with plain builds).
    */
   const coarse = env.window.matchMedia?.('(pointer: coarse)') ?? null;
   let warmTimer = 0;
-  const warm = () => {
-    warmTimer = 0;
-    if (record.layer === layer && coarse?.matches && env.store.scrollWarm?.(record)) env.scheduler.wake(record);
-  };
-  const offCommit = env.bus.on(BUS.COMMIT, (/** @type {{record: CanvasRecord}} */ e) => {
-    if (e.record !== record || !coarse?.matches) return;
+  /** where the canvas was when a scroller came into view ('' after a commit) */
+  let spot = '';
+  const place = () => { const r = record.canvas.getBoundingClientRect(); return `${r.left},${r.top}`; };
+  const arm = (/** @type {string} */ at) => {
+    spot = at;
     env.window.clearTimeout(warmTimer);
     warmTimer = env.window.setTimeout(warm, WARM_MS);
+  };
+  /** @type {IntersectionObserver|null} */
+  let view = null;
+  const watch = (/** @type {Element} */ el) => {
+    const IO = /** @type {any} */ (env.window).IntersectionObserver;
+    if (!view && IO) view = new IO((/** @type {IntersectionObserverEntry[]} */ list) => { if (list.some((e) => e.intersectionRatio >= IN_VIEW)) arm(place()); }, { threshold: [IN_VIEW, 1] });
+    view?.observe(el);
+  };
+  function warm() {
+    warmTimer = 0;
+    if (record.layer !== layer || !coarse?.matches) return;
+    const at = spot && place();
+    if (at !== spot) { arm(at); return; }
+    if (env.store.scrollWarm?.(record, watch)) env.scheduler.wake(record);
+  }
+  const offCommit = env.bus.on(BUS.COMMIT, (/** @type {{record: CanvasRecord}} */ e) => {
+    if (e.record === record && coarse?.matches) arm('');
   });
   /** @param {Event} ev */
   const onOut = (ev) => {
@@ -137,6 +156,7 @@ export function observeScroll(env, record) {
   return () => {
     offCommit();
     env.window.clearTimeout(warmTimer);
+    view?.disconnect();
     root.removeEventListener('scroll', onScroll, { capture: true });
     root.removeEventListener('pointerover', onOver, { capture: true });
     root.removeEventListener('pointerout', onOut, { capture: true });

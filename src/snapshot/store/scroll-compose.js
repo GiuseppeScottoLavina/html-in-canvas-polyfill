@@ -13,7 +13,7 @@
  * inside the visible port is checked for an obstruction (an element outside the scroller over the port, which a page must not carry) before the next composition,
  * and a pinned element the damage reaches against the pin requirements (a header that turned translucent). Before its first composition the port is checked in
  * pixels (ScrollPlan.cover, vet): rendered without the scroller's content, nothing but the scroller's background may show there. Everything the plan cannot vouch
- * for keeps the plain path.
+ * for keeps the plain path. Past an end of the scroll range (Safari's rubber band) the rows beyond the content are a BLANK page: the scroller without its content.
  * Module: snapshot-store (src/snapshot/store/*).
  */
 
@@ -55,6 +55,7 @@ const AHEAD_PAGES = 2;
  * @property {number} top  scroll offset the page was rendered at (whole surface pixels): scrollTop, or scrollLeft for a plan along x (ScrollPlan.x)
  * @property {Surface|null} pad  null while it is being built
  * @property {number|null} seq  damage sequence number when its capture read the DOM (null: not captured yet)
+ * @property {boolean} [blank]  no content: the rows past an end of the scroll range (prefetch)
  * @property {Rect[]} dirty  stale parts, CONTENT pixels (across the scroll axis: surface px; along it: surface px from the scroll origin, i.e. port row + round(offset * scale))
  * @property {number[]} dirtySeq  the damage sequence number of each dirty rect
  * @property {number} misses  steps in a row that needed a dirty part of this page
@@ -373,6 +374,9 @@ export function createScrollCompositor(deps) {
     if (m.get(cache.el) === cache) m.delete(cache.el);
   }
 
+  /** @param {Cache} c @param {number} top @returns {boolean} past an end of the scroll range; by more than the rounding of the scroll metrics */
+  const beyond = (c, top) => top < (c.plan.minTop ?? 0) - 1 || top > c.plan.maxTop + 1;
+
   /** @param {Cache} c @returns {boolean} the live scroller still has the layout the plan read (fake scrollers of the unit tests have none to check) */
   function sameLayout(c) {
     const h = /** @type {HTMLElement} */ (c.el);
@@ -571,6 +575,10 @@ export function createScrollCompositor(deps) {
     const hi = Math.floor((top + P + (dir > 0 ? P : P / 2)) / P);
     const want = [];
     for (let k = lo; k <= hi; k++) want.push(at(k));
+    // the rubber band of Safari: an offset past an end, which no page covers and no clone can scroll to (each step was a build). One page of the scroller without its
+    // content, beyond the end. Not beside a classic bar, whose thumb Safari shrinks there
+    const end = !beyond(cache, top) || cache.plan.bar ? null : top > maxTop ? at(Infinity) + P : at(-Infinity) - P;
+    if (end !== null) want.push(end);
     want.sort((a, b) => Math.abs(a - top) - Math.abs(b - top));
     for (const t of [...new Set(want)]) {
       if (cache.pages.some((p) => p.top === t)) continue;
@@ -584,10 +592,12 @@ export function createScrollCompositor(deps) {
         if (Math.abs(cache.pages[far].top - top) <= Math.abs(t - top)) continue;
         cache.pages.splice(far, 1);
       }
+      const blank = t === end;
       /** @type {Page} */
-      const page = { top: t, pad: null, seq: null, dirty: [], dirtySeq: [], misses: 0 };
+      const page = { top: t, pad: null, seq: null, blank, dirty: [], dirtySeq: [], misses: 0 };
       cache.pages.push(page);
-      build(entry, cache, cache.portPx, { el: cache.el, top: t, x, hide: cache.plan.pinned, shape: cache.backdrop ? 'square' : undefined, memo: cache.memo }, page);
+      build(entry, cache, cache.portPx, blank ? { el: cache.el, top: top > maxTop ? maxTop : minTop, x, hide: [], shape: 'backdrop' }
+        : { el: cache.el, top: t, x, hide: cache.plan.pinned, shape: cache.backdrop ? 'square' : undefined, memo: cache.memo }, page);
     }
   }
 
@@ -842,9 +852,11 @@ export function createScrollCompositor(deps) {
         const p = c.portPx;
         const inside = cropPx.x <= p.x && cropPx.y <= p.y && cropPx.x + cropPx.width >= p.x + p.width && cropPx.y + cropPx.height >= p.y + p.height;
         const touches = cropPx.x < p.x + p.width && cropPx.x + cropPx.width > p.x && cropPx.y < p.y + p.height && cropPx.y + cropPx.height > p.y;
-        if (inside) c.shown = scroller === c.el ? top : topOf(c.el, c.plan.x);
+        // built past an end of the scroll range: the clone cannot scroll there, so the tile shows another offset than the one it read
+        const past = scroller === c.el && top !== null && beyond(c, top);
+        if (inside) c.shown = past ? null : scroller === c.el ? top : topOf(c.el, c.plan.x);
         else if (touches) c.shown = null;
-        if (scroller === c.el && top !== null && tileSeq !== null && surface && touches) repair(entry, c, cropPx, top, tileSeq, surface);
+        if (scroller === c.el && top !== null && tileSeq !== null && surface && touches && !past) repair(entry, c, cropPx, top, tileSeq, surface);
       }
     },
 

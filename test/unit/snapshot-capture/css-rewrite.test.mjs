@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  hoverChangesLayout, hoverScope, selectorTokens, parseRules, serializeRules, splitSelectorList, mapSelectors, rewriteViewportUnits, rewriteRootSelectors, rewriteInteractionPseudos, detectPseudos,
+  hoverChangesLayout, pointerScope, selectorTokens, parseRules, serializeRules, splitSelectorList, mapSelectors, rewriteViewportUnits, rewriteRootSelectors, rewriteInteractionPseudos, detectPseudos,
   dropUnclonableSelectors, rewriteCanvasSelectors, rewriteHostSelectors, rewriteLinkPseudos, rewriteHasPseudos,
 } from '../../../src/snapshot/capture/css-rewrite.js';
 import { mapHasPseudos, noteHas } from '../../../src/util/selector-rewrite.js';
@@ -125,6 +125,9 @@ test('hoverChangesLayout: only paint properties under :hover are paint-only; a b
   assert.equal(hoverChangesLayout('li{&:hover{color:red}}'), false);
 });
 
+/** the neutral selectors of the :hover rules */
+const hoverScope = (css) => pointerScope(css, 'hover')?.map((e) => e.sel) ?? null;
+
 test('hoverScope: each :hover selector made neutral (:is(*) for :hover, pseudo-elements dropped); null where a neutral form cannot stand for the rule', () => {
   assert.deepEqual(hoverScope('#picker button:hover{border-color:red} a{color:red}'), ['#picker button:is(*)']);
   assert.deepEqual(hoverScope('body:hover .x, .y{color:red} .z:hover::before{content:"a:hover"}'), ['body:is(*) .x', '.z:is(*)']);
@@ -147,6 +150,18 @@ test('hoverScope: every other pseudo-class is made state-free too (a :hover that
   assert.deepEqual(hoverScope('#picker button:not(.on):hover, :where(.dark) li:hover:is(.x, [t=":y"]){color:red}'), ['#picker button:not(.on):is(*)', ':where(.dark) li:is(*):is(.x, [t=":y"])'],
     'a :not() / :is() / :where() of plain tokens is kept (precision: the gallery\'s picker rule still matches nothing in the drawn form)');
   assert.deepEqual(hoverScope('.x\\:focus:hover, .s::-webkit-scrollbar-thumb:hover:window-inactive{color:red}'), ['.x\\:focus:is(*)', '.s:is(*):is(*)'], 'an escaped colon is not a pseudo-class');
+});
+
+test('pointerScope `on`: the selector up to each compound that has the pseudo-class, whatever follows it; the same for :active', () => {
+  const on = (css, state = 'hover') => pointerScope(css, state)?.map((e) => e.on) ?? null;
+  assert.deepEqual(on('.card .btn:hover{color:red}'), ['.card .btn:is(*)']);
+  assert.deepEqual(on('.card:hover > .btn:is(.a, .b c) i{color:red}'), ['.card:is(*)'], 'only the compound that looks at the state');
+  assert.deepEqual(on('.a:hover:is(.b, .c) .d{color:red}'), ['.a:is(*):is(.b, .c)'], 'a combinator inside an argument does not end the compound');
+  assert.deepEqual(on('.a:hover .b:hover .c{color:red}'), ['.a:is(*),.a:is(*) .b:is(*)']);
+  assert.deepEqual(on('.a:hover::before, .b[title="x :hover"] .c{color:red}'), ['.a:is(*)']);
+  assert.deepEqual(on('.nav a:active, .b:hover{color:red}', 'active'), ['.nav a:is(*)'], 'each state has its own rules');
+  assert.deepEqual(on('.b:hover{color:red}', 'active'), []);
+  assert.equal(on('.b:not(:active){color:red}', 'active'), null);
 });
 
 test('selectorTokens: the tokens the subject and its ancestors must carry (pseudo-class arguments, attributes and namespaced types add none)', () => {

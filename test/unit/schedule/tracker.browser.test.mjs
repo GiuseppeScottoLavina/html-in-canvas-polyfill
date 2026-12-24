@@ -136,6 +136,38 @@ test('a :hover rule counts only where it can match: one for an element outside t
   assert.ok(hover(negated) > 0, 'a :hover the neutral form cannot stand for (inside :not) makes every hover change count');
 });
 
+test('an :active rule counts only where it can match, as :hover: a press publishes no damage for a rule outside the drawable, nor for one that looks at none of the pressed elements', async t => {
+  const press = (css, id = 'b1') => {
+    const s = setup(t, css);
+    s.fire(s.$(id), 'pointerdown');
+    document.dispatchEvent(new PointerEvent('pointerup', { bubbles: true }));
+    const n = s.sink.causes().filter((c) => c === 'active').length;
+    assert.equal(s.changes.filter((c) => c.kind === 'active').length, 2, `${css}: the active chain follows whatever the rules`);
+    s.tracker.dispose();
+    s.style.remove();
+    return n;
+  };
+  // Safari draws its own buttons pressed, without any rule: the elements pressed here are not buttons
+  assert.equal(press('nav .chip:active{color:red}', 'card'), 0, 'the page\'s own button has an :active rule: a press in the drawn form changes nothing');
+  assert.equal(press('.btn:active{color:red}', 'card'), 0, 'a rule for the buttons of the drawable: a press beside them changes nothing');
+  assert.ok(press('.btn:active{color:red}') > 0, 'a press on one does (positive control)');
+  assert.ok(press('.card:active .btn{color:red}') > 0, 'a rule that looks at an ancestor of the pressed element');
+  assert.ok(press('body:active .btn{color:red}', 'card') > 0, 'a rule that looks at the page around the canvas');
+  assert.ok(press('.btn:not(:active){color:red}', 'card') > 0, 'a rule no neutral form stands for: every press counts');
+});
+
+test('without the query side of options.selectorBridge every :hover and :active change counts (`matches` cannot see `canvas > .x`)', async t => {
+  for (const [type, state] of [['pointerover', 'hover'], ['pointerdown', 'active']]) {
+    const s = setup(t, `canvas > #d:${state}{color:red}`);
+    s.env.options.selectorBridge = 'off';
+    s.fire(s.$('card'), type);
+    assert.ok(s.sink.causes().includes(state), state);
+    document.dispatchEvent(new PointerEvent('pointerup', { bubbles: true }));
+    s.tracker.dispose();
+    s.style.remove();
+  }
+});
+
 test('a drawable moved to another canvas of the page is asked again: a "no match" under the first canvas does not outlive the move (both canvases have the same stylesheets)', async t => {
   const s = setup(t, '.hot .btn:hover{color:red}');
   const other = createRig();

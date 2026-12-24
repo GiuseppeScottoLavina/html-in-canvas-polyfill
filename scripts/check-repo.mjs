@@ -274,7 +274,9 @@ if (!docsOnly) {
   //   (store/caret-patch.js), the charge of a decode capped and a stuck one passed (store.js, pump.js)
   // 19290 -> 19305 (2026-12-23, measured 19,305, +15, agreed with the maintainer): horizontal scrollers composed from cached pages (capture/scroll-pages.js,
   //   store/scroll-compose.js), an element of the page above the canvas looked through by the planner's hit test (scroll-pages.js shows)
-  if (total > 19305) problems.push(`G-size: core is ${total} code lines (> 19305)`);
+  // 19305 -> 19341 (2026-12-23, measured 19,341, +36, a fix, by the maintainer's rule): :active rules scoped as :hover ones (capture/css-rewrite.js,
+  //   observers/interaction-tracker.js), scrollers brought into view planned ahead (observers/scroll-observer.js), the rubber band composed (store/scroll-compose.js)
+  if (total > 19341) problems.push(`G-size: core is ${total} code lines (> 19341)`);
   console.log(`checked ${files.length} files, ${total} code lines (comments and blanks not counted)`);
 
   // G-plugins: every folder of plugins/ (the template included, the shared test kit excluded) satisfies the folder contract of plugins/README.md

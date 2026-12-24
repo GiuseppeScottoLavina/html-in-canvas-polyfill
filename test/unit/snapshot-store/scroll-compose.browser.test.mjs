@@ -368,6 +368,9 @@ test('planning ahead skips a scroller that left the drawable, no longer overflow
   await rig.build(a);
   sc.style.top = `${innerHeight - 10}px`;
   assert.equal(rig.store.scrollWarm(rig.record), false, 'below the fold: its plan would be refused');
+  const hidden = [];
+  rig.store.scrollWarm(rig.record, (el) => hidden.push(el));
+  assert.deepEqual(hidden, [sc], 'named to the caller, which asks again once it is in view');
   sc.style.top = '0px';
   /** @type {HTMLElement} */ (sc.firstElementChild).style.height = '10px';
   assert.equal(rig.store.scrollWarm(rig.record), false, 'nothing to scroll');
@@ -398,4 +401,40 @@ test('a finger landing stops what is planned ahead and still waits to be built (
   rig.script.push({ color: 'lime' }, { color: 'blue' }, { color: 'lime' }, { color: 'blue' });
   rig.pump();
   assert.ok(rig.calls.length > calls, 'and its pages are built');
+});
+
+test('the rubber band of Safari: past either end of the scroll range the steps are composed, the rows beyond the content from one page without it', async (t) => {
+  for (const [top, colours] of /** @type {const} */ ([[-15, ['black', 'lime']], [1015, ['blue', 'black']]])) {
+    const { rig, a, scroller } = await setup(t);
+    scroller.scrollTop = top < 0 ? 0 : 1000;
+    rig.store.scrollCompose(a, scroller);
+    rig.script.push({ color: colours[top < 0 ? 1 : 0] }, { color: 'red' });
+    rig.pump();
+    await until(() => rig.store.isSettled(a), 3000, 'pages decoded');
+    const calls = rig.calls.length;
+    scroller.scrollTop = top;
+    assert.equal(rig.store.scrollCompose(a, scroller), false, 'the first step past the end: a build, as before');
+    rig.script.push({ color: 'black' });
+    rig.pump();
+    await until(() => rig.store.isSettled(a), 3000, 'the blank page decoded');
+    const asked = rig.calls.slice(calls).filter((c) => c.scroll);
+    assert.deepEqual(asked.map((c) => [c.scroll.shape, c.scroll.top]), [['backdrop', top < 0 ? 0 : 1000]], 'one page: the scroller without its content');
+    assert.equal(rig.store.scrollCompose(a, scroller), true, 'then it is composed');
+    rig.store.commitLanded();
+    // the port is 40 rows from y 10: 15 of them lie past the end
+    assert.deepEqual(rig.css(a, 20, 12), RGBA[colours[0]], `${top}: the first rows`);
+    assert.deepEqual(rig.css(a, 20, 48), RGBA[colours[1]], `${top}: the last rows`);
+    scroller.scrollTop = top < 0 ? -5 : 1005;
+    assert.equal(rig.store.scrollCompose(a, scroller), true, 'every other offset of the bounce too');
+    assert.equal(rig.calls.slice(calls).filter((c) => c.scroll).length, 1, 'with nothing built');
+  }
+});
+
+test('a scroll offset within a pixel past the end (rounded scroll metrics) builds no page beyond it', async (t) => {
+  const { rig, a, scroller } = await setup(t);
+  scroller.scrollTop = 1000.6;
+  rig.store.scrollCompose(a, scroller);
+  rig.pump();
+  await until(() => rig.store.isSettled(a), 3000, 'pages decoded');
+  assert.equal(rig.calls.filter((c) => c.scroll?.shape === 'backdrop').length, 0);
 });

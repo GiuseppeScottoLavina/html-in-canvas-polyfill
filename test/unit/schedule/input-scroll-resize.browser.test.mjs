@@ -237,6 +237,40 @@ test('on a touch-first device the scrollers are planned ahead once the canvas is
   assert.equal(warms, 2, 'disposed: no timer');
 });
 
+test('on a touch-first device a scroller out of view when the canvas went quiet is planned ahead once the page scroll brought it into view and stopped', async t => {
+  touchFirst(t);
+  const rig = createRig({ html: FORM });
+  const sc = document.createElement('div');
+  sc.style.cssText = 'position:fixed;left:0;top:-300px;width:60px;height:40px;overflow-y:auto';
+  rig.layerEl.append(sc);
+  let warms = 0, hidden = true, moved = 0;
+  rig.env.store.scrollWarm = (_record, out) => { warms++; if (hidden) out(sc); return !hidden; };
+  const rect = rig.canvas.getBoundingClientRect.bind(rig.canvas);
+  rig.canvas.getBoundingClientRect = () => { const r = rect(); return new DOMRect(r.x, r.y + moved, r.width, r.height); };
+  const stop = observeScroll(rig.env, rig.record);
+  t.cleanup(stop);
+  rig.bus.emit(BUS.COMMIT, { record: rig.record, changed: [], removed: [] });
+  await sleep(400);
+  assert.equal(warms, 1, 'after the commit: out of view');
+  await sleep(400);
+  assert.equal(warms, 1, 'nothing while it stays out of view');
+  const wakes = rig.sink.wakes;
+  hidden = false;
+  sc.style.top = '0px';
+  await sleep(100);
+  for (let i = 0; i < 5; i++) { moved += 10; await sleep(60); }
+  assert.equal(warms, 1, 'not while the canvas moves on the screen');
+  await sleep(600);
+  assert.equal(warms, 2, 'once it rests');
+  assert.equal(rig.sink.wakes, wakes + 1);
+  stop();
+  sc.style.top = '-300px';
+  await sleep(100);
+  sc.style.top = '0px';
+  await sleep(500);
+  assert.equal(warms, 2, 'disposed: not watched');
+});
+
 test('on a device whose primary pointer is fine (a mouse) nothing is planned ahead: the pointer reaching a scroller plans it before its gesture', async t => {
   const rig = createRig({ html: FORM });
   let warms = 0;

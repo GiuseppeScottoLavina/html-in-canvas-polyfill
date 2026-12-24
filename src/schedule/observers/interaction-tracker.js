@@ -13,6 +13,7 @@ import { matchesOutsideHeld } from '../../util/held-layers.js';
 /** @typedef {import('../../contracts/types.js').CanvasRecord} CanvasRecord */
 /** @typedef {import('../../contracts/types.js').CssBundle} CssBundle */
 /** @typedef {import('../../contracts/types.js').DamageCause} DamageCause */
+/** @typedef {import('../../contracts/types.js').PseudoScope} PseudoScope */
 /** @typedef {import('../../contracts/types.js').HicEnv} HicEnv */
 /** @typedef {import('../../contracts/types.js').InteractionSnapshot} InteractionSnapshot */
 /** @typedef {import('../../contracts/types.js').InteractionTracker} InteractionTracker */
@@ -56,7 +57,7 @@ function hasCaret(env, el) {
 /**
  * pointerover/out (hover chain), pointerdown/up + keyboard activation (active chain), focusin/out + modality (focus-visible), caret blink timer (530 ms, only while a text control is focused; a blink publishes 'caret' damage that the store
  * serves from the caret patch, never from a tile build). onChange listeners receive the changed elements; damage is published only when a rule depends on the pseudo-class (hover, active; focus always, the ring is a pixel change),
- * and a hover change only for a drawable where a :hover rule can match (hoverCounts).
+ * and a hover or active change only for a drawable where such a rule can match, and for elements it looks at (stateCounts, looksAt).
  * setMappedTarget(record, el): while an effect displaces the pixels, hover/active chains follow the element under the MAPPED pointer, not the native hit (cursor is set by the interposer from the same element).
  * setMappedPress(record, el): a finger's press activates the mapped element and leaves the hover alone (a finger hovers only by a tap, as natively; a tap outside the canvas ends a mapped hover).
  * Damage rects come from the rect memory (damage-rect.js): hover/active may reach outside the box (menus, tooltips), so they use the reach union; focus and caret stay in the control.
@@ -80,16 +81,16 @@ export function createInteractionTracker(env, capture) {
     }
   }
   /**
-   * Does a hover change of `el` count for its drawable: some :hover rule, made neutral (CssBundle.pseudo.hoverScope), matches the drawable or an element inside it?
-   * A page whose only :hover rules style elements outside the drawn source (the page's own menu) then rebuilds nothing while the pointer crosses the source.
+   * Does a hover (active) change of `el` count for its drawable: some :hover (:active) rule, made neutral (CssBundle.pseudo.hoverScope, activeScope), matches the drawable or an
+   * element inside it? A page whose only such rules style elements outside the drawn source (the page's own menu) then rebuilds nothing while the pointer crosses the
+   * source, and a press there keeps the scroll pages of its lists (one `.nav:active` rule had every press drop them: the drag that followed began with plain builds).
    * The neutral selectors are first filtered by the tokens they need (css-rewrite.js selectorTokens, computed with the bundle: the subject's in the subtree, the others in the subtree or the
    * ancestors), so only the few that can match go to querySelector. Cached per bundle (a stylesheet change makes a new one) and drawable; a "no" is asked again after
    * a mutation of the canvas's subtree or of an ancestor's attributes (BUS.DAMAGE 'mutation'), a "yes" is kept (at worst a rebuild too many).
    * Conservative: no scope, an invalid neutral selector or a source in a shadow root count.
-   * @param {CanvasRecord} record @param {CssBundle['pseudo']} usage @param {Element} el
+   * @param {CanvasRecord} record @param {PseudoScope[]|null} scope  scopeOf @param {Element} el
    */
-  function hoverCounts(record, usage, el) {
-    const scope = scopeOf(usage);
+  function stateCounts(record, scope, el) {
     if (scope === null) return true;
     if (!scope.length) return false;
     const drawable = record.layer?.nearestDrawable(el);
@@ -99,8 +100,8 @@ export function createInteractionTracker(env, capture) {
       const outside = matchesOutsideHeld(drawable, /** @type {HTMLElement} */ (record.layer?.element), scope.map((e) => e.sel).join(','));
       if (outside !== null) return outside;
     } catch { return true; }
-    let known = matched.get(usage);
-    if (!known) matched.set(usage, (known = new WeakMap()));
+    let known = matched.get(scope);
+    if (!known) matched.set(scope, (known = new WeakMap()));
     const serial = domSerial.get(record) ?? 0;
     const hit = known.get(drawable);
     if (hit && (hit.value || hit.serial === serial)) return hit.value;
@@ -124,28 +125,39 @@ export function createInteractionTracker(env, capture) {
     }
     return out;
   }
-  /** @type {WeakMap<object, {sel: string, subject: string[], context: string[]}[]|null>} per CssBundle.pseudo: its neutral :hover selectors and their tokens; null: every hover change counts */
+  /**
+   * Does some rule of `scope` look at the state of one of `els`, or of an element around the drawn source (`body:hover .x`: the page's own ancestors enter and leave the
+   * state with the chain)? If none does, their change restyles nothing: a press on a list in a source whose only :active rule is for a button beside the list.
+   * Asked afresh, the elements of one change are few. All of the change counts or none of it: the rect of the outer elements covers what an inner one paints outside its box.
+   * @param {CanvasRecord} record @param {PseudoScope[]|null} scope @param {Element[]} els
+   */
+  function looksAt(record, scope, els) {
+    if (scope === null || record.root !== env.document) return true;
+    const on = scope.map((e) => e.on).join(',');
+    if (!on) return false;
+    const around = [];
+    for (let a = record.layer?.element ?? null; a; a = a.parentElement) around.push(a);
+    try { return els.concat(around).some((el) => el.matches(on)); } catch { return true; }
+  }
+  /** @type {WeakMap<PseudoScope[], PseudoScope[]|null>} */
   const scopes = new WeakMap();
-  /** @param {CssBundle['pseudo']} usage */
-  function scopeOf(usage) {
-    if (scopes.has(usage)) return scopes.get(usage) ?? null;
-    const scope = usage.hoverScope;
-    let out = /** @type {{sel: string, subject: string[], context: string[]}[]|null} */ (null);
-    if (Array.isArray(scope)) {
-      // a neutral form the engine refuses makes every hover change count (one invalid member would also make a joined list throw)
+  /** @param {CssBundle['pseudo']} usage @param {'hover'|'active'} kind @returns {PseudoScope[]|null} its neutral selectors, or null: every change counts */
+  function scopeOf(usage, kind) {
+    const scope = usage[`${kind}Scope`];
+    // options.selectorBridge without the queries: `matches` does not see `canvas > .x`, which the snapshot does
+    if (!scope || /^(?:off|css)$/.test(env.options.selectorBridge)) return null;
+    let out = scopes.get(scope);
+    if (out === undefined) {
+      // a neutral form the engine refuses makes every change count (one invalid member would also make a joined list throw)
       const probe = env.document.createDocumentFragment();
-      out = [];
-      for (const e of scope) {
-        try { probe.querySelector(e.sel); } catch { out = null; break; }
-        out.push(e);
-      }
+      try { for (const e of scope) probe.querySelector(`${e.sel},${e.on}`); out = scope; } catch { out = null; }
+      scopes.set(scope, out);
     }
-    scopes.set(usage, out);
     return out;
   }
   /** @type {WeakMap<object, WeakMap<Element, {serial: number, value: boolean}>>} */
   const matched = new WeakMap();
-  /** @type {WeakMap<CanvasRecord, number>} mutations seen per canvas (they can add an element a :hover rule matches) */
+  /** @type {WeakMap<CanvasRecord, number>} mutations seen per canvas (they can add an element a :hover or :active rule matches) */
   const domSerial = new WeakMap();
   const offDamage = env.bus.on(BUS.DAMAGE, (/** @type {{record: CanvasRecord, cause: string}} */ d) => { if (d.cause === 'mutation') domSerial.set(d.record, (domSerial.get(d.record) ?? 0) + 1); });
   /** @type {Map<CanvasRecord, () => void>} */
@@ -229,8 +241,9 @@ export function createInteractionTracker(env, capture) {
     else chains.delete(record);
     changed(record, kind, diff);
     const usage = pseudoUsage(record);
-    // a :hover rule counts only for the drawables where it can match (hoverCounts)
-    const used = !usage[kind] ? [] : kind === 'hover' ? diff.filter((el) => hoverCounts(record, usage, el)) : diff;
+    // a :hover or :active rule counts only for the drawables where it can match (stateCounts), and when it looks at an element that changed (looksAt)
+    const scope = usage[kind] ? scopeOf(usage, kind) : [];
+    const used = usage[kind] && looksAt(record, scope, diff) ? diff.filter((el) => stateCounts(record, scope, el)) : [];
     // :hover rules that only paint cannot move a sibling: the hovered elements' own reach is the damage, also the first time one is hovered (rows that pass under a still pointer while a list scrolls)
     if (used.length) publish(record, kind, [], kind === 'hover' && usage.hoverLayout === false ? [] : used, kind === 'hover' && usage.hoverLayout === false ? used : []);
     if (used.length < diff.length) {

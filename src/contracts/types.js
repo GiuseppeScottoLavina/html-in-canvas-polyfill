@@ -473,8 +473,8 @@ export {};
  * @property {(el: Element) => boolean} isSettled  no damage pending, nothing building/decoding for el
  * @property {(record: CanvasRecord) => boolean} isFresh  no eligible, laid-out drawable of the canvas has damage waiting for a build, a build in flight, or a built tile held for a filter image (refused, lost and repeatedly failing ones do not count)
  * @property {(drawable: Element, scroller: Element) => void} scrollSettled  `scroller` was seen (the pointer is over it, it scrolled, or its scrolling paused): a scroller the compositor does not know yet is planned and its first pages are built in the next post-frame pump
- * @property {(record: CanvasRecord) => boolean} [scrollWarm]  the canvas is quiet on a touch-first device: the visible scrollers its tiles found (CaptureResult.scrollers) and the compositor does
- *   not know yet are planned and their first pages built in the post-frame pump, once per scroller until it is scrolled. true: work was queued (the caller wakes the scheduler)
+ * @property {(record: CanvasRecord, hidden?: (scroller: Element) => void) => boolean} [scrollWarm]  the canvas is quiet on a touch-first device: the visible scrollers its tiles found (CaptureResult.scrollers) and the compositor does
+ *   not know yet are planned and their first pages built in the post-frame pump, once per scroller until it is scrolled. true: work was queued (the caller wakes the scheduler). `hidden` is given each candidate not wholly in the viewport (ask again once it is)
  * @property {() => void} [scrollYield]  a finger landed on the canvas: the builds of what scrollWarm planned and has not finished stop (its gesture must not wait for them)
  * @property {(drawable: Element, scroller: Element) => boolean} scrollCompose  a scroll event of `scroller`: true when the next commit shows its live offset by composing cached pages (the caller then asks for the exact tile only once the scrolling stops); false = damage it as usual
  * @property {(drawable: Element, control: Element|null) => void} caretNow  the focus moved: the next commit shows the caret of `control` measured from the live field (null: the drawable loses its caret), before the tile with the focus styles lands
@@ -556,10 +556,18 @@ export {};
  */
 
 /**
+ * @typedef {Object} PseudoScope  one :hover or :active rule, state-free (css-rewrite.js pointerScope)
+ * @property {string} sel  matches every element the rule can style
+ * @property {string} on   a selector list: every element whose own :hover / :active the rule looks at
+ * @property {string[]} subject  the tokens an element needs to match `sel` (selectorTokens)
+ * @property {string[]} context  the tokens its ancestors need
+ */
+
+/**
  * @typedef {Object} CssBundle  Flattened stylesheet text for one capture (snapshot/css-collector.js). Cached by `key`.
  * @property {string} css
  * @property {string} key       changes whenever css would change (viewport, dpr, stylesheet set/version, color-scheme)
- * @property {{hover:boolean, active:boolean, focus:boolean, focusVisible:boolean, focusWithin:boolean, hoverLayout?:boolean, hoverScope?:{sel: string, subject: string[], context: string[]}[]|null}} pseudo  which interaction pseudo-classes appear in any rule (skip damage for the others); `hoverLayout`: a :hover rule sets a property that is not paint-only (absent = assume it does); `hoverScope`: the :hover rules as neutral selectors with the tokens they need (css-rewrite.js hoverScope, selectorTokens): a hover change counts for a drawable only where one matches in it (null or absent = every hover change counts)
+ * @property {{hover:boolean, active:boolean, focus:boolean, focusVisible:boolean, focusWithin:boolean, hoverLayout?:boolean, hoverScope?:PseudoScope[]|null, activeScope?:PseudoScope[]|null}} pseudo  which interaction pseudo-classes appear in any rule (skip damage for the others); `hoverLayout`: a :hover rule sets a property that is not paint-only (absent = assume it does); `hoverScope`, `activeScope`: the :hover and the :active rules as neutral selectors (css-rewrite.js pointerScope): a change counts for a drawable only where one matches in it, and only for elements one looks at (null or absent = every change counts)
  * @property {string[]} pendingUrls  url()s still being fetched (result.complete will be false)
  * @property {string[]} [has]  the arguments of the :has() pseudo-classes, as written: each `:has(X)` of `css` also matches a clone element marked `data-hic-has~="hN"`, N the
  *   index of X, which the clone builder sets where the live element matches `:has(X)` (css-rewrite.js rewriteHasPseudos)

@@ -4,6 +4,21 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [1.1.8] - 2026-12-23
+
+Scrolling inside a canvas is smooth from the first gesture in more pages: a press no longer throws the cached pages of a list or strip away, and one that a page scroll brings into view is prepared too. No API change.
+
+### Changed
+
+- A press inside a canvas rebuilds nothing, and keeps the cached pages of its scrollers, unless an `:active` rule of the page can match something drawn there and looks at one of the pressed elements. One such rule anywhere in the page (a menu button outside the canvas) had every press drop them, and the drag that followed began with one snapshot build per step. The second half is new for `:hover` too: a rule for the buttons of a drawable no longer counts while the pointer crosses the list beside them.
+- On a touch-first device a scroller that was partly out of view when its canvas last painted is prepared once a page scroll has brought it into view and the page rests, not only after a paint. With the change above, on an iPad Pro 11" (M1), Safari 27.3, the first drag of a strip of cards in a WebGPU effect, reached by scrolling the page: 63-73 → 79-81 new pictures in about 82 frames, and 3-4 → 0-1 frames of 25 ms or more.
+- Safari's rubber band, past the ends of a list or strip, is drawn from cached pages: 38 → 3 snapshot images over a bounce of 40 steps (WebKit, simulated offsets).
+
+### Known limits
+
+- A press on an element that an `:active` rule does look at (`.row:active`) still drops the pages of the list around it.
+- The rubber band of a scroller with a classic scrollbar is still one build per step.
+
 ## [1.1.7] - 2026-12-23
 
 Horizontal scrolling inside a canvas follows the finger: carousels and strips are drawn from cached pages, as vertical lists already were. No API change.
