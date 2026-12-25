@@ -8,6 +8,7 @@ import { BUS, MARK } from '../contracts/events.js';
 import { layoutSize, styleOf } from './measure.js';
 import { layerOpacity } from './layer-style.js';
 import { objectRect } from './object-rect.js';
+import { currentEngine } from '../util/engine.js';
 
 /** @typedef {import('../contracts/types.js').CanvasRecord} CanvasRecord */
 /** @typedef {import('../contracts/types.js').ContentBox} ContentBox */
@@ -75,7 +76,8 @@ function ownProps(wanted, canvas, cs, parentStyle) {
   }
   if (transformed) {
     wanted.set('transform-origin', cs.transformOrigin);
-    pinToTransformedBox(wanted, canvas, cs);
+    // Gecko (Firefox 160) anchors to the box before the transform: the copied transform alone lands on the same pixels
+    if (currentEngine().engine !== 'gecko') pinToTransformedBox(wanted, canvas, cs);
   }
   if (cs.containerType !== 'normal' && cs.containerType) wanted.set('container-type', cs.containerType);
   if (cs.containerName !== 'none' && cs.containerName) wanted.set('container-name', cs.containerName);

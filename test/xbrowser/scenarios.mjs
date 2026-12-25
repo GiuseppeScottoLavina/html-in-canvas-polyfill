@@ -730,6 +730,25 @@ export async function formState(ctx) {
   await noErrors(ctx, 'formState');
 }
 
+/**
+ * The live layer lies on its canvas (test/gates/fixtures/layer-place): at rest, and after the canvas had no width for one layout in the task that changed its content.
+ * Firefox 160 left the layer 0 wide there, so everything in it was clipped and every click went to the canvas (found by DomLoom, 2026-12-25), and it anchors to the
+ * box before the transform, so the layer of a turned canvas was up to 89 css px off. Control: every layer 30 px off.
+ */
+export async function place(ctx) {
+  const { s } = ctx;
+  await s.navigate(url(ctx, '/test/gates/fixtures/layer-place/index.html', { bundle: ctx.bundle }));
+  await until(s, `typeof __place === 'function'`, 15000);
+  const r = await s.evaluate(`__place(${!!ctx.control})`, { timeoutMs: 30000 });
+  ctx.numbers.place = r;
+  ctx.check('place: the polyfill drew the page (mode polyfill)', r.mode === 'polyfill' && r.rows.every((x) => x.layer), r.mode, 'surface');
+  for (const x of r.rows) {
+    ctx.check(`place, ${x.what}: the layer is on the canvas (${x.rest} <= 0.5 css px) and its button takes the pointer`, x.rest <= 0.5 && x.hitAtRest === 'button', x, 'place');
+    ctx.check(`place, ${x.what}: so it is after a layout in which the canvas had no width (${x.after} <= 0.5 css px)`, x.after <= 0.5 && x.hitAfter === 'button', x, 'place');
+  }
+  await noErrors(ctx, 'place');
+}
+
 function outsideDiff(a, b, ex, tol = 16) {
   if (a.width !== b.width || a.height !== b.height) return { count: -1, fraction: 1 };
   let n = 0;
@@ -1092,7 +1111,7 @@ export async function nativeExamples(ctx) {
 /** Run instead of SCENARIOS on an engine whose native implementation is usable. */
 export const NATIVE_SCENARIOS = { nativeSurface, nativeExplainer, nativeForm, nativeUninstall, nativeExamples };
 
-export const SCENARIOS = { explainer, form, clickEffect, controls, interaction, inactive, resize, scroll, scrollCompose, unsupported, uninstall, decodeTiming, cssVar, images, formState };
+export const SCENARIOS = { explainer, form, clickEffect, controls, interaction, inactive, resize, scroll, scrollCompose, unsupported, uninstall, decodeTiming, cssVar, images, formState, place };
 /** classes each scenario's control must turn red; scrollCompose: on Safari (styled bars, a `share` check) the composed frames, the composed share and the cover check under an overlay (`cover`), with the system's classic bars also the knob against the twin (`bar-look`), on Firefox the composition classes only where the real run composed (DPR 1, overlay bars), else the refusal */
-export const CONTROL_CLASSES = { explainer: ['pixel', 'hit', 'typing'], form: ['pixel', 'hit', 'typing'], clickEffect: ['hit', 'misplaced'], controls: ['control-look'], interaction: ['interaction-look'], inactive: ['inactive-look'], resize: ['pixel', 'blank', 'hit'], scroll: ['pixel', 'scroll'], scrollCompose: (row) => (row.checks.some((c) => c.cls === 'share') ? ['grid', 'share', 'cover', ...(row.checks.some((c) => c.cls === 'bar-look') ? ['bar-look'] : [])] : row.checks.some((c) => c.cls === 'grid') ? ['grid', 'refusal'] : ['refusal']), unsupported: ['report'], uninstall: ['identity'], decodeTiming: [], cssVar: ['css-var'], images: ['image'], formState: ['state', 'look'], nativeSurface: [], nativeExplainer: ['pixel', 'typing'], nativeForm: ['pixel', 'hit', 'typing'], nativeUninstall: ['identity'], nativeExamples: ['pixel'] };
+export const CONTROL_CLASSES = { explainer: ['pixel', 'hit', 'typing'], form: ['pixel', 'hit', 'typing'], clickEffect: ['hit', 'misplaced'], controls: ['control-look'], interaction: ['interaction-look'], inactive: ['inactive-look'], resize: ['pixel', 'blank', 'hit'], scroll: ['pixel', 'scroll'], scrollCompose: (row) => (row.checks.some((c) => c.cls === 'share') ? ['grid', 'share', 'cover', ...(row.checks.some((c) => c.cls === 'bar-look') ? ['bar-look'] : [])] : row.checks.some((c) => c.cls === 'grid') ? ['grid', 'refusal'] : ['refusal']), unsupported: ['report'], uninstall: ['identity'], decodeTiming: [], cssVar: ['css-var'], images: ['image'], formState: ['state', 'look'], place: ['place'], nativeSurface: [], nativeExplainer: ['pixel', 'typing'], nativeForm: ['pixel', 'hit', 'typing'], nativeUninstall: ['identity'], nativeExamples: ['pixel'] };
 export { KEYS };

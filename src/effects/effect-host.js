@@ -200,7 +200,7 @@ class HostRuntime {
     /** the plugins of the newest presented frame, in chain order @type {Slot[]} */ this.presentedOrder = [];
     /** @type {{stats: () => {remapped: number, passedThrough: number}, reset: () => void}|null} */ this.interposer = null;
     /** @type {Presenter} */ this.presenter = /** @type {any} */ (null);
-    this.provider = record ? createStoreSourceProvider(env, record, source) : createNativeSourceProvider(env, canvas, source);
+    this.provider = record ? createStoreSourceProvider(env, record, source) : createNativeSourceProvider(env, canvas, source, () => this.presenter?.viewport());
     /** the provider of the under page: none without one @type {import('../contracts/types.js').SourceProvider|null} */
     this.underProvider = this.under && record ? createStoreSourceProvider(env, record, this.under) : null;
     /** native mode: the content box of the canvas from a ResizeObserver (css px), null before its first report */
