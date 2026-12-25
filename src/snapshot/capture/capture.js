@@ -12,7 +12,7 @@ import { hasStructuralSelectors, shakeCss, structureOf } from './css-shake.js';
 import { simpleFontSheet } from './font-subsets.js';
 import { setInlineStyle } from './inline-style.js';
 import { placeholderElement } from './placeholder.js';
-import { collectVarNames, inheritCustomProperties } from './custom-props.js';
+import { collectVarNames, inheritCustomProperties, inlineViewportUnits } from './custom-props.js';
 import { createResourceCache } from './inline-resources.js';
 import { addReferencedResources, settleFilterImages } from './svg-refs.js';
 import { buildSvgDataUrl, cropPixels, rootFontStyle } from './svg-builder.js';
@@ -25,6 +25,7 @@ import { planSteps, scrollRefusal } from './scroll-pages.js';
 /** @typedef {import('../../contracts/types.js').CaptureFn} CaptureFn */
 /** @typedef {import('../../contracts/types.js').CaptureRequest} CaptureRequest */
 /** @typedef {import('../../contracts/types.js').CaptureResult} CaptureResult */
+/** @typedef {import('./css-collector.js').WindowState} WindowState */
 /** @typedef {import('../../contracts/types.js').HicEnv} HicEnv */
 /** @typedef {import('../../contracts/types.js').Rect} Rect */
 /** @typedef {import('../../contracts/types.js').ResourceCache} ResourceCache */
@@ -104,6 +105,9 @@ export function createCapture(env) {
     }
   };
 
+  /** @type {WeakMap<Element, WindowState>} the window that the picture of a drawable was made for */
+  const madeFor = new WeakMap();
+
   /** @param {CaptureRequest} req @returns {CaptureResult} */
   function build(req) {
     watchSkins();
@@ -136,6 +140,10 @@ export function createCapture(env) {
     const feImages = settleFilterImages(clone.root, env.document.baseURI, req.resources);
     for (const e of feImages.ignored) entries.push({ ...e, t: 0, count: 1 });
     inheritCustomProperties(clone.root, clone.layerStyle, [...shakenCss.vars, ...clone.tokens.vars]);
+    const boxes = collector.viewport();
+    inlineViewportUnits(clone.root, boxes);
+    // not after a tile of a part, or of a scroller's page: the rest of the picture is still that of the last whole one
+    if (!madeFor.has(el) || !(req.rect || req.scroll)) madeFor.set(el, boxes);
     const t3 = env.now();
     checkContainerQueries(req, bundle.css, bundle.key);
     const f = clone.frame;
@@ -217,6 +225,7 @@ export function createCapture(env) {
     textOverlay: (/** @type {Element} */ control, /** @type {Element} */ drawable, /** @type {Rect} */ frame, /** @type {number} */ epoch) => planTextOverlay(env.document, control, drawable, frame, epoch),
     scrollPlan: (/** @type {Element} */ scroller, /** @type {Element} */ drawable, /** @type {import('../../contracts/types.js').LiveLayer} */ layer) => planSteps(env.document, layer, scroller, drawable),
     scrollRefusal: (/** @type {Element} */ scroller) => scrollRefusal(scroller),
+    outgrown: (/** @type {Element} */ el) => { const was = madeFor.get(el); return !!was && collector.outgrown(was); },
     caretOf: (/** @type {Element} */ control, /** @type {Rect} */ frame) => measureCaret(env.document, control, frame) });
   return capture;
 }

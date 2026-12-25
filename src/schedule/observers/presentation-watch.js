@@ -6,7 +6,8 @@
  * ancestor changes size, attributes, matched rules or interaction state, or animates. Every such cause has an event; each one asks for ONE presentation re-check in the next
  * animation frame (coalesced; the check compares and writes only what changed):
  * - stylesheet epoch, forced and DPR damage, an ancestor's attributes (BUS.DAMAGE, published by the other observers);
- * - window resize (viewport units, media queries), once the resize has settled (RESIZE_SETTLE_MS): during a drag the canvas ResizeObserver already re-checks each step;
+ * - window resize (viewport units, media queries), once the resize has settled (RESIZE_SETTLE_MS): during a drag the canvas ResizeObserver already re-checks each step. The
+ *   drawables whose picture depends on the window are then drawn again (store `outgrown`), also in a canvas that kept its size;
  * - any attribute / child-list change in the document OUTSIDE the canvas layers (sibling combinators and `:has()` can restyle an ancestor from anywhere);
  * - pointer / focus boundary events that change `:hover`, `:active` or `:focus-within` of the canvas or one of its ancestors;
  * - transitions and animations (CSS events, and Web Animations through the script hook of animation-observer.js) running on the canvas or an ancestor: re-checked every frame
@@ -50,6 +51,7 @@ export function watchPresentation(env, record, refresh) {
   const doc = env.document;
   let frame = 0;
   let settle = 0;
+  let resized = false;
   /** @type {(() => void)|null} */
   let removeHook = null;
 
@@ -58,6 +60,9 @@ export function watchPresentation(env, record, refresh) {
     frame = win.requestAnimationFrame(() => {
       frame = 0;
       refresh();
+      if (!resized) return;
+      resized = false;
+      for (const el of env.store.outgrown?.(record) ?? []) env.scheduler.damage(record, 'resize', el, null);
     });
   };
 
@@ -92,7 +97,7 @@ export function watchPresentation(env, record, refresh) {
   for (const type of ANIMATION_START) doc.addEventListener(type, onAnimation, opts);
   const onResize = () => {
     win.clearTimeout(settle);
-    settle = win.setTimeout(() => { settle = 0; later(); }, RESIZE_SETTLE_MS);
+    settle = win.setTimeout(() => { settle = 0; resized = true; later(); }, RESIZE_SETTLE_MS);
   };
   win.addEventListener('resize', onResize, { passive: true });
 

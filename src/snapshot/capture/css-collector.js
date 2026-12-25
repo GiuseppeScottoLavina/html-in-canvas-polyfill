@@ -3,7 +3,7 @@
  * Module: snapshot-capture (src/snapshot/capture/*).
  */
 
-import { BUS } from '../../contracts/events.js';
+import { BUS, MARK } from '../../contracts/events.js';
 import { inlineCssUrls, resolveResource } from './inline-resources.js';
 import { engineSkins } from './engine-skins.js';
 import { currentEngine } from '../../util/engine.js';
@@ -18,12 +18,19 @@ import {
 /** @typedef {import('../../contracts/types.js').HicEnv} HicEnv */
 /** @typedef {import('../../contracts/types.js').ResourceCache} ResourceCache */
 /** @typedef {import('./css-rewrite.js').RuleNode} RuleNode */
+/**
+ * One window size and what the pictures made for it took from it: the viewport units they had, and the answers of the media queries of the page. `next` and `changed`:
+ * the last window it was compared with, and the outcome (the same for every canvas).
+ * @typedef {import('./css-rewrite.js').ViewportBoxes & {units: Set<string>, media: Map<string, boolean>, next?: WindowState, changed?: boolean}} WindowState
+ */
 /** @typedef {import('../../contracts/types.js').LostRule} LostRule */
 
 /**
  * @typedef {Object} CssCollector
  * @property {(record: CanvasRecord, resources: ResourceCache) => CssBundle} bundle
  * @property {() => void} invalidate  stylesheet epoch changed
+ * @property {() => WindowState} viewport  what the viewport units measure now: the same object until the window changes
+ * @property {(was: WindowState) => boolean} outgrown  the window is another one than `was`, and something made for that one has another value now
  * @property {() => number} size  bundles held (at most one per canvas record not detached or disposed; tests)
  */
 
@@ -144,6 +151,22 @@ const withScopes = (pseudo, css) => {
 };
 
 /**
+ * Asked of the browser, not taken from innerHeight: on a phone `vh` does not follow the address bar (Chrome for Android 157: 100vh is 850 px while innerHeight and 100dvh
+ * are 770). An element that is not rendered has computed lengths too, so this lays nothing out.
+ * @param {Document} doc @returns {WindowState}
+ */
+function viewportOf(doc) {
+  const probe = doc.createElement('hic-units');
+  probe.setAttribute(MARK.NODE_ATTR, '');
+  probe.style.cssText = 'display:none!important;width:100vw!important;height:100vh!important;min-height:100svh!important;max-height:100dvh!important';
+  doc.documentElement.appendChild(probe);
+  const cs = /** @type {Window} */ (doc.defaultView).getComputedStyle(probe);
+  const [width, height, small, dynamic] = [cs.width, cs.height, cs.minHeight, cs.maxHeight].map(parseFloat);
+  probe.remove();
+  return { width, height, s: { width, height: small }, d: { width, height: dynamic }, units: new Set(), media: new Map() };
+}
+
+/**
  * Walk document.styleSheets + adoptedStyleSheets (imports followed), evaluate @media with matchMedia, rewrite via css-rewrite.js, inline url()s via the ResourceCache.
  * @param {HicEnv} env
  * @returns {CssCollector}
@@ -158,18 +181,41 @@ export function createCssCollector(env) {
   /**
    * The rewrites that depend only on the collected text and the viewport, for the last text: a page that opens a dialog or a toast brings a new canvas, whose sheets are those of
    * the canvases it already has. The text itself is always collected again (a rule edited where no observer sees it counts).
-   * @type {{text: string, width: number, height: number, css: string, has: string[], hasOn: string[], pseudo: CssBundle['pseudo']}|null}
+   * @type {{text: string, boxes: WindowState, css: string, has: string[], hasOn: string[], pseudo: CssBundle['pseudo']}|null}
    */
   let prepared = null;
+  let windowKey = '';
+  let windows = 0;
+  /** @type {WindowState} */
+  let measured;
+  const viewport = () => {
+    const key = `${win.innerWidth}|${win.innerHeight}|${win.devicePixelRatio}`;
+    if (key !== windowKey) { windowKey = key; windows++; measured = viewportOf(doc); }
+    return measured;
+  };
+  /**
+   * A width that changed counts always (the styles of a shadow tree are in a picture as computed values); a height that changes alone is mostly the address bar of a
+   * phone, which moves only what has `dvh` or a height query. Reads no sheet: a page can have thousands of rules and dozens of canvases.
+   * @param {WindowState} was @returns {boolean}
+   */
+  const outgrown = (was) => {
+    const now = viewport();
+    if (was === now) return false;
+    if (was.next !== now) {
+      was.next = now;
+      was.changed = was.width !== now.width || [...was.units].some((u) => rewriteViewportUnits(u, was) !== rewriteViewportUnits(u, now)) || [...was.media].some(([q, yes]) => matches(q) !== yes);
+    }
+    return !!was.changed;
+  };
   /** @param {string} text @returns {{css: string, has: string[], hasOn: string[], pseudo: CssBundle['pseudo']}} */
   const prepare = (text) => {
-    const { innerWidth: width, innerHeight: height } = win;
-    if (prepared?.text !== text || prepared.width !== width || prepared.height !== height) {
+    const boxes = viewport();
+    if (prepared?.text !== text || prepared.boxes !== boxes) {
       // :has() first: its arguments are kept as written, for the live elements the clone builder asks
       const marked = rewriteHasPseudos(text);
       const kept = currentEngine().engine === 'gecko' ? rewriteNumberType(marked.css) : marked.css;
-      const css = dropUnclonableSelectors(rewriteLinkPseudos(rewriteInteractionPseudos(rewriteRootSelectors(rewriteViewportUnits(kept, { width, height })))));
-      prepared = { text, width, height, css, has: marked.has, hasOn: marked.hasOn, pseudo: withScopes(detectPseudos(text), text) };
+      const css = dropUnclonableSelectors(rewriteLinkPseudos(rewriteInteractionPseudos(rewriteRootSelectors(rewriteViewportUnits(kept, boxes)))));
+      prepared = { text, boxes, css, has: marked.has, hasOn: marked.hasOn, pseudo: withScopes(detectPseudos(text), text) };
     }
     return prepared;
   };
@@ -185,7 +231,13 @@ export function createCssCollector(env) {
   const reduced = win.matchMedia('(prefers-reduced-motion: reduce)');
 
   /** @param {string} q @returns {boolean} */
-  const matches = (q) => { try { return !q.trim() || win.matchMedia(q).matches; } catch { return false; } };
+  const matches = (q) => {
+    if (!q.trim()) return true;
+    let yes = false;
+    try { yes = win.matchMedia(q).matches; } catch { /* not a query */ }
+    measured.media.set(q, yes);
+    return yes;
+  };
 
   /** @param {CSSStyleSheet} sheet @returns {boolean} the polyfill's own layer/geometry sheet */
   const isOwnSheet = (sheet) => {
@@ -321,7 +373,8 @@ export function createCssCollector(env) {
   return {
     bundle(record, resources) {
       if (!watched.has(resources)) { watched.add(resources); resources.onReady(() => { ready++; }); }
-      const key = [epoch, ready, record.id, win.innerWidth, win.innerHeight, win.devicePixelRatio, canvasIdentity(record.canvas), dark.matches ? 'd' : 'l', reduced.matches ? 'r' : 'n', doc.styleSheets.length, authorAdopted(),
+      viewport();
+      const key = [epoch, ready, record.id, windows, canvasIdentity(record.canvas), dark.matches ? 'd' : 'l', reduced.matches ? 'r' : 'n', doc.styleSheets.length, authorAdopted(),
         record.root === doc ? '' : 'shadow', engineCss() ? 'e' : ''].join('|');
       const hit = cache.get(record.id);
       if (hit && hit.key === key) return hit.bundle;
@@ -344,6 +397,8 @@ export function createCssCollector(env) {
       return bundle;
     },
     invalidate() { epoch++; },
+    viewport,
+    outgrown,
     size: () => cache.size,
   };
 }

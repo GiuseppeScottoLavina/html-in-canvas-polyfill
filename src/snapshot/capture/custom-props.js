@@ -1,9 +1,11 @@
 /**
- * Ancestor-dependent state of the clone: the custom properties the page defines ABOVE the canvas and the attribute-only shell chain that stands for those ancestors.
+ * Ancestor-dependent state of the clone: the custom properties the page defines ABOVE the canvas, the attribute-only shell chain that stands for those ancestors, and the
+ * viewport units that the clone carries outside its sheets.
  * Module: snapshot-capture (src/snapshot/capture/*).
  */
 
 import { cleanAttributes } from './state-sync.js';
+import { rewriteViewportUnits } from './css-rewrite.js';
 import { setInlineStyle } from './inline-style.js';
 
 const VAR_REF = /var\(\s*(--[^\s,)]+)/g;
@@ -74,5 +76,26 @@ export function inheritCustomProperties(root, layerStyle, names) {
   for (const name of names) {
     const value = layerStyle.getPropertyValue(name).trim();
     if (value) style.setProperty(name, value);
+  }
+}
+
+/** the attributes of an SVG element that take a CSS length (the others keep their text: a class may be named `w-[4vw]`) */
+const SVG_LENGTH = /^(?:[xyr]|[cdr][xy]|[xy][12]|width|height|font-size|stroke-width|stroke-dash.+)$/;
+
+/**
+ * Viewport units outside the sheets (rewriteViewportUnits does those): the inline styles of the clone, where the custom properties its root inherits are written too, and
+ * the length attributes of SVG elements. In the image they resolve against the image. An HTML `width="4vw"` is 4 px by the parsing rules of HTML and stays.
+ * @param {Element} root  finished clone
+ * @param {import('./css-rewrite.js').ViewportBoxes} viewport
+ */
+export function inlineViewportUnits(root, viewport) {
+  for (const el of [root, ...root.querySelectorAll('[style],svg,svg *')]) {
+    for (const { name, value } of Array.from(el.attributes)) {
+      if (name !== 'style' && !(SVG_LENGTH.test(name) && 'ownerSVGElement' in el)) continue;
+      const px = rewriteViewportUnits(value, viewport);
+      if (px === value) continue;
+      if (name === 'style') setInlineStyle(el, px);
+      else el.setAttribute(name, px);
+    }
   }
 }

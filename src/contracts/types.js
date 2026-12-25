@@ -468,6 +468,7 @@ export {};
  * @property {() => boolean} [needsPump]  a pump would have something to do: damage waiting for a build, a side build queued, a geometry check owed after a commit (absent: always true)
  * @property {(record?: CanvasRecord) => boolean} hasLanded  at least one decoded result (of `record` when given) is waiting to be committed
  * @property {(record?: CanvasRecord, opts?: {current?: boolean}) => ChangeSet} commitLanded  apply landed results to surfaces in ONE synchronous step, publish new versions. With `record` only that canvas is committed (the others keep their landed results queued: a closed paint gate stays closed). `current`: the paint that follows must show the DOM as it is now, so a whole tile superseded by a DOM mutation is reclaimed instead of committed
+ * @property {(record: CanvasRecord) => Element[]} [outgrown]  the drawables whose picture was made for another window size and depends on it (viewport units, `@media`)
  * @property {(record: CanvasRecord) => void} forget  drop every drawable of the record and release its surfaces (content!=drawable, unmount, uninstall)
  * @property {(el: Element) => boolean} has  the store tracks el (eligible drawable with a CSS box)
  * @property {(el: Element) => boolean} isSettled  no damage pending, nothing building/decoding for el
@@ -593,6 +594,7 @@ export {};
  * @property {(control: Element, drawable: Element, frame: Rect, epoch: number) => TextOverlayPlan|null} [textOverlay]  plans the optimistic text overlay (Capture.textOverlay); absent = no overlay
  * @property {(control: Element, frame: Rect) => {rect: Rect, color: string}|null} [caretOf]  measures the caret of a focused text control (Capture.caretOf); absent = the caret comes with the next tile
  * @property {(scroller: Element, drawable: Element, layer: LiveLayer) => ScrollPlan|null|Iterator<void, ScrollPlan|null, void>} [scrollPlan]  plans the scroll compositor (Capture.scrollPlan: the steps of the plan, one post-frame task each); absent = every scroll step is built
+ * @property {(drawable: Element) => boolean} [outgrown]  the window changed, and the picture of the drawable with it (Capture.outgrown)
  * @property {(scroller: Element) => 'sticky'|null} [scrollRefusal]  why the last plan of a scroller was refused, when the planner can name it (Capture.scrollRefusal; read on a refusal only)
  */
 
@@ -609,7 +611,7 @@ export {};
  */
 
 /**
- * @typedef {CaptureFn & {resources: ResourceCache, invalidateStyles: () => void, cssBundle: (record: CanvasRecord, resources: ResourceCache) => CssBundle, textOverlay?: (control: Element, drawable: Element, frame: Rect, epoch: number) => TextOverlayPlan|null, scrollPlan?: (scroller: Element, drawable: Element, layer: LiveLayer) => Iterator<void, ScrollPlan|null, void>, scrollRefusal?: (scroller: Element) => 'sticky'|null, caretOf?: (control: Element, frame: Rect) => {rect: Rect, color: string}|null}} Capture
+ * @typedef {CaptureFn & {resources: ResourceCache, invalidateStyles: () => void, cssBundle: (record: CanvasRecord, resources: ResourceCache) => CssBundle, textOverlay?: (control: Element, drawable: Element, frame: Rect, epoch: number) => TextOverlayPlan|null, scrollPlan?: (scroller: Element, drawable: Element, layer: LiveLayer) => Iterator<void, ScrollPlan|null, void>, scrollRefusal?: (scroller: Element) => 'sticky'|null, outgrown?: (drawable: Element) => boolean, caretOf?: (control: Element, frame: Rect) => {rect: Rect, color: string}|null}} Capture
  *   What createCapture returns: the CaptureFn plus its resource cache (hand it to the store), a stylesheet-epoch invalidator and the cached CssBundle (the tracker reads `.pseudo`).
  */
 

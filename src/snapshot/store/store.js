@@ -1208,6 +1208,7 @@ export function createSnapshotStore(env, capture, extras = {}) {
       return entry.ovDeferred;
     },
     invalidateAll: (cause, origin) => markAll(entries.values(), cause, origin),
+    outgrown: (record) => entriesOf(record).map((e) => e.el).filter((el) => extras.outgrown?.(el)),
     needsPump() {
       if (side.length) return true;
       for (const entry of entries.values()) if (!entry.record.holds && (entry.verifyGeometry || (!entry.refused && damage.hasPending(entry.el)))) return true;
