@@ -104,20 +104,24 @@ export function observeStylesheets(env, ledger) {
     if (sheet && !owns(sheet)) bump(sheetName(sheet));
   }
 
-  /** @param {string} key @returns {(self: any, args?: any[]) => void} touch, for a method that writes CSS text: the text is kept (util/written-rules.js) */
-  const wrote = (key) => (self, args = []) => {
+  /** @param {string} key @returns {(self: any, args?: any[], result?: any) => void} touch, for a method that writes CSS text: the text is kept (util/written-rules.js) */
+  const wrote = (key) => (self, args = [], result = -1) => {
     const sheet = sheetOf(self);
-    if (sheet && !owns(sheet) && !key.endsWith('eteRule')) noteWritten(sheet, key === 'addRule' ? `${args[0]}{${args[1] ?? ''}}` : String(args[0]), key.startsWith('replace'));
+    if (sheet && !owns(sheet)) {
+      if (key.startsWith('replace')) noteWritten(sheet, String(args[0]));
+      else if (key === 'insertRule') noteWritten(self.cssRules[result], String(args[0]));
+      else if (key === 'addRule') noteWritten(self.cssRules[args[2] ?? self.cssRules.length - 1], `${args[0]}{${args[1] ?? ''}}`);
+    }
     touch(self);
   };
 
-  function wrapMethod(/** @type {any} */ proto, /** @type {string} */ key, /** @type {(self: any, args: any[]) => void} */ after) {
+  function wrapMethod(/** @type {any} */ proto, /** @type {string} */ key, /** @type {(self: any, args: any[], result?: any) => void} */ after) {
     if (!proto || typeof proto[key] !== 'function') return;
     try {
       ledger.wrap(proto, key, (original) => /** @this {any} */ function (/** @type {any} */ ...args) {
         const result = Reflect.apply(original, this, args);
         if (result && typeof result.then === 'function') result.then(() => after(this, args), () => {});
-        else after(this, args);
+        else after(this, args, result);
         return result;
       });
     } catch (err) {

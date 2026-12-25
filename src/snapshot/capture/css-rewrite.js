@@ -5,6 +5,7 @@
 
 import { mapHasPseudos, noteHas, replaceScope, rewriteSelectorForCanvas, scopeOf } from '../../util/selector-rewrite.js';
 
+/** @typedef {import('../../contracts/types.js').LostRule} LostRule */
 /** @typedef {import('../../contracts/types.js').CssBundle} CssBundle */
 
 /**
@@ -416,6 +417,43 @@ export function pointerScope(css, state) {
   });
   return walk(parseRules(css), false, false) ? [...out.values()] : null;
 }
+/** the start of the custom properties that carry the live values of lost declarations (fillLost) */
+const LOST = '--hic-lost-';
+
+/**
+ * PURE. A rule whose declarations the CSSOM gives back empty (`border-top-style: ;`, css-collector.js LOSSY) and whose text is not known: each empty declaration takes
+ * its value from a custom property that the clone builder sets, from the live computed style, on every element that `on` matches (clone.js fillLost). The rule keeps
+ * its place in the cascade, so a :hover rule above it still wins. `on` is the selector in any state, `*` below a `:host`.
+ * A rule for a pseudo-element other than ::before and ::after stays as it is: the browsers do not agree on giving its computed style.
+ * @param {string} selector @param {string} body @returns {{css: string, lost: LostRule[]}}
+ */
+export function carryLost(selector, body) {
+  /** @type {Map<string, {sels: string[], on: string[]}>} */
+  const by = new Map();
+  for (const sel of splitSelectorList(selector)) {
+    const mask = masked(sel);
+    const pseudo = (mask.match(PSEUDO_ELEMENT) ?? []).join('').replace(/:/g, '').toLowerCase();
+    const part = by.get(pseudo) ?? { sels: [], on: [] };
+    by.set(pseudo, part);
+    part.sels.push(sel);
+    part.on.push(/:host/i.test(mask) ? '*' : anyState(mapUnprotected(sel, (chunk) => chunk.replace(PSEUDO_ELEMENT, '')).trim()) || '*');
+  }
+  /** @type {LostRule[]} */
+  const lost = [];
+  let css = '';
+  for (const [pseudo, { sels, on }] of by) {
+    /** @type {string[]} */
+    const props = [];
+    const known = /^(?:before|after)?$/.test(pseudo);
+    css += `${sels.join(',')}{${known ? body.replace(/([\w-]+):\s*(?=;)/g, (_m, prop) => { props.push(prop); return `${prop}:var(${LOST}${pseudo}${prop})`; }) : body}}`;
+    if (props.length) lost.push({ on: on.join(','), pseudo, props });
+  }
+  return { css, lost };
+}
+
+/** @param {LostRule} rule @param {string} prop @returns {string} the custom property of carryLost */
+export const lostName = (rule, prop) => LOST + rule.pseudo + prop;
+
 export const IDENT = /^(?:[\w-]|[^\x00-\x7f]|\\(?:[0-9a-fA-F]{1,6}\s?|[^\n]))+/;
 /** @param {string} ident @returns {string} CSS identifier with its escapes resolved */
 export const unescapeIdent = (ident) => (ident.includes('\\') ? ident.replace(/\\([0-9a-fA-F]{1,6})\s?|\\([^\n])/g, (_m, hex, ch) => (hex ? String.fromCodePoint(Math.min(parseInt(hex, 16), 0x10ffff) || 0xfffd) : ch)) : ident);

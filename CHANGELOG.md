@@ -4,6 +4,11 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Fixed
+
+- Two rules with the same selector whose `var()` shorthand is overridden in part by a longhand, and which differ only in the variable (`.a { border: solid var(--x); border-width: 1px }`, again inside an `@media`), are each drawn with their own value. Both had the value of the first.
+- Such a rule in a sheet that a script wrote before the polyfill was installed is drawn with the values that the page has. Its border, margin or font was missing.
+
 ## [1.1.13] - 2026-12-25
 
 Forms, links and style sheets on the polyfill path: five defects that DomLoom found in Safari 27.2 and Firefox 160. No API change.

@@ -202,17 +202,51 @@ test('a lossy rule takes only its own text: one changed through the CSSOM, or in
 test('a lossy rule that a script writes while the stylesheet observer is on is copied as written: replaceSync, insertRule, in a group too; the last replaceSync counts', async (t) => {
   const { inst } = await import('../api-core/_real.mjs');
   inst(t);
-  const { writtenRules } = await import('../../../src/util/written-rules.js');
+  const { writtenAs } = await import('../../../src/util/written-rules.js');
   const sheet = new CSSStyleSheet();
-  const read = (/** @type {string} */ text) => /** @type {Array<[string, string]>} */ ([[text, text]]);
   sheet.replaceSync('.old{border:solid var(--c);border-width:1px}');
   sheet.replaceSync('.new{border:solid var(--c);border-width:1px}@media all{}');
   sheet.insertRule('.in{border:solid var(--c);border-width:1px}');
-  /** @type {CSSMediaRule} */ (sheet.cssRules[2]).insertRule('.deep{border:solid var(--c);border-width:1px}');
+  const group = /** @type {CSSMediaRule} */ (sheet.cssRules[2]);
+  group.insertRule('.deep{border:solid var(--c);border-width:1px}');
   sheet.insertRule('.plain{color:red}');
-  const texts = [...(writtenRules(sheet, read)?.keys() ?? [])].join(' ');
-  assert.ok(['.new', '.in', '.deep'].every((s) => texts.includes(s)), texts);
-  assert.ok(!texts.includes('.old') && !texts.includes('.plain'), texts);
+  assert.ok(writtenAs(sheet)?.text.startsWith('.new'), 'the last replaceSync');
+  assert.ok(writtenAs(sheet.cssRules[1])?.text.startsWith('.in'), 'the inserted rule');
+  assert.ok(writtenAs(group.cssRules[0])?.text.startsWith('.deep'), 'the rule inserted in a group');
+  assert.equal(writtenAs(sheet.cssRules[0]), undefined, 'no var(): nothing to keep');
+});
+
+/** @param {string} css @param {() => void} run */
+const adopting = async (css, run) => {
+  const sheet = new CSSStyleSheet();
+  sheet.replaceSync(css);
+  document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+  try { await run(); } finally { document.adoptedStyleSheets = document.adoptedStyleSheets.filter((s) => s !== sheet); }
+};
+
+test('rules that the CSSOM serialises alike each keep their own text, also in an @media that does not apply', () => {
+  const rule = (/** @type {string} */ c) => `.tw{border:solid var(--${c});border-width:1px}`;
+  const m = mount('<div class="d" drawable>x</div>', { css: `${rule('one')}@media (max-width:1px){${rule('two')}}@media (min-width:1px){${rule('three')}}` });
+  const css = createCssCollector(m.env).bundle(m.record, m.resources).css;
+  assert.deepEqual([...css.matchAll(/\.tw\{border:solid var\(--(\w+)\)/g)].map((x) => x[1]), ['one', 'three']);
+});
+
+test('pixels: a sheet written before the polyfill (no text) is drawn with the live values: border, ::before, font on a child; a :hover rule above it still wins', async () => {
+  await adopting('.lb{border:solid var(--b);border-width:10px}.lp::before{border:solid var(--b);border-width:10px}.lf{font:var(--f);font-size:14px}', async () => {
+    const css = ':root{--b:rgb(0,0,220);--f:400 12px/2 serif}.lp::before{content:"";display:block;width:80px;height:20px}.lb.hot{border-color:rgb(220,0,0)}';
+    /** @type {Array<[string, string]>} */
+    const cases = [['lb', ''], ['lb hot', ''], ['lp', ''], ['lf', '<b style="font-size:20px;display:block">Ab<br>cd</b>']];
+    for (const [cls, inner] of cases) {
+      const html = `<div class="d ${cls}" drawable style="width:120px;height:90px;background:#fff;box-sizing:border-box">${inner}</div>`;
+      const m = mount(html, { css });
+      const got = await rasterize(m.capture(m.request(/** @type {Element} */ (m.layerEl.firstElementChild))));
+      const ref = await reference(html.replace(' drawable', ''), `${css}.lb{border:solid var(--b);border-width:10px}.lp::before{border:solid var(--b);border-width:10px}.lf{font:var(--f);font-size:14px}.lb.hot{border-color:rgb(220,0,0)}`, 120, 90);
+      const a = got.getImageData(0, 0, 120, 90).data, b = ref.getImageData(0, 0, 120, 90).data;
+      let ink = 0, off = 0;
+      for (let i = 0; i < a.length; i += 4) { if (b[i] < 200 || b[i + 1] < 200) ink++; if (Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]) > 90) off++; }
+      assert.ok(ink > 50 && off <= ink * 0.02, `${cls}: ${off} pixels off, ${ink} of ink`);
+    }
+  });
 });
 
 test('the look of a link that the clone adds loses to any author rule: one of no specificity, one in a layer', async () => {
