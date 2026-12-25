@@ -4,6 +4,10 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [1.1.16] - 2026-12-25
+
+Effects over Chrome's own HTML-in-Canvas on phones, and the place of the live elements in Firefox: two defects that DomLoom found, and one found beside them. No API change.
+
 ### Fixed
 
 - Effects over the browser's own HTML-in-Canvas (Chrome): a canvas with an `object-fit` that grows from height 0 gets its first texture in the right size. On a phone (DPR 2.625) or a display of DPR 3, `contain` asked for one of 758 x 20619 px: an "internal error in effects:gpu-error" and a frame without a picture. `cover` gave a blurred one, 6 px wide.
