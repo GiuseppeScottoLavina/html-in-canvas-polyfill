@@ -60,6 +60,19 @@ test('Chrome for Android: a scrollable listbox clone carries the overlay thumb i
   assert.equal(run(l, android), '', 'an author background image is kept');
 });
 
+test('Chrome for Android: the listbox thumb is drawn over the selected option too, on the rows that it crosses', () => {
+  const m = mount('<div class="s" drawable><select size="3" id="l"><option>1</option><option selected>2</option><option>3</option><option>4</option><option>5</option><option id="z" style="background:#eee">6</option></select></div>', { css: '.s{width:200px;height:120px}' });
+  const l = /** @type {HTMLSelectElement} */ (m.layerEl.querySelector('#l'));
+  l.scrollTop = 0;
+  const c = /** @type {HTMLSelectElement} */ (l.cloneNode(true));
+  listboxThumb(l, c, getComputedStyle(l), 0, { engine: 'chromium', os: 'android' });
+  const at = (/** @type {number} */ i) => c.options[i].getAttribute('style') ?? '';
+  const y = l.options[1].getBoundingClientRect().top - l.options[0].getBoundingClientRect().top;
+  assert.ok(at(1).includes('linear-gradient') && new RegExp(`top -${Math.floor(y)}`).test(at(1)), at(1));
+  assert.ok(!at(0).includes('gradient'), 'a transparent option shows the select\'s layer');
+  assert.ok(!at(5).includes('gradient'), 'an option below the thumb');
+});
+
 test('macOS overlay bars: a scrollable listbox draws Chrome\'s overlay thumb (black at 50 % over a light background, white over a dark one, over the selected option\'s highlight); positive controls: none with classic bars, none on an unscrollable list', async () => {
   const opts = '<option>Alpha</option><option selected>Beta</option><option>Gamma</option><option>Delta</option><option>Epsilon</option><option>Zeta</option>';
   const m = mount(`<div class="s" drawable><select size="4" id="l" style="font:13px system-ui">${opts}</select><select size="4" id="d" style="font:13px system-ui;background:#222;color:#fff">${opts}</select>`

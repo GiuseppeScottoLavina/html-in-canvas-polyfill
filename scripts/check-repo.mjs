@@ -282,7 +282,8 @@ if (!docsOnly) {
   // 19350 -> 19481 (2026-12-24, measured 19,481, +131, a fix, by the maintainer's rule): the :has() answers of a page asked once for all its canvases (observers/has-watch.js), the caret of a new focus waits for its tile
   // 19481 -> 19546 (2026-12-25, measured 19,546, +65, a fix, by the maintainer's rule): resets and radio groups followed, rules written by scripts kept (util/written-rules.js), Firefox number fields
   // 19546 -> 19615 (2026-12-25, measured 19,609, +63, a fix, by the maintainer's rule): var() shorthands that the CSSOM leaves out told apart, or read from the live elements
-  if (total > 19615) problems.push(`G-size: core is ${total} code lines (> 19615)`);
+  // 19615 -> 19630 (2026-12-25, measured 19,623, +9, a fix, by the maintainer's rule): the Android listbox thumb over the selected option, :in-range / :out-of-range of a Firefox number field
+  if (total > 19630) problems.push(`G-size: core is ${total} code lines (> 19630)`);
   console.log(`checked ${files.length} files, ${total} code lines (comments and blanks not counted)`);
 
   // G-plugins: every folder of plugins/ (the template included, the shared test kit excluded) satisfies the folder contract of plugins/README.md

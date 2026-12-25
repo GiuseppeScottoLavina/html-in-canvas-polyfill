@@ -24,15 +24,16 @@ input:checked { background: #06c; }
 #n, #m { appearance: textfield; box-sizing: border-box; width: 120px; height: 28px; border: 1px solid #333; border-radius: 0; font: 16px monospace; outline: none; }
 #n { top: 645px; } #f > #m { top: 645px; left: 200px; }
 input[type=number] { background: rgb(230, 255, 230); }
+#n:in-range, #n2:in-range, #m:out-of-range { border-color: #00c !important; }
 input[type=text] { letter-spacing: 1px; }
 :where(#links a) { color: rgb(0, 160, 0); text-decoration: none; }
 .src { position: relative; width: 300px; height: 90px; background: #fff; font: 14px serif; color: #000; }
 .lit .a { font: 700 30px/1 monospace; font-variant-numeric: tabular-nums }
 .lit .b::after { content: ''; position: absolute; width: 20px; height: 20px; border: solid #d00; border-width: 0 6px 6px 0 }
 </style>
-<canvas id="c" width="400" height="700" style="width:400px;height:700px" content="drawable"><form id="f" drawable><input id="t"><input id="k" type="checkbox"><input id="r1" type="radio" name="g" checked><input id="r2" type="radio" name="g"><input id="r3" type="radio" name="g"><button id="go" type="reset">Reset</button><p id="links" style="margin:0"><a id="a" href="#x">link text here</a></p><input id="n" type="number" step="any" value="42.5"><input id="m" type="number" step="any" max="10" value="42.5"></form></canvas>
+<canvas id="c" width="400" height="700" style="width:400px;height:700px" content="drawable"><form id="f" drawable><input id="t"><input id="k" type="checkbox"><input id="r1" type="radio" name="g" checked><input id="r2" type="radio" name="g"><input id="r3" type="radio" name="g"><button id="go" type="reset">Reset</button><p id="links" style="margin:0"><a id="a" href="#x">link text here</a></p><input id="n" type="number" step="any" min="0" value="42.5"><input id="m" type="number" step="any" max="10" value="42.5"></form></canvas>
 <div id="wrap"></div>
-<div id="twin" style="position:absolute;left:720px;top:0"><p style="margin:0"><input id="n2" type="number" step="any" value="42.5" style="appearance:textfield;box-sizing:border-box;width:120px;height:28px;border:1px solid #333;border-radius:0;font:16px monospace"></p></div>
+<div id="twin" style="position:absolute;left:720px;top:0"><p style="margin:0"><input id="n2" type="number" step="any" min="0" value="42.5" style="appearance:textfield;box-sizing:border-box;width:120px;height:28px;border:1px solid #333;border-radius:0;font:16px monospace"></p></div>
 <script>
 const adopted = new CSSStyleSheet(); adopted.replaceSync(RULES('adopted').join('\n') + RULES('twice', '--wrong').join('\n') + `@media all { ${RULES('twice').join('\n')} }`); document.adoptedStyleSheets.push(adopted);
 const own = document.createElement('style'); document.head.append(own); for (const r of RULES('inserted')) own.sheet.insertRule(r);
@@ -59,7 +60,7 @@ window.__look = async () => {
   const link = part('a'); let green = 0, blue = 0, line = 0;
   for (let y = 0; y < link.height; y++) { let row = 0; for (let x = 0; x < link.width; x++) { const p = (y * link.width + x) * 4, [r, g, b] = link.data.slice(p, p + 3); if (g > r + 60 && g > b + 60) green++; if (b > g + 60) blue++; if (r + g + b < 600) row++; } if (row > link.width * 0.8) line++; }
   const numbers = {};
-  for (const id of ['n', 'm']) { const d = part(id); let ink = 0, back = 0, buttons = 0; for (let y = Math.round(3 * K); y < d.height - 3 * K; y++) for (let x = Math.round(3 * K); x < d.width - 3 * K; x++) { const p = (y * d.width + x) * 4, other = Math.abs(d.data[p] - 230) + Math.abs(d.data[p + 1] - 255) + Math.abs(d.data[p + 2] - 230) > 60; if (!other) back++; else if (x > d.width - 24 * K) buttons++; else ink++; } numbers[id] = { ink, back, buttons }; }
+  for (const id of ['n', 'm']) { const d = part(id); let ink = 0, back = 0, buttons = 0, range = 0; for (let p = 0; p < d.data.length; p += 4) if (d.data[p + 2] > 150 && d.data[p] < 80 && d.data[p + 1] < 80) range++; for (let y = Math.round(3 * K); y < d.height - 3 * K; y++) for (let x = Math.round(3 * K); x < d.width - 3 * K; x++) { const p = (y * d.width + x) * 4, other = Math.abs(d.data[p] - 230) + Math.abs(d.data[p + 1] - 255) + Math.abs(d.data[p + 2] - 230) > 60; if (!other) back++; else if (x > d.width - 24 * K) buttons++; else ink++; } numbers[id] = { ink, back, buttons, range }; }
   const lit = pixels($('lit')); const rules = {};
   for (const k of ['dev', 'adopted', 'inserted', 'early', 'twice']) rules[k] = apart(pixels($(k)), lit);
   let litInk = 0; for (let i = 0; i < lit.length; i += 4) if (lit[i + 3] > 0 && lit[i] + lit[i + 1] + lit[i + 2] < 600) litInk++;

@@ -116,6 +116,7 @@ test('rewriteNumberType: [type=number] in any quoting selects by word, other tes
   assert.equal(rewriteNumberType('input[type=number]{a:b}.x [ type = "number" i ]:not([type=\'number\']){c:d}'), 'input[type~=number]{a:b}.x [ type ~= "number" i ]:not([type~=\'number\']){c:d}');
   const same = '[type=text]{a:b}[type^=number]{a:b}[data-type=number]{a:b}.a::before{content:"[type=number]"}[type=numbers]{c:d}';
   assert.equal(rewriteNumberType(same), same);
+  assert.equal(rewriteNumberType('.a:in-range, input:not(:out-of-range){a:b}').replace(/\s/g, ''), '.a:is(:in-range,[data-hic-range=in]),input:not(:is(:out-of-range,[data-hic-range=out-of])){a:b}');
 });
 
 test('hoverChangesLayout: only paint properties under :hover are paint-only; a box, a display or a custom property is not', () => {

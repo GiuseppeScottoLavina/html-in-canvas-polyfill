@@ -403,12 +403,13 @@ function syncInput(src, clone, scale, cs) {
 /**
  * Firefox ignores `appearance: textfield` on a number field inside an SVG image and draws its buttons (Firefox 160, a plain foreignObject too). Such a field is cloned
  * as `type="number "`: no type the engine knows, so a text field, and `[type~=number]` still selects it (css-rewrite.js rewriteNumberType). What a text field does not do by
- * itself: the number in the digits of its language, and `:invalid` for a number out of range. (`:in-range` and `:out-of-range` do not match the clone.)
+ * itself: the number in the digits of its language, `:invalid` for a number out of range, and `:in-range` / `:out-of-range` (data-hic-range, for the rewritten rules).
  * @param {HTMLInputElement} src @param {Element} clone @param {CSSStyleDeclaration} [cs]
  */
 function plainNumber(src, clone, cs = (src.ownerDocument.defaultView ?? window).getComputedStyle(src)) {
   if (currentEngine().engine !== 'gecko' || cs.appearance !== 'textfield') return;
   clone.setAttribute('type', 'number ');
+  for (const state of ['in', 'out-of']) if (src.matches(`:${state}-range`)) clone.setAttribute('data-hic-range', state);
   if (!src.value) return;
   /** @type {Element|null} */
   let at = src;

@@ -720,7 +720,7 @@ export async function formState(ctx) {
   }
   ctx.check('formState: a rule of no specificity (`:where(#links a)`) styles the link: its colour, no underline', look.link.green > 50 && look.link.blue === 0 && look.link.line === 0, look.link, 'look');
   // Safari draws the buttons of such a field in the page too
-  if (!s.webkit) for (const [id, n] of Object.entries(look.numbers)) ctx.check(`formState: the number field #${id} (appearance: textfield) has its value, its [type=number] background and no buttons`, n.ink > 20 && n.back > 1000 && n.buttons === 0, n, 'look');
+  if (!s.webkit) for (const [id, n] of Object.entries(look.numbers)) ctx.check(`formState: the number field #${id} (appearance: textfield) has its value, its [type=number] background, the border of its :in-range / :out-of-range rule and no buttons`, n.ink > 20 && n.back > 1000 && n.buttons === 0 && n.range > 100, n, 'look');
   if (!s.webkit) {
     const [drawn, twin] = [(await shotRect(s, await rectOf(s, '#n'))).img, (await shotRect(s, await rectOf(s, '#n2'))).img];
     const off = shiftTolerantFraction(drawn, twin);
