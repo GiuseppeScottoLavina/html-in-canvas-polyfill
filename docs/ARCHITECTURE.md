@@ -146,6 +146,9 @@ The design needs them real: laid out, focusable, scrollable, hit-testable, IME-n
 - Layer style (one adopted stylesheet PER TREE SCOPE, ADR-K): `opacity:0; pointer-events:none; overflow:clip; contain:layout; overflow-anchor:none; isolation:isolate`, and EVERY load-bearing declaration (position, anchor insets, size, margin, display, opacity, pointer-events, overflow, contain, isolation)
   is `!important` (sheet) or inline `setProperty(..., 'important')`, so `.stack > * {margin-top:1rem}`, Tailwind `space-y-*` or `* + *` cannot displace the layer and silently desynchronise hit testing from the pixels [review-b measured margin displacement]. `@media print` hides the layer (the canvas bitmap prints).
   On Gecko the layer opacity is 0.001 instead of 0 (`GECKO_LAYER_OPACITY`, `live/layer-style.js`): Firefox builds no display items for an `opacity:0` subtree, so its async scrolling did not scroll the live scrollers; 0.001 rounds to 0 in 8-bit compositing.
+  Gecko also places the layer with `position-area:center; top:auto; left:auto` (`GECKO_PLACE`): Firefox 160 does not lay a box out again when only the anchor of its `anchor()` and `anchor-size()`
+  changed, unless its insets are `auto` [probe: six kinds of container]. And it anchors to the box of the canvas BEFORE the transform of the canvas itself (Chrome and Safari: after it), so the
+  correction for that transform (`presentation.js` `pinToTransformedBox`) is left out there.
   `opacity:0` keeps the subtree hit-testable, focusable and in the a11y tree (E5 typed into such an input); `pointer-events:none` on the layer lets
   empty areas fall through to the canvas, drawn drawables re-enable it (ADR-F) [probe: child `auto` under a `none` layer is hit; empty area hits the canvas].
 - `layer.syncPresentation()` copies from the canvas to the layer: border widths, padding, `z-index` (so a z-indexed canvas does not cover

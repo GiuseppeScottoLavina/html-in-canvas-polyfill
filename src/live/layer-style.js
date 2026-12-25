@@ -46,6 +46,13 @@ hic-layer[data-hic-shown] > *{pointer-events:var(--hic-pointer-events, auto)}
  */
 export const GECKO_LAYER_OPACITY = '0.001';
 
+/**
+ * Gecko (Firefox 160) does not lay a box out again when only the anchor that its anchor() and anchor-size() name changed: a canvas that was 0 wide for one layout after a change of its
+ * content left the layer 0 wide for good, with everything in it clipped and every click on the canvas. (Where the layout of the container has to be done again too, it followed.) A box with
+ * `auto` insets is laid out every time, and `position-area:center` puts it on the anchor without any; the size, and its 0px while there is no anchor, stay those of the rule above.
+ */
+const GECKO_PLACE = 'position-area:center !important;top:auto !important;left:auto !important';
+
 /** @returns {string} the opacity of the live layer on the running engine (presentation.js pins it inline too) */
 export function layerOpacity() {
   return currentEngine().engine === 'gecko' ? GECKO_LAYER_OPACITY : '0';
@@ -54,7 +61,7 @@ export function layerOpacity() {
 /** @returns {string} the layer sheet text for the running engine */
 export function layerCss() {
   const opacity = layerOpacity();
-  return opacity === '0' ? LAYER_CSS : `${LAYER_CSS}hic-layer[data-hic-layer]{opacity:${opacity} !important}\n`;
+  return opacity === '0' ? LAYER_CSS : `${LAYER_CSS}hic-layer[data-hic-layer]{opacity:${opacity} !important;${GECKO_PLACE}}\n`;
 }
 
 /**

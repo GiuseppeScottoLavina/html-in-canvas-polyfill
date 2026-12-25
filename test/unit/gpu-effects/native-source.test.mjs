@@ -10,7 +10,7 @@ class FakeElement {
   contains(other) { for (let n = other; n; n = n.parent) if (n === this) return true; return false; }
 }
 
-function rig({ grid = { width: 800, height: 480 } } = {}) {
+function rig({ grid = { width: 800, height: 480 }, viewport = undefined } = {}) {
   const listeners = new Map();
   let size = grid;
   let paintRequests = 0;
@@ -24,7 +24,7 @@ function rig({ grid = { width: 800, height: 480 } } = {}) {
   const inner = new FakeElement('inner', source);
   const other = new FakeElement('other');
   const env = { window: { Element: FakeElement } };
-  const provider = createNativeSourceProvider(env, /** @type {any} */ (canvas), /** @type {any} */ (source));
+  const provider = createNativeSourceProvider(env, /** @type {any} */ (canvas), /** @type {any} */ (source), viewport);
   const draws = [];
   let fail = null;
   const device = { queue: { drawElementImageToTexture: (s, d) => { if (fail) throw fail; draws.push({ source: s.source, size: d.size }); } } };
@@ -65,6 +65,44 @@ test('native provider: size is the element image default size (rounded up) and t
   const r = rig({ grid: { width: 800.4, height: 480 } });
   r.paint([r.source]);
   assert.deepEqual(r.provider.size(), { width: 801, height: 480, cssWidth: 400, cssHeight: 240 });
+});
+
+test('native provider: with the bitmap of the host, the texture is the css size at its scale, whatever the browser answers for a box it painted before', () => {
+  // object-fit: contain on a canvas grown from height 0: the bitmap of now over the 0.5 css px the browser painted it in; cover: 6 px wide
+  for (const stale of [{ width: 800, height: 40000 }, { width: 5.3, height: 480 }, { width: 800, height: 480 }]) {
+    const r = rig({ grid: stale, viewport: () => ({ width: 800, height: 480, cssWidth: 400, cssHeight: 240 }) });
+    assert.equal(r.provider.size(), null, 'nothing before the first paint');
+    r.paint([r.source]);
+    assert.deepEqual(r.provider.size(), { width: 800, height: 480, cssWidth: 400, cssHeight: 240 }, JSON.stringify(stale));
+  }
+  // 948 px for 379 css px: the product of the ratio and the length is a hair over 948
+  const f = rig({ viewport: () => ({ width: 948, height: 180, cssWidth: 379, cssHeight: 72 }) });
+  Object.assign(f.source, { offsetWidth: 379, offsetHeight: 71.6 });
+  f.paint([f.source]);
+  assert.deepEqual([f.provider.size().width, f.provider.size().height], [948, 179]);
+});
+
+test('native provider: a bitmap side of 1 px (a canvas with no height) takes the scale of the other side; without a size of the canvas the browser answers', () => {
+  let vp = { width: 800, height: 1, cssWidth: 400, cssHeight: 0 };
+  const r = rig({ viewport: () => vp });
+  r.paint([r.source]);
+  assert.deepEqual(r.provider.size(), { width: 800, height: 480, cssWidth: 400, cssHeight: 240 }, 'height 0');
+  vp = { width: 800, height: 1, cssWidth: 400, cssHeight: 0.01 };
+  assert.equal(r.provider.size().height, 480, 'a hundredth of a px high');
+  vp = { width: 1, height: 1, cssWidth: 0, cssHeight: 0 };
+  assert.equal(r.provider.size().height, 480, 'the default size');
+});
+
+test('native provider: a resized bitmap is a new version once, not a change of the browser\'s answer alone', () => {
+  let vp = { width: 800, height: 480, cssWidth: 400, cssHeight: 240 };
+  const r = rig({ viewport: () => vp });
+  r.paint([r.source]);
+  const v = r.provider.version();
+  r.provider.upload(r.device, { width: 800, height: 480 }, true);
+  r.setGrid({ width: 800, height: 40000 });
+  assert.equal(r.provider.version(), v, 'the picture has its size: no second upload');
+  vp = { width: 400, height: 240, cssWidth: 400, cssHeight: 240 };
+  assert.ok(r.provider.version() > v);
 });
 
 test('native provider: upload draws the whole element image into the texture; a resized bitmap is a new version', () => {

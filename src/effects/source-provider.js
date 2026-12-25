@@ -125,17 +125,22 @@ function dirtyCopy(env, v, dirty, f) {
  * always counts (one is requested), and so does a paint of a build without changedElements. A paint that another script requested for
  * nothing (changedElements empty) does not. The host uploads in the paint event itself (frame-source.js nativeFrameSource): there the
  * element image is fresh.
- * SIZE: the texture is getElementImageDefaultSize(source) (grid px of the canvas bitmap, rounded up); the css size is the border box of the
- * source from a ResizeObserver (fractional, and unaffected by the hit-test transform of native-geometry.js; offsetWidth/Height before its
- * first report). A change of the default size (the canvas bitmap was resized) is a new version too.
+ * SIZE: the texture is the css size of the source at the scale of the bitmap the host gave the canvas (`viewport`), rounded up; the css size is
+ * the border box of the source from a ResizeObserver (fractional, and unaffected by the hit-test transform of native-geometry.js;
+ * offsetWidth/Height before its first report). A change of the texture size (the canvas bitmap was resized) is a new version too.
+ * It is getElementImageDefaultSize(source) at rest, but that one divides the bitmap of now by the box the browser last PAINTED it in, which
+ * `object-fit` makes a function of the bitmap of then: a canvas grown from height 0 (bitmap 758x1) with `object-fit: contain` was painted 0.5 css
+ * px high, and the first frame with the new bitmap asked for 758x20619 instead of 758x144 (over the device's largest texture: nothing drawn),
+ * `cover` for 6x144. So the browser's answer only says that there is an element image, and is the size while the canvas has none.
  * PARTIAL UPLOADS: none. The native paint event says which drawables changed, not where, so every new version is one full draw. The cost
  * is on the GPU side; the call itself takes about 0.08 ms of main thread (Chrome Canary 158, M1 Max).
  * @param {HicEnv} env
  * @param {HTMLCanvasElement} canvas
  * @param {Element} source
+ * @param {() => {width: number, height: number, cssWidth: number, cssHeight: number}|null|undefined} [viewport]  the bitmap of the canvas and the css size it was made for
  * @returns {SourceProvider}
  */
-export function createNativeSourceProvider(env, canvas, source) {
+export function createNativeSourceProvider(env, canvas, source, viewport) {
   const win = /** @type {Window & typeof globalThis} */ (env.window);
   const c = /** @type {any} */ (canvas);
   /** @type {number|null} */
@@ -166,19 +171,34 @@ export function createNativeSourceProvider(env, canvas, source) {
       return s && s.width > 0 && s.height > 0 ? { width: Math.ceil(s.width), height: Math.ceil(s.height) } : null;
     } catch { return null; }
   };
+  const cssSize = () => border ?? { width: /** @type {HTMLElement} */ (source).offsetWidth, height: /** @type {HTMLElement} */ (source).offsetHeight };
+  /** px of the texture, or null before the first paint */
+  const textureSize = () => {
+    const g = gridSize();
+    const vp = g && viewport?.();
+    if (!vp) return g;
+    const x = vp.width / vp.cssWidth;
+    const y = vp.height / vp.cssHeight;
+    // a side of (nearly) no css px still has one px of bitmap: its ratio says nothing, the scale of the other side does
+    const scale = Math.min(x, y);
+    if (!Number.isFinite(scale)) return g;
+    const css = cssSize();
+    // the hundredth of a px: 379 * (948 / 379) is not 948 in floating point
+    const px = (/** @type {number} */ length, /** @type {number} */ ratio) => Math.max(1, Math.ceil(length * ratio - 0.01));
+    return { width: px(css.width, vp.width > 1 ? x : scale), height: px(css.height, vp.height > 1 ? y : scale) };
+  };
   return {
     kind: 'native',
     version() {
       if (version === null) return null;
-      const g = gridSize();
+      const g = textureSize();
       const key = g ? `${g.width}x${g.height}` : '';
       if (lastSize && key && key !== lastSize) { lastSize = key; version = ++counter; }
       return version;
     },
     size() {
-      const g = gridSize();
-      const el = /** @type {HTMLElement} */ (source);
-      const css = border ?? { width: el.offsetWidth, height: el.offsetHeight };
+      const g = textureSize();
+      const css = cssSize();
       if (version === null || !g || css.width <= 0 || css.height <= 0) return null;
       return { width: g.width, height: g.height, cssWidth: css.width, cssHeight: css.height };
     },

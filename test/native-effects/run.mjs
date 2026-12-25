@@ -7,8 +7,9 @@
 //   3. the plugin gallery e2e of water and disintegrate (plugins/<name>/test/gallery.e2e.mjs, headless, HIC_E2E_NATIVE=1)
 //   4. examples/effect-plugin (scripts/check-examples.mjs --only=effect-plugin --native, headless)
 //   5. G-native-loader        (headless, real + control) the loader downloads nothing over the browser's implementation (test/native-effects/g-native-loader.mjs)
+//   6. G-native-size          (headless, real + control) the texture of a canvas that grows from height 0, with every object-fit (test/native-effects/g-native-size.mjs)
 //
-//   npm run build && npm run test:native-effects            [--only=gates,gallery,example,loader] [--require-canary] [--chrome=canary|stable|/path]
+//   npm run build && npm run test:native-effects            [--only=gates,gallery,example,loader,size] [--require-canary] [--chrome=canary|stable|/path]
 //
 // Without Chrome Canary the suite is SKIPPED and says so loudly (exit 0, so machines without Canary, such as CI, stay green);
 // --require-canary turns that into a failure.
@@ -43,6 +44,7 @@ if (want('gallery')) {
 }
 if (want('example')) stages.push(['example', 'examples/effect-plugin', ['scripts/check-examples.mjs', '--only=effect-plugin', '--native', '--no-control', `--chrome=${canary}`], {}]);
 if (want('loader')) stages.push(['loader', 'G-native-loader', ['test/native-effects/g-native-loader.mjs', `--chrome=${canary}`], {}]);
+if (want('size')) stages.push(['size', 'G-native-size', ['test/native-effects/g-native-size.mjs', `--chrome=${canary}`], {}]);
 
 console.log(`G-native-effects: ${chromeArg ? 'Chrome' : 'Chrome Canary'} at ${canary}`);
 const rows = [];

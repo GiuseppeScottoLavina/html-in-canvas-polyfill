@@ -1,0 +1,50 @@
+<!doctype html><meta charset="utf-8"><title>native grow</title>
+<!-- G-native-size (test/native-effects/g-native-size.mjs): an effect host over the browser's own implementation, on a canvas that grows from height 0 in the task that
+     fills it, with the object-fit of ?fit=. The page records every texture made for the source, and reads back what was drawn into it. -->
+<style>
+body { margin: 0; background: #111; }
+#c { display: block; width: 379px; height: 0; }
+#d { width: 379px; font: 17px/1.4 sans-serif; color: #fff; background: #205080; }
+#d p { margin: 0; padding: 12px; }
+</style>
+<canvas id="c" content="drawable"><div id="d" drawable></div></canvas>
+<script src="/dist/hic-live-polyfill.iife.js"></script><script src="/dist/hic-live-effects.iife.js"></script>
+<script>
+  const canvas = document.getElementById('c'), source = document.getElementById('d');
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  window.__grow = async (fit) => {
+    const sizes = [], errors = [], shots = [];
+    let device = null;
+    const create = GPUDevice.prototype.createTexture;
+    GPUDevice.prototype.createTexture = function (d) {
+      if (d.label !== 'hic-source') return create.call(this, d);
+      device = this;
+      sizes.push([d.size[0], d.size[1]]);
+      return create.call(this, { ...d, usage: d.usage | GPUTextureUsage.COPY_SRC });
+    };
+    const draw = GPUQueue.prototype.drawElementImageToTexture;
+    GPUQueue.prototype.drawElementImageToTexture = function (s, d) {
+      draw.call(this, s, d);
+      const { width, height } = d.size, row = Math.ceil(width * 4 / 256) * 256;
+      if (!device || width > 4096 || height > 4096) return;
+      const buffer = device.createBuffer({ size: row * height, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+      const e = device.createCommandEncoder();
+      e.copyTextureToBuffer({ texture: d.texture }, { buffer, bytesPerRow: row }, [width, height]);
+      this.submit([e.finish()]);
+      // how many px of the source (its background or its text) the picture has
+      shots.push(buffer.mapAsync(GPUMapMode.READ).then(() => { const u = new Uint8Array(buffer.getMappedRange()); let n = 0; for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) if (u[y * row + x * 4 + 3] > 128) n += 1; return { width, height, covered: n / (width * height) }; }));
+    };
+    canvas.addEventListener('effecterror', (e) => errors.push(String(e.detail?.error)));
+    const host = await HTMLInCanvasEffects.createHost(canvas, source, { alphaMode: 'premultiplied', maxDpr: 2 });
+    await wait(300);
+    sizes.length = shots.length = 0;
+    source.innerHTML = '<p>A notification that needs two lines on a phone as narrow as this one.</p>';
+    canvas.style.objectFit = fit;
+    canvas.style.height = `${source.offsetHeight}px`;
+    await wait(500);
+    const reported = window.__HIC__.installed.report().errors.map((e) => JSON.stringify(e).slice(0, 200));
+    const box = source.getBoundingClientRect();
+    const rest = canvas.getElementImageDefaultSize(source);
+    return { mode: window.__HIC__.installed.mode, dpr: devicePixelRatio, sizes, errors, reported, shots: await Promise.all(shots), css: [box.width, box.height], bitmap: [canvas.width, canvas.height], rest: [Math.ceil(rest.width), Math.ceil(rest.height)], uploads: host.stats().uploads };
+  };
+</script>

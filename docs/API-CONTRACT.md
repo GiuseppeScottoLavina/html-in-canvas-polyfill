@@ -564,10 +564,11 @@ In the modes `native` and `native-bridged` there is no live layer and no snapsho
   one rejects `createHost` with `HicUnsupportedError('effect-plugins')` naming it. `source` must be a drawable descendant (`getElementTransform(source)` must not throw),
   else `InvalidStateError`.
 - Source: `version()` advances on the canvas's `paint` event when `changedElements` names the source, a drawable inside it or one around it (any paint when the build
-  has no `changedElements`; the first paint after creation always; a change of `getElementImageDefaultSize`). The upload is one
+  has no `changedElements`; the first paint after creation always; a change of the texture size). The upload is one
   `drawElementImageToTexture({source}, {texture, size})` of the whole element image (no partial upload: no dirty rect is known), made in the `paint` event, where the
-  element image is fresh (in the animation frame callbacks before it the call returns the previous paint; measured on Chrome Canary 158). The texture has the size
-  `getElementImageDefaultSize(source)` (rounded up); the css size of the source is its border box from a `ResizeObserver`.
+  element image is fresh (in the animation frame callbacks before it the call returns the previous paint; measured on Chrome Canary 158). The texture has the
+  css size of the source (its border box from a `ResizeObserver`) at the scale of the canvas bitmap, rounded up: `getElementImageDefaultSize(source)` at rest, but not a function
+  of the box in which the browser last painted the bitmap, which `object-fit` changes (G-native-size).
 - Frames: an animation frame loop while the host wants frames, plus the `paint` event. `due` is decided once per frame time with the rules of 7.1 (a changed cap
   starts a new phase); a `paint` in a frame the loop already rendered uploads the source without rendering that frame again, and the next frame shows it. A
   `ResizeObserver` on the canvas (device-pixel content box) replaces the polyfill's resize and DPR signals.
