@@ -134,6 +134,26 @@ gtest('paused: a continuous plugin renders nothing, a new source version is not 
   assert.equal(host.stats().paused, false);
 });
 
+gtest('a source that comes back in another size while paused is drawn once: the live elements do not stay under the stretch of the last frame', async (t) => {
+  const io = scriptedObserver(t);
+  const { rig, host } = await startHost(t);
+  await host.addPlugin(copyPlugin([], { continuous: false }));
+  const fills = () => rig.geometry.calls.filter((c) => c[0] === 'update').map((c) => c[1].canvasTransform);
+  // the canvas has grown, the picture of its content is still the old one, a quarter as high
+  rig.commit().height = rig.h / 4;
+  rig.tick();
+  assert.deepEqual(fills().at(-1), { a: 1, d: 4 }, 'the premise: stretched');
+  io.emit(false);
+  assert.equal(rig.tick(), false);
+  assert.deepEqual([fills().at(-1), host.stats().offscreenFrames], [{ a: 1, d: 4 }, 0], 'nothing new: nothing drawn');
+  rig.commit(null, fill(BLUE));
+  assert.equal(rig.tick(), false, 'the loop sleeps again');
+  assert.deepEqual([fills().at(-1), host.stats().offscreenFrames], [{ a: 1, d: 1 }, 1], 'one frame, and the live elements are in place');
+  rig.commit(null, fill(RED));
+  for (let i = 0; i < 4; i += 1) rig.tick();
+  assert.equal(host.stats().offscreenFrames, 1, 'the same size again: the work waits for the resume');
+});
+
 gtest('the canvas really out of the viewport (real IntersectionObserver): no frames; positive control without IntersectionObserver: frames; partly visible: frames', async (t) => {
   const counts = {};
   for (const variant of ['observer', 'no observer (control)', 'partly visible']) {

@@ -176,6 +176,7 @@ class HostRuntime {
     this.lastNow = 0;
     /** @type {EffectViewport|null} */ this.lastViewport = null;
     this.lastFill = { x: NaN, y: NaN };
+    /** the source size of the last placement of the live elements @type {{cssWidth: number, cssHeight: number}|null} */ this.lastSize = null;
     this.fillApplied = false;
     this.sizeChecked = false;
     /** @type {number[]} */ this.lossTimes = [];
@@ -375,10 +376,11 @@ class HostRuntime {
       }
       if (!(sourceChanged || this.renderRequested || this.plugins.hasContinuous() || this.settleDue)) return false;
       const paused = !this.isVisible();
-      // paused: the work waits for the resume (the source is uploaded and the clock read then), except a settle frame
-      if (paused && !this.settleDue) { this.armSettle(); return false; }
+      // paused: the work waits for the resume (the source is uploaded and the clock read then), except a settle frame, and one for a source of another size: the live
+      // elements lie under the stretch of the last frame, and a script asks for their place (focus(), scrollIntoView()) also when nobody sees the canvas
+      if (paused && !this.settleDue && !this.sourceResized()) { this.armSettle(); return false; }
       if (!info.due && !this.uploadedApart) return true;
-      if (this.uploadApart(v)) return true;
+      if (!paused && this.uploadApart(v)) return true;
       this.renderFrame(now, info.frameCap);
       if (paused) {
         this.counters.offscreenFrames += 1;
@@ -615,6 +617,12 @@ class HostRuntime {
     this.plugins.resize(vp);
   }
 
+  /** @returns {boolean} the source has another size than the one the live elements were placed for */
+  sourceResized() {
+    const size = this.provider.size(), last = this.lastSize;
+    return !!size && !!last && (size.cssWidth !== last.cssWidth || size.cssHeight !== last.cssHeight);
+  }
+
   /**
    * The effect shows the source stretched over the whole canvas; the live element must sit under those pixels (API-CONTRACT 7.3).
    * @param {EffectViewport} vp
@@ -623,6 +631,7 @@ class HostRuntime {
     const { record, source } = this;
     const size = this.provider.size();
     if (!size || size.cssWidth <= 0 || size.cssHeight <= 0) return;
+    this.lastSize = size;
     if (!this.sizeChecked) this.warnSizeMismatch(vp, size);
     const x = vp.cssWidth / size.cssWidth;
     const y = vp.cssHeight / size.cssHeight;

@@ -4,6 +4,11 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Fixed
+
+- Effects: a canvas that grows and leaves the screen before its new picture is drawn keeps its live elements in place. The effect stopped on the stretch of its last frame, so `focus()`, `scrollIntoView()` and `getBoundingClientRect()` gave a place hundreds of px off until the canvas came back.
+- Chrome 159 no longer warns that `position-visibility: anchors-visible` is deprecated: the rule uses the new name, `anchor-visible`, where the browser knows it.
+
 ## [1.1.17] - 2026-12-25
 
 Lengths measured on the window (`vw`, `vh` and the others) on the polyfill path, wherever a page writes them, and a window that changes size. No API change.

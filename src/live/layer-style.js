@@ -21,13 +21,16 @@ export function anchorRule(id) {
   return `canvas[data-hic-canvas="${id}"]{anchor-name:--hic-${id} !important;isolation:isolate !important}`;
 }
 
+/** The value has a new name: Chrome 159 warns about the old one, Firefox 160 knows only that. */
+const ANCHOR_VISIBLE = globalThis.CSS?.supports?.('position-visibility', 'anchor-visible') ? 'anchor-visible' : 'anchors-visible';
+
 /** Static rules (ADR-A / ADR-F / ADR-L). The `:host [data-hic-hit]` rule matches only in a shadow root's copy of the sheet: a drawable inside the shadow root of a canvas child
  * (live-layer.js rulesFor) is reached by no selector of the layer's scope, and its host inherits the layer's pointer-events:none; the custom property inherits across. The anchor() fallbacks (0px) matter on WebKit: a layout forced while the anchor is momentarily unresolved (a style write in a ResizeObserver
  * callback) placed the layer at its static position below the canvas, which grew the page by a classic scrollbar and raised 'ResizeObserver loop completed' in the app. The direct children are laid out in the layer's grid cell at their static position, except those in the top layer, which keep their own position and margins as natively (WPT top-layer-direct-child; MARK.TOP_LAYER_ATTR while one leaves it through an `overlay` transition, top-layer-exit.js). An element of the layer in the top layer is shown by the browser, not by the canvas, and takes pointer input as natively (it would inherit the layer's pointer-events:none); zero specificity, so an author's pointer-events on it wins. MARK.NO_CLIP_ATTR: a clip path outside every drawable canvas is ignored (outside-clips.js). Per-layer inline custom values (position-anchor, copied presentation, fixed, clip-path) are written by presentation.js and ancestor-clip.js with setProperty(..., 'important'). The ::after rule generates no box: it is the unitless line-height probe of capture/clone.js on engines without computedStyleMap. */
 export const LAYER_CSS = `
 hic-layer[data-hic-layer]{position:absolute !important;box-sizing:border-box !important;margin:0 !important;border:0 solid transparent;display:grid !important;grid-template:100% / 100% !important;align-items:start !important;opacity:0 !important;
   pointer-events:none !important;overflow:clip !important;contain:layout !important;overflow-anchor:none !important;isolation:isolate !important;
-  top:anchor(top, 0px) !important;left:anchor(left, 0px) !important;width:anchor-size(width, 0px) !important;height:anchor-size(height, 0px) !important;position-visibility:anchors-visible}
+  top:anchor(top, 0px) !important;left:anchor(left, 0px) !important;width:anchor-size(width, 0px) !important;height:anchor-size(height, 0px) !important;position-visibility:${ANCHOR_VISIBLE}}
 hic-layer[data-hic-layer]::after{content:none !important;font-size:200% !important}
 hic-layer[data-hic-layer] [data-hic-hit]{pointer-events:var(--hic-pointer-events, auto)}
 :host [data-hic-hit]{pointer-events:var(--hic-pointer-events, auto)}
