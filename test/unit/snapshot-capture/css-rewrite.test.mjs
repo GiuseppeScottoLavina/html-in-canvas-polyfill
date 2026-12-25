@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   hoverChangesLayout, pointerScope, selectorTokens, parseRules, serializeRules, splitSelectorList, mapSelectors, rewriteViewportUnits, rewriteRootSelectors, rewriteInteractionPseudos, detectPseudos,
-  dropUnclonableSelectors, rewriteCanvasSelectors, rewriteHostSelectors, rewriteLinkPseudos, rewriteNumberType, rewriteHasPseudos,
+  dropUnclonableSelectors, rewriteCanvasSelectors, rewriteHostSelectors, rewriteLinkPseudos, rewriteNumberType, rewriteHasPseudos, carryLost, lostName,
 } from '../../../src/snapshot/capture/css-rewrite.js';
 import { mapHasPseudos, noteHas } from '../../../src/util/selector-rewrite.js';
 
@@ -221,4 +221,13 @@ test('noteHas: one index per argument, the subjects joined, none as soon as one 
   noteHas(has, on, '.j', '');
   noteHas(has, on, '.j', '.v');
   assert.deepEqual([has, on], [['.k', '.j'], ['body, .stage', '']]);
+});
+
+test('carryLost: each empty declaration refers to a custom property of the element, one rule per pseudo-element, the selector in any state', () => {
+  const { css, lost } = carryLost('.a:hover, .a::before', 'border-top-style: ; border-width: 1px;');
+  assert.deepEqual(lost, [{ on: '.a:is(*)', pseudo: '', props: ['border-top-style'] }, { on: '.a', pseudo: 'before', props: ['border-top-style'] }]);
+  assert.ok(css.startsWith('.a:hover{') && css.includes('.a::before{') && css.split('border-width: 1px').length === 3, css);
+  for (const rule of lost) assert.ok(css.includes(`border-top-style:var(${lostName(rule, 'border-top-style')})`), css);
+  assert.notEqual(lostName(lost[0], 'x'), lostName(lost[1], 'x'));
+  assert.deepEqual(carryLost('.a::marker', 'font-size: ;'), { css: '.a::marker{font-size: ;}', lost: [] }, 'a pseudo-element without a computed style everywhere');
 });

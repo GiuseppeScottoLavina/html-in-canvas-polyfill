@@ -653,7 +653,7 @@ export async function decodeTiming(ctx) {
 
 
 /** each var() case of the fixture and the case that has the same look without var() (a hex colour, the shorthand's literal value) */
-const CSS_VAR_PAIRS = [['v1', 'v3'], ['v5', 'v3'], ['v6', 'v3'], ['v7', 'v3'], ['v8', 'v9'], ['v11', 'v9'], ['v15', 'v3'], ['v13', 'v13b'], ['v14', 'v14b']];
+const CSS_VAR_PAIRS = [['v1', 'v3'], ['v5', 'v3'], ['v6', 'v3'], ['v7', 'v3'], ['v8', 'v9'], ['v11', 'v9'], ['v15', 'v3'], ['v13', 'v13b'], ['v14', 'v14b'], ['v17', 'v3'], ['v18', 'v3']];
 /**
  * A shorthand with var() that a later longhand of the same rule partly overrides (`border: solid var(--c); border-width: 0 1.5px 1.5px 0`): Firefox 160 and Safari 27.2
  * serialise such a rule with the shorthand's other longhands empty, as Chrome does, and on 1.0.2 the snapshot drew no border (16-34 px), moved a margin box (800 px)
@@ -726,7 +726,7 @@ export async function formState(ctx) {
     const off = shiftTolerantFraction(drawn, twin);
     ctx.check(`formState: the drawn number field equals the same field of the page (its number in the page's language, 42,5): ${(off * 100).toFixed(2)} % <= 1 %`, off <= 0.01, off, 'look');
   }
-  for (const [k, apart] of Object.entries(look.rules)) ctx.check(`formState: a var() shorthand overridden in part is drawn whole from a sheet ${{ dev: 'of a development server', adopted: 'written by replaceSync', inserted: 'written by insertRule' }[k]} (${apart} px apart)`, apart === 0 && look.litInk > 200, { apart, litInk: look.litInk }, 'look');
+  for (const [k, apart] of Object.entries(look.rules)) ctx.check(`formState: a var() shorthand overridden in part is drawn whole from a sheet ${{ dev: 'of a development server', adopted: 'written by replaceSync', inserted: 'written by insertRule', early: 'written before the polyfill', twice: 'that has the rule twice, with another variable' }[k]} (${apart} px apart)`, apart === 0 && look.litInk > 200, { apart, litInk: look.litInk }, 'look');
   await noErrors(ctx, 'formState');
 }
 

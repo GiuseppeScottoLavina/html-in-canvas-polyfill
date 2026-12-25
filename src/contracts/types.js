@@ -564,6 +564,13 @@ export {};
  */
 
 /**
+ * @typedef {Object} LostRule
+ * @property {string} on  a selector list that matches every element the rule can style, in any state
+ * @property {string} pseudo  '' | 'before' | 'after'
+ * @property {string[]} props  the declarations whose value is missing
+ */
+
+/**
  * @typedef {Object} CssBundle  Flattened stylesheet text for one capture (snapshot/css-collector.js). Cached by `key`.
  * @property {string} css
  * @property {string} key       changes whenever css would change (viewport, dpr, stylesheet set/version, color-scheme)
@@ -573,6 +580,7 @@ export {};
  *   index of X, which the clone builder sets where the live element matches `:has(X)` (css-rewrite.js rewriteHasPseudos)
  * @property {string[]} [hasOn]  at the same index, the subject of each argument: the type, id, class and attribute tests of the compounds around it, as a selector
  *   list ('' none); only an element that matches it is asked (util/selector-rewrite.js hasTokens)
+ * @property {LostRule[]} [lost]  the rules whose text the CSSOM does not give back whole and nobody knows: their missing values come from the live elements (css-rewrite.js carryLost)
  */
 
 /**

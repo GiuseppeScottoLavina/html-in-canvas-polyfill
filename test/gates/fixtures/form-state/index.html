@@ -3,11 +3,16 @@
      tiles, reset by its button and by radio choices; a link styled by a rule of no specificity; a number field without its buttons; rules with a var() shorthand in sheets
      that a script writes, or whose URL answers a script to a request that does not ask for CSS (a development server). -->
 <script>
+  // a sheet written before the polyfill: nobody has its text
+  const RULES = (k, c = '--c') => [`.${k} .a { font: 700 30px/1 var(--mono); font-variant-numeric: tabular-nums }`, `.${k} .b::after { content: ''; position: absolute; width: 20px; height: 20px; border: solid var(${c}); border-width: 0 6px 6px 0 }`];
+  const early = new CSSStyleSheet(); early.replaceSync(RULES('early').join('\n')); document.adoptedStyleSheets.push(early);
+</script>
+<script>
   for (const src of (new URLSearchParams(location.search).get('bundle') || '').split(',').filter(Boolean)) document.write('<script src="' + src + '"><\/script>');
 </script>
 <link rel="stylesheet" href="dev.css?dev">
 <style>
-:root { --mono: monospace; --c: #d00; }
+:root { --mono: monospace; --c: #d00; --wrong: #00d; }
 body { margin: 0; background: #fff; display: flex; }
 canvas { display: block; }
 #f { position: relative; margin: 0; width: 400px; height: 700px; background: #fff; color: #000; font: 16px sans-serif; }
@@ -29,10 +34,9 @@ input[type=text] { letter-spacing: 1px; }
 <div id="wrap"></div>
 <div id="twin" style="position:absolute;left:720px;top:0"><p style="margin:0"><input id="n2" type="number" step="any" value="42.5" style="appearance:textfield;box-sizing:border-box;width:120px;height:28px;border:1px solid #333;border-radius:0;font:16px monospace"></p></div>
 <script>
-const RULES = (k) => [`.${k} .a { font: 700 30px/1 var(--mono); font-variant-numeric: tabular-nums }`, `.${k} .b::after { content: ''; position: absolute; width: 20px; height: 20px; border: solid var(--c); border-width: 0 6px 6px 0 }`];
-const adopted = new CSSStyleSheet(); adopted.replaceSync(RULES('adopted').join('\n')); document.adoptedStyleSheets.push(adopted);
+const adopted = new CSSStyleSheet(); adopted.replaceSync(RULES('adopted').join('\n') + RULES('twice', '--wrong').join('\n') + `@media all { ${RULES('twice').join('\n')} }`); document.adoptedStyleSheets.push(adopted);
 const own = document.createElement('style'); document.head.append(own); for (const r of RULES('inserted')) own.sheet.insertRule(r);
-for (const k of ['lit', 'dev', 'adopted', 'inserted']) wrap.insertAdjacentHTML('beforeend', `<canvas id="${k}" content="drawable" width="300" height="90"><div class="src ${k}" drawable><div class="a">1Wi 23</div><div class="b">x</div></div></canvas>`);
+for (const k of ['lit', 'dev', 'adopted', 'inserted', 'early', 'twice']) wrap.insertAdjacentHTML('beforeend', `<canvas id="${k}" content="drawable" width="300" height="90"><div class="src ${k}" drawable><div class="a">1Wi 23</div><div class="b">x</div></div></canvas>`);
 // one canvas pixel per device pixel: the drawn number field is compared with the page's own
 const K = devicePixelRatio;
 Object.assign(document.getElementById('c'), { width: 400 * K, height: 700 * K });
@@ -57,7 +61,7 @@ window.__look = async () => {
   const numbers = {};
   for (const id of ['n', 'm']) { const d = part(id); let ink = 0, back = 0, buttons = 0; for (let y = Math.round(3 * K); y < d.height - 3 * K; y++) for (let x = Math.round(3 * K); x < d.width - 3 * K; x++) { const p = (y * d.width + x) * 4, other = Math.abs(d.data[p] - 230) + Math.abs(d.data[p + 1] - 255) + Math.abs(d.data[p + 2] - 230) > 60; if (!other) back++; else if (x > d.width - 24 * K) buttons++; else ink++; } numbers[id] = { ink, back, buttons }; }
   const lit = pixels($('lit')); const rules = {};
-  for (const k of ['dev', 'adopted', 'inserted']) rules[k] = apart(pixels($(k)), lit);
+  for (const k of ['dev', 'adopted', 'inserted', 'early', 'twice']) rules[k] = apart(pixels($(k)), lit);
   let litInk = 0; for (let i = 0; i < lit.length; i += 4) if (lit[i + 3] > 0 && lit[i] + lit[i + 1] + lit[i + 2] < 600) litInk++;
   return { mode: window.__HIC__?.installed?.mode ?? null, link: { green, blue, line }, numbers, rules, litInk };
 };

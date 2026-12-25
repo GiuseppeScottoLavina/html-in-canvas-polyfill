@@ -9,7 +9,8 @@ import { applyFont, buildDocumentSelectionRects, buildSelectionRects, inputSelec
 import { rangeRectsIn } from '../../util/selection-rects.js';
 import { ancestorShell, canvasAncestors } from './custom-props.js';
 import { createTokenCollector, meets } from './css-shake.js';
-import { HAS_ATTR } from './css-rewrite.js';
+import { HAS_ATTR, lostName } from './css-rewrite.js';
+import { inlineCssUrls } from './inline-resources.js';
 import { hasTokens } from '../../util/selector-rewrite.js';
 import { applyScrollState, hasBarGutter, listboxThumb, scrollFacts } from './scroll-emulation.js';
 import { appendWithStubs, buildShell, shellFactsOf, shellNeedsBox, siblingStub } from './shells.js';
@@ -29,6 +30,7 @@ import { shadowRootOf } from '../../util/shadow-roots.js';
 /** @typedef {import('../../contracts/types.js').TailMemo} TailMemo */
 /** @typedef {import('../../contracts/types.js').UnsupportedEntry} UnsupportedEntry */
 /** @typedef {import('./css-shake.js').ShakeTokens} ShakeTokens */
+/** @typedef {import('../../contracts/types.js').LostRule} LostRule */
 
 /**
  * @typedef {Object} CloneResult
@@ -150,6 +152,8 @@ export function spacerHeight(h, display = 'block') {
  * @property {(el: Element, sized?: boolean) => Rect|null} frame  LiveLayer.frameRect of the elements of this drawable, with the drawable-level reads made once (LiveLayer.frameMeasurer)
  * @property {Element[]} scrollers  cloned elements with overflow to scroll (CloneResult.scrollers)
  * @property {HTMLElement|null} cover  CloneResult.cover
+ * @property {readonly LostRule[]} lost  CssBundle.lost
+ * @property {Map<string, number>} lostSets  the sets of values written so far (fillLost): declarations -> the token of data-hic-lost
  */
 
 /**
@@ -316,6 +320,7 @@ function cloneElement(ctx, src, known) {
   }
   const replaced = ok !== true;
   if (replaced) clone = /** @type {Element} */ (ok);
+  if (ctx.lost.length) fillLost(ctx, src, clone, cs);
   applyInteractionClasses(src, clone, ctx.ix);
   if (!replaced && (!scoped || styledByShadow(src))) inlineComputed(src, clone, cs);
   if (src.namespaceURI === 'http://www.w3.org/2000/svg') svgContentMask(src, clone, cs, ctx.req.resources);
@@ -790,6 +795,34 @@ function inlineComputed(src, clone, cs) {
   appendInlineStyle(clone, text);
 }
 
+/**
+ * The values that the CSSOM left out of a rule nobody has the text of (css-rewrite.js carryLost): what the live element has. A line-height in px is given as the number
+ * it is of the font size: the shorthand that carried it (`font: 14px/1.5 x`) nearly always has a number, which a child with another font size scales.
+ * @param {Ctx} ctx @param {Element} src @param {Element} node @param {CSSStyleDeclaration} [known]  computed style of `src`
+ */
+function fillLost(ctx, src, node, known) {
+  let ids = '';
+  for (const rule of ctx.lost) {
+    try { if (!src.matches(rule.on)) continue; } catch { continue; }
+    const cs = rule.pseudo || !known ? ctx.env.window.getComputedStyle(src, rule.pseudo ? `::${rule.pseudo}` : null) : known;
+    let text = '';
+    for (const prop of rule.props) {
+      const value = cs.getPropertyValue(prop);
+      text += `${lostName(rule, prop)}:${prop === 'line-height' && value.endsWith('px') ? Number.parseFloat(value) / Number.parseFloat(cs.fontSize) : value};`;
+    }
+    // one rule per set of values: written on every element they made its markup several times longer
+    let id = ctx.lostSets.get(text);
+    if (id === undefined) {
+      ctx.lostSets.set(text, (id = ctx.lostSets.size));
+      const r = inlineCssUrls(text, ctx.env.document.baseURI, ctx.req.resources);
+      if (r.pending.length) markPending(ctx.unsupported);
+      ctx.scroll.rules.push(`[data-hic-lost~="${id}"]{${r.css}}`);
+    }
+    ids += ` ${id}`;
+  }
+  if (ids) node.setAttribute('data-hic-lost', ids.trim());
+}
+
 /** hasTokens answers within one task: the drawables built in one pump share the page around them, which does not change while they are built */
 let answers = /** @type {WeakMap<Element, {has: readonly string[], tokens: string}>|null} */ (null);
 /** @param {Element} el @param {readonly string[]} has @param {readonly string[]} on @returns {string} */
@@ -829,7 +862,7 @@ function ancestorsOf(el, canvas, layerEl) {
  * @param {boolean} [trunc]  trailing children below a pruned tile may be left out: `fold` and no :has() selector
  * @param {import('./css-shake.js').Structure|null} [local]  the page CSS has selectors that depend on sibling positions: where (Ctx.local)
  * @param {boolean} [wrapSelection]  the page CSS has no :has() selector: selected page text may be wrapped in the clone (an extra inline element changes no :has() answer)
- * @param {{has: readonly string[], hasOn?: readonly string[], stubs: boolean}} [context]  what the clone needs of the page around the canvas: `has` the :has() arguments
+ * @param {{has: readonly string[], hasOn?: readonly string[], lost?: readonly LostRule[], stubs: boolean}} [context]  what the clone needs of the page around the canvas: `has` the :has() arguments
  *   of the CSS (CssBundle.has, their subjects in `hasOn`), answered by the live element for the root, every shell, every stub and the drawable (HAS_ATTR); `stubs` the CSS has selectors that depend on siblings or :has(), so
  *   the ancestors of the canvas, and the canvas, get stubs of their siblings too (`#t:checked ~ .stage .x`, `.panel.open + .stage .x`)
  * @returns {CloneResult}
@@ -849,7 +882,7 @@ export function cloneDrawable(env, req, doc, fold = false, trunc = false, wrapSe
   const ctx = {
     env, req, doc, layer, drawable: el, drawables: new Set(layer.drawableElements()), unsupported: [], tokens: createTokenCollector(), ix: interactionContext(req.interaction, layer.element),
     animated: null, scroll: { rules: [], nextId: 0 }, keep: req.prune && req.rect ? inflateRect(req.rect, env.options.inkMargin) : null, nodes: 0, absolute: env.options.nodeBudget.absolute, fold, trunc: fold && trunc, local, scope: el.getRootNode(), topLayer: topLayerIn(el),
-    shift: 0, shiftX: 0, selection: null, painter: null, frame: layer.frameMeasurer(el), scrollers: [], cover: null,
+    shift: 0, shiftX: 0, selection: null, painter: null, frame: layer.frameMeasurer(el), scrollers: [], cover: null, lost: context.lost ?? [], lostSets: new Map(),
   };
   ctx.selection = pageSelectionIn(ctx, el, size, wrapSelection);
   if (req.scroll?.hide.length || req.scroll?.shape === 'backdrop' || req.scroll?.shape === 'cover') ctx.scroll.rules.push('[data-hic-hide] *{visibility:hidden!important}');
@@ -887,12 +920,14 @@ export function cloneDrawable(env, req, doc, fold = false, trunc = false, wrapSe
   const canvasShell = buildShell(doc, canvas, false, null, true);
   applyInteractionClasses(canvas, canvasShell, ctx.ix);
   mark(canvas, canvasShell);
+  fillLost(ctx, canvas, canvasShell);
   ctx.tokens.add(canvasShell);
   /** @type {Element} */
   let outer = root;
   for (const above of canvasAncestors(canvas, live)) {
     const shell = ancestorShell(doc, above);
     mark(above, shell);
+    fillLost(ctx, above, shell);
     ctx.tokens.add(shell);
     ctx.nodes += place(above, shell, outer) + 1;
     outer = shell;
@@ -915,6 +950,7 @@ export function cloneDrawable(env, req, doc, fold = false, trunc = false, wrapSe
     const shell = buildShell(doc, a, !!box, box && { width: +box.width, height: +box.height, left: +n3(box.left), top: +n3(box.top) });
     applyInteractionClasses(a, shell, ctx.ix);
     mark(a, shell);
+    fillLost(ctx, a, shell, cs);
     ctx.tokens.add(shell);
     ctx.nodes += appendWithStubs(doc, parent, a, shell, /** @type {Element} */ (a.parentElement), mark) + 1;
     parent = shell;
