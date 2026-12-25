@@ -4,6 +4,11 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Fixed
+
+- Firefox: `:in-range` and `:out-of-range` rules style a number field with `appearance: textfield` in the picture.
+- Chrome for Android, where the polyfill draws: the thin scrollbar of a list box is drawn over the selected option, as in the page. It was under it.
+
 ## [1.1.14] - 2026-12-25
 
 The two limits that 1.1.13 left for `var()` shorthands on the polyfill path (Safari and Firefox). No API change.

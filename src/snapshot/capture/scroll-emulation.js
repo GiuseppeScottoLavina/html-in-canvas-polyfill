@@ -297,8 +297,7 @@ function chromiumListboxBar(win, src, clone, cs, f) {
 /**
  * The overlay thumb of a scrollable listbox select, which an SVG image never draws:
  * - Chrome for Android keeps a thin overlay thumb on it (it does not fade; measured Chromium 158, DPR 2.625: 4 css px wide, grey 128 at 50 % alpha, flush with the inner
- *   right border, length and offset in proportion to the scrollport). It becomes a background layer of the clone (under the selected option's highlight, where the page
- *   draws it over).
+ *   right border, length and offset in proportion to the scrollport). It becomes a background layer of the clone, and of the options it crosses.
  * - Chrome on macOS with overlay bars draws a listbox's thumb in a drawable whether or not it scrolled (measured on the native oracle, Chrome Canary 158, where the page
  *   fades it after a scroll; Chrome 155 keeps it in the page too, headless and headed): macOverlayThumb.
  * Skipped when the select has its own background image.
@@ -315,6 +314,31 @@ export function listboxThumb(src, clone, cs, top, info = { ...currentEngine(), m
   }
   const g = 'rgba(128,128,128,0.5)';
   appendInlineStyle(clone, `background-image:linear-gradient(${g},${g})!important;background-size:4px ${(ch * ch) / sh}px!important;background-position:right 0 top ${(top * ch) / sh}px!important;background-repeat:no-repeat!important;background-origin:padding-box!important;`);
+  const scale = 1 / boxScale(src, src.getBoundingClientRect()).y;
+  const port = src.getBoundingClientRect().right - px(cs.borderRightWidth) / scale;
+  overOptions(src, clone, src.clientWidth - 4, (top * ch) / sh, (ch * ch) / sh, (el, r, y) => appendInlineStyle(el, `background-image:linear-gradient(${g},${g})!important;background-size:4px ${(ch * ch) / sh}px!important;`
+    + `background-position:right ${(r.right - port) * scale}px top ${y}px!important;background-repeat:no-repeat!important;background-origin:border-box!important;`));
+}
+
+/**
+ * The options of a listbox that have a background of their own (the selected one's highlight) and lie under its thumb: it is drawn over them, and their background covers the
+ * select's layer (a transparent option shows it).
+ * @param {Element} src @param {Element} clone @param {number} x @param {number} y  the thumb in the scrollport, css px @param {number} h
+ * @param {(option: Element, rect: DOMRect, y: number, x: number) => void} paint  `y`, `x`: the thumb from the option's border box
+ */
+function overOptions(src, clone, x, y, h, paint) {
+  const win = src.ownerDocument.defaultView ?? window;
+  const r = src.getBoundingClientRect();
+  const scale = 1 / boxScale(src, r).y;
+  const opts = clone.querySelectorAll('option'), live = /** @type {HTMLSelectElement} */ (src).options;
+  for (let i = 0; i < live.length; i++) {
+    const or = live[i].getBoundingClientRect();
+    const ox = (or.left - r.left) * scale - src.clientLeft, oy = (or.top - r.top) * scale - src.clientTop;
+    if (oy >= y + h) break;
+    if (oy + or.height * scale <= y || ox + or.width * scale <= x || !opts[i]) continue;
+    const ocs = win.getComputedStyle(live[i]);
+    if (ocs.backgroundImage === 'none' && (parseColor(ocs.backgroundColor)?.[3] ?? 0) > 0) paint(opts[i], or, y - oy, x - ox);
+  }
 }
 
 /**
@@ -353,17 +377,7 @@ function macOverlayThumb(src, clone, top) {
   const layer = (/** @type {Element} */ el, /** @type {number} */ lx, /** @type {number} */ ly, /** @type {string} */ origin) => appendInlineStyle(el, `background-image:${url}!important;`
     + `background-size:${w}px ${h}px!important;background-position:${lx}px ${ly}px!important;background-repeat:no-repeat!important;background-origin:${origin}!important;background-attachment:scroll!important;`);
   layer(clone, x, y, 'padding-box');
-  const r = src.getBoundingClientRect();
-  const scale = 1 / boxScale(src, r).y;
-  const opts = clone.querySelectorAll('option'), live = /** @type {HTMLSelectElement} */ (src).options;
-  for (let i = 0; i < live.length; i++) {
-    const or = live[i].getBoundingClientRect();
-    const ox = (or.left - r.left) * scale - src.clientLeft, oy = (or.top - r.top) * scale - src.clientTop;
-    if (oy >= y + h) break;
-    if (oy + or.height * scale <= y || ox + or.width * scale <= x || !opts[i]) continue;
-    const ocs = win.getComputedStyle(live[i]);
-    if (ocs.backgroundImage === 'none' && (parseColor(ocs.backgroundColor)?.[3] ?? 0) > 0) layer(opts[i], x - ox, y - oy, 'border-box');
-  }
+  overOptions(src, clone, x, y, h, (el, _r, oy, ox) => layer(el, ox, oy, 'border-box'));
 }
 
 /**

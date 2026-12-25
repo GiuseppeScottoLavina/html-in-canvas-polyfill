@@ -291,11 +291,12 @@ export function rewriteLinkPseudos(css) {
 }
 
 /**
- * `[type=number]` -> `[type~=number]` (the same specificity): Firefox gets a number field without its buttons as `type="number "` (state-sync.js plainNumber).
+ * `[type=number]` -> `[type~=number]`, `:in-range` -> `:is(:in-range,[data-hic-range=in])` and `:out-of-range` likewise (the same specificity): Firefox gets a number field
+ * without its buttons as `type="number "` (state-sync.js plainNumber).
  * @param {string} css @returns {string}
  */
 export function rewriteNumberType(css) {
-  return !/\[\s*type\s*=\s*["']?number/i.test(css) ? css : mapSelectors(css, (sel) => sel.replace(/(\[\s*type\s*)(=\s*(?:"number"\s*|'number'\s*|number(?:\s+|(?=\])))[is]?\s*\])/gi, '$1~$2'));
+  return !/\[\s*type\s*=\s*["']?number|:(?:in|out-of)-range/i.test(css) ? css : mapSelectors(css, (sel) => mapUnprotected(sel, (chunk) => chunk.replace(/:(in|out-of)-range(?![\w-])/gi, (m, state) => `:is(${m},[data-hic-range=${state.toLowerCase()}])`)).replace(/(\[\s*type\s*)(=\s*(?:"number"\s*|'number'\s*|number(?:\s+|(?=\])))[is]?\s*\])/gi, '$1~$2'));
 }
 
 const INTERACTION = /(?<![\\:]):(focus-visible|focus-within|focus|hover|active|user-invalid|user-valid)(?![\w-])/g;
