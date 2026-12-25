@@ -33,6 +33,9 @@ const RULES = (k) => [`.${k} .a { font: 700 30px/1 var(--mono); font-variant-num
 const adopted = new CSSStyleSheet(); adopted.replaceSync(RULES('adopted').join('\n')); document.adoptedStyleSheets.push(adopted);
 const own = document.createElement('style'); document.head.append(own); for (const r of RULES('inserted')) own.sheet.insertRule(r);
 for (const k of ['lit', 'dev', 'adopted', 'inserted']) wrap.insertAdjacentHTML('beforeend', `<canvas id="${k}" content="drawable" width="300" height="90"><div class="src ${k}" drawable><div class="a">1Wi 23</div><div class="b">x</div></div></canvas>`);
+// one canvas pixel per device pixel: the drawn number field is compared with the page's own
+const K = devicePixelRatio;
+Object.assign(document.getElementById('c'), { width: 400 * K, height: 700 * K });
 let paints = 0;
 for (const c of document.querySelectorAll('canvas')) {
   const x = c.getContext('2d');
@@ -46,13 +49,13 @@ const settle = async () => { for (let k = 0; k < 20; k++) { const n = paints; aw
 let serial = 0;
 /** the pixels that a whole rebuild of the form changes: 0 when the canvas already shows its state; `ink`: it is drawn at all */
 window.__stale = async () => { await settle(); const now = pixels($('c')); $('f').dataset.truth = String(++serial); await settle(); const want = pixels($('c')); let ink = 0; for (let i = 0; i < want.length; i += 4) if (want[i + 3] > 0) ink++; return { apart: apart(now, want), ink, checked: ['k', 'r1', 'r2', 'r3'].filter((id) => $(id).checked), text: $('t').value }; };
-const part = (id) => { const r = $(id).getBoundingClientRect(), o = $('c').getBoundingClientRect(); return $('c').getContext('2d').getImageData(Math.round(r.left - o.left), Math.round(r.top - o.top), Math.round(r.width), Math.round(r.height)); };
+const part = (id) => { const r = $(id).getBoundingClientRect(), o = $('c').getBoundingClientRect(); return $('c').getContext('2d').getImageData(...[r.left - o.left, r.top - o.top, r.width, r.height].map((v) => Math.round(v * K))); };
 window.__look = async () => {
   await settle();
   const link = part('a'); let green = 0, blue = 0, line = 0;
   for (let y = 0; y < link.height; y++) { let row = 0; for (let x = 0; x < link.width; x++) { const p = (y * link.width + x) * 4, [r, g, b] = link.data.slice(p, p + 3); if (g > r + 60 && g > b + 60) green++; if (b > g + 60) blue++; if (r + g + b < 600) row++; } if (row > link.width * 0.8) line++; }
   const numbers = {};
-  for (const id of ['n', 'm']) { const d = part(id); let ink = 0, back = 0, buttons = 0; for (let y = 3; y < d.height - 3; y++) for (let x = 3; x < d.width - 3; x++) { const p = (y * d.width + x) * 4, other = Math.abs(d.data[p] - 230) + Math.abs(d.data[p + 1] - 255) + Math.abs(d.data[p + 2] - 230) > 60; if (!other) back++; else if (x > d.width - 24) buttons++; else ink++; } numbers[id] = { ink, back, buttons }; }
+  for (const id of ['n', 'm']) { const d = part(id); let ink = 0, back = 0, buttons = 0; for (let y = Math.round(3 * K); y < d.height - 3 * K; y++) for (let x = Math.round(3 * K); x < d.width - 3 * K; x++) { const p = (y * d.width + x) * 4, other = Math.abs(d.data[p] - 230) + Math.abs(d.data[p + 1] - 255) + Math.abs(d.data[p + 2] - 230) > 60; if (!other) back++; else if (x > d.width - 24 * K) buttons++; else ink++; } numbers[id] = { ink, back, buttons }; }
   const lit = pixels($('lit')); const rules = {};
   for (const k of ['dev', 'adopted', 'inserted']) rules[k] = apart(pixels($(k)), lit);
   let litInk = 0; for (let i = 0; i < lit.length; i += 4) if (lit[i + 3] > 0 && lit[i] + lit[i + 1] + lit[i + 2] < 600) litInk++;
