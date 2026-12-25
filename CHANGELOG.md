@@ -4,6 +4,10 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [1.1.17] - 2026-12-25
+
+Lengths measured on the window (`vw`, `vh` and the others) on the polyfill path, wherever a page writes them, and a window that changes size. No API change.
+
 ### Fixed
 
 - `vw`, `vh`, `vmin`, `vmax` and their `sv*`, `lv*`, `dv*` forms are measured on the window wherever they are written, on the polyfill path (Safari and Firefox): in a custom property (`:root { --gap: 4vw }`), in an inline style and in the length attributes of an SVG element. There they were measured on the picture of the canvas, so a 4vw margin was drawn at 26 px where the page had 51. The rules of style sheets were right already.

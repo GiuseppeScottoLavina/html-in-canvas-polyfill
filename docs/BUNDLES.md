@@ -77,7 +77,7 @@ Sizes of the last build. This block is rewritten by `npm run build` from `dist/s
 | `hic-live-gpu.iife.min.js` | 11,320 | 4,328 |
 | `hic-live-worker.iife.js` | 18,256 | 5,470 |
 | `hic-live-worker.iife.min.js` | 9,181 | 3,689 |
-| `hic-live-loader.iife.js` | 31,168 | 9,383 |
+| `hic-live-loader.iife.js` | 31,168 | 9,384 |
 | `hic-live-loader.iife.min.js` | 17,579 | 6,378 |
 | `esm/index.js` | 44,200 | 15,154 |
 | `esm/effects.js` | 95,491 | 25,481 |
