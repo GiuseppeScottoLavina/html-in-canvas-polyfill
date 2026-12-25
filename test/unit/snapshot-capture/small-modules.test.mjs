@@ -157,6 +157,15 @@ test('resource kinds follow the extension', () => {
   assert.equal(kindOfUrl('https://x/a.png'), 'image');
 });
 
+test('resource cache: a style sheet is asked for as CSS (a development server answers a script otherwise), an image is not', async () => {
+  /** @type {Array<string|undefined>} */
+  const accepts = [];
+  const env = { document: { baseURI: 'http://p.test/' }, reporter: { caught() {} }, window: { location: { origin: 'http://p.test' }, fetch: async (/** @type {string} */ _u, /** @type {any} */ init) => { accepts.push(init.headers?.Accept); return new Response('x'); } } };
+  const cache = createResourceCache(/** @type {any} */ (env));
+  for (const [url, kind] of /** @type {const} */ ([['http://p.test/a.css', 'css'], ['http://other.test/b.css', 'css'], ['http://p.test/c.png', 'image']])) await cache.load(url, kind);
+  assert.deepEqual(accepts, ['text/css,*/*;q=0.1', 'text/css,*/*;q=0.1', undefined]);
+});
+
 test('resource cache: fetches as data url, LRU budget evicts oldest, failures are typed', async () => {
   const bytes = new Uint8Array([1, 2, 3, 4]);
   const responses = {

@@ -5,7 +5,7 @@
 import { IDENTITY_EXPR, diffIdentity } from '../gates/lib/identity.mjs';
 import { KEYS } from '../harness/lib/webdriver.mjs';
 import { pixelStats } from '../harness/lib/pixels.mjs';
-import { shotRect, rectOf, readCanvas, oracle, regionChanged, caretColorOf, BLANK_START, BLANK_STOP, pageErrors, until, sleep } from './lib.mjs';
+import { shotRect, rectOf, readCanvas, oracle, regionChanged, shiftTolerantFraction, caretColorOf, BLANK_START, BLANK_STOP, pageErrors, until, sleep } from './lib.mjs';
 import { cropImage } from '../harness/lib/pixels.mjs';
 import { SCROLLBAR_PROBE_EXPR } from '../harness/lib/env.mjs';
 import { COMPOSE_ORACLE } from '../mobile/scenarios.mjs';
@@ -695,6 +695,41 @@ export async function images(ctx) {
 }
 
 /** Pixels with a channel delta > tol OUTSIDE `ex` (device px rect), and the image size; a, b same size. */
+/**
+ * State that a user changes and that no event of the control itself reports, and looks that the image document gets wrong (test/gates/fixtures/form-state; found by DomLoom
+ * on Safari 27.2 and Firefox 160, 2026-12-25). The oracle of the state: a whole rebuild of the form changes nothing. Trusted clicks and keys.
+ */
+export async function formState(ctx) {
+  const { s } = ctx;
+  await s.navigate(url(ctx, '/test/gates/fixtures/form-state/index.html', { bundle: ctx.bundle }));
+  await until(s, `typeof __painted === 'function' && __painted() >= document.querySelectorAll('canvas').length`, 15000);
+  const look = await s.evaluate('__look()');
+  const press = async (sel) => { const p = center(await rectOf(s, sel)); await s.click(p.x, p.y); };
+  const stale = [];
+  for (const round of [1, 2]) {
+    await press('#t'); await s.typeText(`round ${round}`); await press('#k');
+    for (const id of ['#r2', '#r3']) { await press(id); stale.push({ round, act: `choice of ${id}`, ...(await s.evaluate('__stale()')) }); }
+    await press('#go'); stale.push({ round, act: 'reset', ...(await s.evaluate('__stale()')) });
+  }
+  ctx.numbers.formState = { look, stale };
+  ctx.check('formState: the polyfill drew the page (mode polyfill)', look.mode === 'polyfill', look.mode, 'surface');
+  ctx.check('formState: the clicks reached the form (a choice moves the mark, the reset button brings the first values back)', stale.every((r) => (r.act === 'reset' ? r.checked.join() === 'r1' && r.text === '' : r.checked.join() === `k,${r.act.slice(-2)}` && r.text === `round ${r.round}`)), stale, 'surface');
+  for (const act of ['choice of #r2', 'choice of #r3', 'reset']) {
+    const rows = stale.filter((r) => r.act === act);
+    ctx.check(`formState: after the ${act} the canvas shows the form as it is (a rebuild changes ${rows.map((r) => r.apart).join(', ')} px)`, rows.every((r) => r.apart === 0 && r.ink > 0), rows, 'state');
+  }
+  ctx.check('formState: a rule of no specificity (`:where(#links a)`) styles the link: its colour, no underline', look.link.green > 50 && look.link.blue === 0 && look.link.line === 0, look.link, 'look');
+  // Safari draws the buttons of such a field in the page too
+  if (!s.webkit) for (const [id, n] of Object.entries(look.numbers)) ctx.check(`formState: the number field #${id} (appearance: textfield) has its value, its [type=number] background and no buttons`, n.ink > 20 && n.back > 1000 && n.buttons === 0, n, 'look');
+  if (!s.webkit) {
+    const [drawn, twin] = [(await shotRect(s, await rectOf(s, '#n'))).img, (await shotRect(s, await rectOf(s, '#n2'))).img];
+    const off = shiftTolerantFraction(drawn, twin);
+    ctx.check(`formState: the drawn number field equals the same field of the page (its number in the page's language, 42,5): ${(off * 100).toFixed(2)} % <= 1 %`, off <= 0.01, off, 'look');
+  }
+  for (const [k, apart] of Object.entries(look.rules)) ctx.check(`formState: a var() shorthand overridden in part is drawn whole from a sheet ${{ dev: 'of a development server', adopted: 'written by replaceSync', inserted: 'written by insertRule' }[k]} (${apart} px apart)`, apart === 0 && look.litInk > 200, { apart, litInk: look.litInk }, 'look');
+  await noErrors(ctx, 'formState');
+}
+
 function outsideDiff(a, b, ex, tol = 16) {
   if (a.width !== b.width || a.height !== b.height) return { count: -1, fraction: 1 };
   let n = 0;
@@ -1057,7 +1092,7 @@ export async function nativeExamples(ctx) {
 /** Run instead of SCENARIOS on an engine whose native implementation is usable. */
 export const NATIVE_SCENARIOS = { nativeSurface, nativeExplainer, nativeForm, nativeUninstall, nativeExamples };
 
-export const SCENARIOS = { explainer, form, clickEffect, controls, interaction, inactive, resize, scroll, scrollCompose, unsupported, uninstall, decodeTiming, cssVar, images };
+export const SCENARIOS = { explainer, form, clickEffect, controls, interaction, inactive, resize, scroll, scrollCompose, unsupported, uninstall, decodeTiming, cssVar, images, formState };
 /** classes each scenario's control must turn red; scrollCompose: on Safari (styled bars, a `share` check) the composed frames, the composed share and the cover check under an overlay (`cover`), with the system's classic bars also the knob against the twin (`bar-look`), on Firefox the composition classes only where the real run composed (DPR 1, overlay bars), else the refusal */
-export const CONTROL_CLASSES = { explainer: ['pixel', 'hit', 'typing'], form: ['pixel', 'hit', 'typing'], clickEffect: ['hit', 'misplaced'], controls: ['control-look'], interaction: ['interaction-look'], inactive: ['inactive-look'], resize: ['pixel', 'blank', 'hit'], scroll: ['pixel', 'scroll'], scrollCompose: (row) => (row.checks.some((c) => c.cls === 'share') ? ['grid', 'share', 'cover', ...(row.checks.some((c) => c.cls === 'bar-look') ? ['bar-look'] : [])] : row.checks.some((c) => c.cls === 'grid') ? ['grid', 'refusal'] : ['refusal']), unsupported: ['report'], uninstall: ['identity'], decodeTiming: [], cssVar: ['css-var'], images: ['image'], nativeSurface: [], nativeExplainer: ['pixel', 'typing'], nativeForm: ['pixel', 'hit', 'typing'], nativeUninstall: ['identity'], nativeExamples: ['pixel'] };
+export const CONTROL_CLASSES = { explainer: ['pixel', 'hit', 'typing'], form: ['pixel', 'hit', 'typing'], clickEffect: ['hit', 'misplaced'], controls: ['control-look'], interaction: ['interaction-look'], inactive: ['inactive-look'], resize: ['pixel', 'blank', 'hit'], scroll: ['pixel', 'scroll'], scrollCompose: (row) => (row.checks.some((c) => c.cls === 'share') ? ['grid', 'share', 'cover', ...(row.checks.some((c) => c.cls === 'bar-look') ? ['bar-look'] : [])] : row.checks.some((c) => c.cls === 'grid') ? ['grid', 'refusal'] : ['refusal']), unsupported: ['report'], uninstall: ['identity'], decodeTiming: [], cssVar: ['css-var'], images: ['image'], formState: ['state', 'look'], nativeSurface: [], nativeExplainer: ['pixel', 'typing'], nativeForm: ['pixel', 'hit', 'typing'], nativeUninstall: ['identity'], nativeExamples: ['pixel'] };
 export { KEYS };

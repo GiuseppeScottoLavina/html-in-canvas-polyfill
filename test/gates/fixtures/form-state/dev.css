@@ -1,0 +1,2 @@
+.dev .a { font: 700 30px/1 var(--mono); font-variant-numeric: tabular-nums }
+.dev .b::after { content: ''; position: absolute; width: 20px; height: 20px; border: solid var(--c); border-width: 0 6px 6px 0 }

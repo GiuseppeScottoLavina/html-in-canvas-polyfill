@@ -199,6 +199,39 @@ test('a lossy rule takes only its own text: one changed through the CSSOM, or in
   } finally { document.adoptedStyleSheets = document.adoptedStyleSheets.filter((s) => s !== adopted); }
 });
 
+test('a lossy rule that a script writes while the stylesheet observer is on is copied as written: replaceSync, insertRule, in a group too; the last replaceSync counts', async (t) => {
+  const { inst } = await import('../api-core/_real.mjs');
+  inst(t);
+  const { writtenRules } = await import('../../../src/util/written-rules.js');
+  const sheet = new CSSStyleSheet();
+  const read = (/** @type {string} */ text) => /** @type {Array<[string, string]>} */ ([[text, text]]);
+  sheet.replaceSync('.old{border:solid var(--c);border-width:1px}');
+  sheet.replaceSync('.new{border:solid var(--c);border-width:1px}@media all{}');
+  sheet.insertRule('.in{border:solid var(--c);border-width:1px}');
+  /** @type {CSSMediaRule} */ (sheet.cssRules[2]).insertRule('.deep{border:solid var(--c);border-width:1px}');
+  sheet.insertRule('.plain{color:red}');
+  const texts = [...(writtenRules(sheet, read)?.keys() ?? [])].join(' ');
+  assert.ok(['.new', '.in', '.deep'].every((s) => texts.includes(s)), texts);
+  assert.ok(!texts.includes('.old') && !texts.includes('.plain'), texts);
+});
+
+test('the look of a link that the clone adds loses to any author rule: one of no specificity, one in a layer', async () => {
+  for (const rule of ['p{color:red}', '@layer page{a{color:rgb(0,160,0);text-decoration:none}}', ':where(p a){color:rgb(0,160,0);text-decoration:none}']) {
+    const m = mount('<div class="d" drawable><p><a href="#x">x</a></p></div>', { css: rule });
+    const { css } = createCssCollector(m.env).bundle(m.record, m.resources);
+    const probe = document.createElement('iframe');
+    document.body.append(probe);
+    const doc = /** @type {Document} */ (probe.contentDocument);
+    doc.body.innerHTML = '<p><a href="#x">x</a></p>';
+    const style = doc.createElement('style'); style.textContent = css; doc.head.append(style);
+    const cs = /** @type {Window} */ (probe.contentWindow).getComputedStyle(/** @type {Element} */ (doc.querySelector('a')));
+    const got = [rule.startsWith('p{') ? '' : cs.color, cs.textDecorationLine];
+    probe.remove();
+    // control (first: the sheets of the cases stay in the document): a link that no rule names has the browser's look
+    assert.deepEqual(got, rule.startsWith('p{') ? ['', 'underline'] : ['rgb(0, 160, 0)', 'none'], rule);
+  }
+});
+
 test('a linked sheet: its lossy rule waits for the sheet file (pending), then is copied as written', async () => {
   const m = mount('<div class="d" drawable>x</div>');
   const link = document.createElement('link');

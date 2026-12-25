@@ -4,6 +4,7 @@
  */
 
 import { MARK } from '../../contracts/events.js';
+import { currentEngine } from '../../util/engine.js';
 import { inTopLayer } from '../../util/top-layer.js';
 import { offscreenDataUrl } from '../../util/offscreen-sources.js';
 import { inlineCssUrls, resolveResource } from './inline-resources.js';
@@ -391,11 +392,30 @@ function syncInput(src, clone, scale, cs) {
     clone.setAttribute('value', src.value);
   } else if (type !== 'file' && type !== 'image' && (src.hasAttribute('value') || !BUTTON_LABEL_TYPES.has(type))) {
     clone.setAttribute('value', src.value);
+    if (type === 'number') plainNumber(src, clone, cs);
     if (src.scrollLeft > 0 && TEXT_SCROLL_TYPES.has(type)) scrollInputText(src, clone, cs);
   }
   // the intrinsic width of a date / time field is the sum of its fields' text, which the image sets a device pixel narrower or wider than the page at a fractional
   // device pixel ratio (Chrome 155, F6 at DPR 1.25 / 1.5: 1-2 device px, every control after it in its line moved): the clone keeps the live border box
   if (DATE_TYPES.has(type)) pinBarBox(src, clone);
+}
+
+/**
+ * Firefox ignores `appearance: textfield` on a number field inside an SVG image and draws its buttons (Firefox 160, a plain foreignObject too). Such a field is cloned
+ * as `type="number "`: no type the engine knows, so a text field, and `[type~=number]` still selects it (css-rewrite.js rewriteNumberType). What a text field does not do by
+ * itself: the number in the digits of its language, and `:invalid` for a number out of range. (`:in-range` and `:out-of-range` do not match the clone.)
+ * @param {HTMLInputElement} src @param {Element} clone @param {CSSStyleDeclaration} [cs]
+ */
+function plainNumber(src, clone, cs = (src.ownerDocument.defaultView ?? window).getComputedStyle(src)) {
+  if (currentEngine().engine !== 'gecko' || cs.appearance !== 'textfield') return;
+  clone.setAttribute('type', 'number ');
+  if (!src.value) return;
+  /** @type {Element|null} */
+  let at = src;
+  while (at && !at.closest('[lang]')) at = /** @type {ShadowRoot} */ (at.getRootNode()).host ?? null;
+  const lang = at?.closest('[lang]')?.getAttribute('lang');
+  if (lang) try { clone.setAttribute('value', new Intl.NumberFormat(lang, { useGrouping: false, maximumFractionDigits: 20 }).format(Number(src.value))); } catch { /* not a language tag: as written */ }
+  if (src.matches(':invalid')) clone.setAttribute('pattern', '(?!)');
 }
 
 const DATE_TYPES = new Set(['date', 'time', 'datetime-local', 'month', 'week']);

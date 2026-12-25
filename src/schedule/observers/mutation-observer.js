@@ -463,12 +463,19 @@ function watchAncestors(env, record) {
     record, tests: () => testsFor(env, roots()), elements: () => [...watched, record.canvas, ...siblings], plain: () => roots().length === 1,
     turned: () => env.scheduler.damage(record, 'mutation', null, null, false, { via: 'context' }),
   });
-  /** @param {Event} e */
-  const onEvent = (e) => {
-    if (e.type === 'change' && siblings.includes(/** @type {Element} */ (e.target))) env.scheduler.damage(record, 'mutation', null, null, false, { via: 'context', target: describeElement(/** @type {Element} */ (e.target)) });
+  const follow = (/** @type {Element} */ target, /** @type {boolean} */ marked) => {
+    if (marked) env.scheduler.damage(record, 'mutation', null, null, false, { via: 'context', target: describeElement(target) });
     else has.event();
   };
-  const EVENTS = ['change', 'input', 'focusin', 'focusout'];
+  /** @param {Event} e */
+  const onEvent = (e) => {
+    const target = /** @type {any} */ (e.target);
+    // a form's controls change after its `reset` event, and none of them says so
+    if (e.type === 'reset') { env.window.setTimeout(() => { if (armed) follow(target, siblings.some((s) => /** @type {any} */ (s).form === target)); }, 0); return; }
+    // a radio switched off by another of its group has no event of its own
+    follow(target, e.type === 'change' && siblings.some((s) => s === target || (target.type === 'radio' && /** @type {any} */ (s).type === 'radio' && /** @type {any} */ (s).name === target.name)));
+  };
+  const EVENTS = ['change', 'input', 'focusin', 'focusout', 'reset'];
   let armed = false;
   /** the selectors were read again (or for the first time): what is watched follows them */
   const refresh = () => {

@@ -4,6 +4,18 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [1.1.13] - 2026-12-25
+
+Forms, links and style sheets on the polyfill path: five defects that DomLoom found in Safari 27.2 and Firefox 160. No API change.
+
+### Fixed
+
+- A form cleared by its `<button type="reset">` is drawn cleared. It kept its old text, ticks and choices until something else changed: only `form.reset()` was followed. Rules outside the canvas that look at such a control (`:has(:checked)`, `:checked ~ .stage`) follow the reset too.
+- A radio that another choice of its group switches off loses its mark in the picture. Only the new choice was drawn again.
+- The browser's look of a link (colour, underline) loses to every rule of the page, one of no specificity (`:where(nav a)`) or in a cascade layer too.
+- A shorthand with `var()` that a later longhand of its rule overrides in part (`font: 700 11px/1 var(--mono); font-variant-numeric: tabular-nums`) is drawn from a sheet that a script writes after the polyfill is installed (`replaceSync`, `insertRule`), and from a sheet of a development server that answers a script to a request that does not ask for CSS (Vite). Both lost the shorthand.
+- Firefox: a number field with `appearance: textfield` has no buttons in the picture. Firefox ignores that value inside an SVG image.
+
 ## [1.1.12] - 2026-12-24
 
 Pages with several canvases, and Safari: three costs that DomLoom measured on an iPad. No API change. The figures are of DomLoom's demo and guide on an iPad Pro 11" (M1), Safari, 1.1.11 and then this version.

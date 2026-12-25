@@ -280,7 +280,8 @@ if (!docsOnly) {
   //   noteSteady, capture/native-controls.js)
   // 19346 -> 19350 (2026-12-24, measured 19,350, +4, a fix, by the maintainer's rule): the pressed look of iPadOS controls (capture/webkit-skins.js IOS_PRESSED)
   // 19350 -> 19481 (2026-12-24, measured 19,481, +131, a fix, by the maintainer's rule): the :has() answers of a page asked once for all its canvases (observers/has-watch.js), the caret of a new focus waits for its tile
-  if (total > 19481) problems.push(`G-size: core is ${total} code lines (> 19481)`);
+  // 19481 -> 19546 (2026-12-25, measured 19,546, +65, a fix, by the maintainer's rule): resets and radio groups followed, rules written by scripts kept (util/written-rules.js), Firefox number fields
+  if (total > 19546) problems.push(`G-size: core is ${total} code lines (> 19546)`);
   console.log(`checked ${files.length} files, ${total} code lines (comments and blanks not counted)`);
 
   // G-plugins: every folder of plugins/ (the template included, the shared test kit excluded) satisfies the folder contract of plugins/README.md

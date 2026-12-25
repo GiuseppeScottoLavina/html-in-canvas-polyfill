@@ -83,6 +83,51 @@ test('a script write to a control\'s state repaints it: the canvas equals a full
   assert.ok(stale.length === 0, `the canvas shows each write without any other damage; stale: ${stale.join('; ')}`);
 }, { timeout: 60000 });
 
+/** A form taller than a tile, so that a control repaints only by a damage of its own; `wrap`: how the form and the canvas lie. @param {any} t @param {'inside'|'around'|'shadow'} wrap */
+async function tall(t, wrap) {
+  const i = inst(t);
+  const controls = '<input id="k" type="checkbox" style="top:10px"><input id="r1" type="radio" name="g" checked style="top:250px"><input id="r2" type="radio" name="g" style="top:500px"><button id="go" type="reset" style="top:750px">Reset</button>';
+  const css = '<style>.box{position:relative;width:200px;height:800px;background:#fff}.box>*{position:absolute;left:10px;margin:0}input{appearance:none;width:24px;height:24px;border:2px solid #333}input:checked{background:#06c}</style>';
+  const canvas = (/** @type {string} */ html) => `<canvas content="drawable" width="200" height="800" style="width:200px;height:800px">${html}</canvas>`;
+  const host = document.createElement('div');
+  host.innerHTML = wrap === 'around' ? `${css}<form>${canvas(`<div class="box" drawable>${controls}</div>`)}</form>`
+    : wrap === 'inside' ? css + canvas(`<form class="box" drawable>${controls}</form>`) : canvas('<div id="shadow" drawable style="width:200px;height:800px"></div>');
+  if (wrap === 'shadow') /** @type {Element} */ (host.querySelector('#shadow')).attachShadow({ mode: 'open' }).innerHTML = `${css}<form class="box">${controls}</form>`;
+  document.body.append(host);
+  t.cleanup(() => host.remove());
+  const c = /** @type {HTMLCanvasElement} */ (host.querySelector('canvas'));
+  const ctx = /** @type {any} */ (c.getContext('2d'));
+  const drawable = /** @type {Element} */ (c.firstElementChild);
+  let paints = 0;
+  c.onpaint = () => { paints++; ctx.reset(); ctx.drawElementImage(drawable, 0, 0); };
+  c.requestPaint();
+  await i.whenPainted(c);
+  const settle = async () => { for (let k = 0; k < 30; k++) { const n = paints; await sleep(200); if (n === paints) return; } };
+  await settle();
+  const root = /** @type {ParentNode} */ (wrap === 'shadow' ? drawable.shadowRoot : host);
+  const $ = (/** @type {string} */ id) => /** @type {any} */ (root.querySelector(`#${id}`));
+  /** is the mark of a control drawn (its centre)? */
+  const marked = (/** @type {string} */ id) => { const y = parseInt($(id).style.top, 10) + 14; const [r, , b] = ctx.getImageData(24, y, 1, 1).data; return b > 150 && r < 100; };
+  return { $, settle, marks: () => ['k', 'r1', 'r2'].filter(marked).join(), paints: () => paints };
+}
+
+for (const wrap of /** @type {const} */ (['inside', 'around', 'shadow'])) {
+  test(`a radio switched off by a choice and a form cleared by its reset button are drawn again (the form ${wrap === 'inside' ? 'is drawn' : wrap === 'around' ? 'lies around the canvas' : 'lies in a shadow tree'})`, async (t) => {
+    const r = await tall(t, wrap);
+    assert.equal(r.marks(), 'r1');
+    r.$('r2').click();
+    await r.settle();
+    assert.equal(r.marks(), 'r2', 'the first radio lost its mark');
+    r.$('k').click();
+    await r.settle();
+    assert.equal(r.marks(), 'k,r2');
+    r.$('go').click();
+    await r.settle();
+    assert.equal(r.$('r1').checked, true, 'the form is reset');
+    assert.equal(r.marks(), 'r1', 'and drawn so');
+  }, { timeout: 20000 });
+}
+
 test('a write that leaves the state as it was repaints nothing (no paint event)', async (t) => {
   const r = await rig(t);
   const n = r.paints();
