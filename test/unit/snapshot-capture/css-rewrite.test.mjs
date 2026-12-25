@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   hoverChangesLayout, pointerScope, selectorTokens, parseRules, serializeRules, splitSelectorList, mapSelectors, rewriteViewportUnits, rewriteRootSelectors, rewriteInteractionPseudos, detectPseudos,
-  dropUnclonableSelectors, rewriteCanvasSelectors, rewriteHostSelectors, rewriteLinkPseudos, rewriteHasPseudos,
+  dropUnclonableSelectors, rewriteCanvasSelectors, rewriteHostSelectors, rewriteLinkPseudos, rewriteNumberType, rewriteHasPseudos,
 } from '../../../src/snapshot/capture/css-rewrite.js';
 import { mapHasPseudos, noteHas } from '../../../src/util/selector-rewrite.js';
 
@@ -110,6 +110,12 @@ test('rewriteLinkPseudos: :link and :any-link become :where(a,area)[href] (same 
   assert.equal(rewriteLinkPseudos('a:link{a:b}:any-link{c:d}.x:not(:link) b{e:f}'), 'a:where(a,area)[href]{a:b}:where(a,area)[href]{c:d}.x:not(:where(a,area)[href]) b{e:f}');
   assert.equal(rewriteLinkPseudos('.a::before{content:":link"}.l:linked{a:b}.hover-link{c:d}'), '.a::before{content:":link"}.l:linked{a:b}.hover-link{c:d}');
   assert.equal(dropUnclonableSelectors(rewriteLinkPseudos('a:visited{a:b}a:link, a:visited{c:d}')), 'a:where(a,area)[href]{c:d}');
+});
+
+test('rewriteNumberType: [type=number] in any quoting selects by word, other tests and declarations are untouched', () => {
+  assert.equal(rewriteNumberType('input[type=number]{a:b}.x [ type = "number" i ]:not([type=\'number\']){c:d}'), 'input[type~=number]{a:b}.x [ type ~= "number" i ]:not([type~=\'number\']){c:d}');
+  const same = '[type=text]{a:b}[type^=number]{a:b}[data-type=number]{a:b}.a::before{content:"[type=number]"}[type=numbers]{c:d}';
+  assert.equal(rewriteNumberType(same), same);
 });
 
 test('hoverChangesLayout: only paint properties under :hover are paint-only; a box, a display or a custom property is not', () => {

@@ -1,2 +1,2 @@
 /** Package version (must equal package.json; checked by scripts/build.mjs). Shared by the package entry and the classic core entry. */
-export const VERSION = '1.1.12';
+export const VERSION = '1.1.13';

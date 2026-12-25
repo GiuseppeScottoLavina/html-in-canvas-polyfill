@@ -5,6 +5,7 @@
 
 import { BUS, MARK } from '../../contracts/events.js';
 import { isOwnedSheet } from '../../util/owned-sheets.js';
+import { noteWritten } from '../../util/written-rules.js';
 import { describeElement } from '../../util/describe-element.js';
 
 /** @typedef {import('../../contracts/types.js').HicEnv} HicEnv */
@@ -103,13 +104,20 @@ export function observeStylesheets(env, ledger) {
     if (sheet && !owns(sheet)) bump(sheetName(sheet));
   }
 
-  function wrapMethod(/** @type {any} */ proto, /** @type {string} */ key, /** @type {(self: any) => void} */ after) {
+  /** @param {string} key @returns {(self: any, args?: any[]) => void} touch, for a method that writes CSS text: the text is kept (util/written-rules.js) */
+  const wrote = (key) => (self, args = []) => {
+    const sheet = sheetOf(self);
+    if (sheet && !owns(sheet) && !key.endsWith('eteRule')) noteWritten(sheet, key === 'addRule' ? `${args[0]}{${args[1] ?? ''}}` : String(args[0]), key.startsWith('replace'));
+    touch(self);
+  };
+
+  function wrapMethod(/** @type {any} */ proto, /** @type {string} */ key, /** @type {(self: any, args: any[]) => void} */ after) {
     if (!proto || typeof proto[key] !== 'function') return;
     try {
       ledger.wrap(proto, key, (original) => /** @this {any} */ function (/** @type {any} */ ...args) {
         const result = Reflect.apply(original, this, args);
-        if (result && typeof result.then === 'function') result.then(() => after(this), () => {});
-        else after(this);
+        if (result && typeof result.then === 'function') result.then(() => after(this, args), () => {});
+        else after(this, args);
         return result;
       });
     } catch (err) {
@@ -143,8 +151,8 @@ export function observeStylesheets(env, ledger) {
 
   function installWrappers() {
     const proto = (/** @type {string} */ name) => /** @type {any} */ (win)[name]?.prototype;
-    for (const key of SHEET_METHODS) wrapMethod(proto('CSSStyleSheet'), key, touch);
-    for (const key of GROUPING_METHODS) wrapMethod(proto('CSSGroupingRule'), key, touch);
+    for (const key of SHEET_METHODS) wrapMethod(proto('CSSStyleSheet'), key, wrote(key));
+    for (const key of GROUPING_METHODS) wrapMethod(proto('CSSGroupingRule'), key, wrote(key));
     wrapMethod(proto('CSSKeyframesRule'), 'appendRule', touch);
     wrapMethod(proto('CSSKeyframesRule'), 'deleteRule', touch);
     for (const key of DECLARATION_METHODS) wrapMethod(proto('CSSStyleDeclaration'), key, touch);

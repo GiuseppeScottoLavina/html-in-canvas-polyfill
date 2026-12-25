@@ -56,7 +56,9 @@ async function fetchAsDataUrl(env, absUrl, kind) {
   try {
     // An SVG document is fetched in same-origin mode, so that a same-origin URL redirected to another origin fails: the platform loads an external <use> document
     // same-origin only (svg-refs.js), and an SVG image redirected to another origin without CORS mode is CORS-cross-origin content, which read-back-allowed rendering hides.
-    res = await env.window.fetch(url.href, sameOrigin ? { credentials: 'include', mode: kind === 'svg' ? 'same-origin' : 'cors' } : { mode: 'cors', credentials: 'omit' });
+    // A style sheet is asked for as a <link> asks for it: a development server may answer the same URL with a script otherwise (Vite does).
+    const headers = kind === 'css' ? { Accept: 'text/css,*/*;q=0.1' } : undefined;
+    res = await env.window.fetch(url.href, sameOrigin ? { credentials: 'include', mode: kind === 'svg' ? 'same-origin' : 'cors', headers } : { mode: 'cors', credentials: 'omit', headers });
   } catch {
     throw sameOrigin
       ? new HicUnsupportedError('resource-fetch-failed', `could not fetch ${url.href}`, { path: url.href, hint: 'Check the URL, the network and the content security policy (connect-src).' })

@@ -40,6 +40,35 @@ for (const [name, css, on, off] of CASES) {
   });
 }
 
+// The state of a control outside the canvas, changed with no event of its own: a radio switched off by another of its group, a form reset by its button.
+for (const [name, css] of /** @type {Array<[string, string]>} */ ([
+  ['a sibling of an ancestor', '#s1:checked ~ .box #d{background:rgb(0,0,255)}'],
+  ['the argument of a :has()', '.wrap:has(#s1:checked) #d{background:rgb(0,0,255)}'],
+])) {
+  test(`ancestor state: ${name} follows a radio switched off by another, and a reset`, async (t) => {
+    const i = inst(t);
+    const wrap = document.createElement('form');
+    wrap.className = 'wrap';
+    wrap.innerHTML = `<style>#d{background:rgb(255,0,0)}${css}</style><input id="s1" type="radio" name="s" checked><p><input id="s2" type="radio" name="s"><button type="reset">Reset</button></p>`
+      + '<div class="box"><canvas content="drawable" width="200" height="100" style="display:block;width:200px;height:100px"><div id="d" drawable style="width:200px;height:100px"></div></canvas></div>';
+    document.body.append(wrap);
+    t.cleanup(() => wrap.remove());
+    const c = /** @type {HTMLCanvasElement} */ (wrap.querySelector('canvas'));
+    c.onpaint = () => /** @type {any} */ (c.getContext('2d')).drawElementImage(wrap.querySelector('#d'), 0, 0);
+    c.requestPaint();
+    await i.whenPainted(c);
+    await sleep(500);
+    const px = () => Array.from(/** @type {CanvasRenderingContext2D} */ (c.getContext('2d')).getImageData(100, 50, 1, 1).data.slice(0, 3));
+    assert.deepEqual(px(), [0, 0, 255], 'precondition: the first radio is on');
+    /** @type {HTMLElement} */ (wrap.querySelector('#s2')).click();
+    await sleep(600);
+    assert.deepEqual(px(), [255, 0, 0], 'the first radio is off');
+    /** @type {HTMLElement} */ (wrap.querySelector('button')).click();
+    await sleep(600);
+    assert.deepEqual(px(), [0, 0, 255], 'the reset turned it on again');
+  });
+}
+
 // WPT onpaint 'canvas ancestor changes': a change that restyles only the ancestor paints nothing in the canvas, and natively fires no paint event. The control (same
 // page, a rule that reaches the drawable through inheritance) must fire one.
 for (const [name, css, reaches] of /** @type {Array<[string, string, boolean]>} */ ([

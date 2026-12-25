@@ -93,6 +93,8 @@ export async function startServer({ root = PROJECT_ROOT, port = 0, host = '127.0
         const nodes = Number(url.searchParams.get('nodes') ?? 500);
         return send(200, MIME.get('.html'), generateF4Html({ nodes }));
       }
+      // a sheet asked with ?dev answers as a development server does (Vite): the CSS to a request that asks for CSS, a script to any other
+      if (pathname.endsWith('.css') && url.searchParams.has('dev') && !(req.headers.accept ?? '').includes('text/css')) return send(200, 'text/javascript', 'export default "not the CSS";');
       if (pathname === '/') pathname = '/test/harness/README.md';
       const file = resolve(absRoot, '.' + pathname);
       if (file !== absRoot && !file.startsWith(absRoot + sep)) return send(403, 'text/plain', 'Forbidden');

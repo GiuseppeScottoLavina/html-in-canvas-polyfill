@@ -289,6 +289,14 @@ export function rewriteLinkPseudos(css) {
   return css.includes('link') ? mapSelectors(css, linkSelector) : css;
 }
 
+/**
+ * `[type=number]` -> `[type~=number]` (the same specificity): Firefox gets a number field without its buttons as `type="number "` (state-sync.js plainNumber).
+ * @param {string} css @returns {string}
+ */
+export function rewriteNumberType(css) {
+  return !/\[\s*type\s*=\s*["']?number/i.test(css) ? css : mapSelectors(css, (sel) => sel.replace(/(\[\s*type\s*)(=\s*(?:"number"\s*|'number'\s*|number(?:\s+|(?=\])))[is]?\s*\])/gi, '$1~$2'));
+}
+
 const INTERACTION = /(?<![\\:]):(focus-visible|focus-within|focus|hover|active|user-invalid|user-valid)(?![\w-])/g;
 
 /** @param {string} sel @returns {string} */

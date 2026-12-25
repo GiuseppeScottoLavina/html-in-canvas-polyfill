@@ -6,9 +6,11 @@
 import { BUS } from '../../contracts/events.js';
 import { inlineCssUrls, resolveResource } from './inline-resources.js';
 import { engineSkins } from './engine-skins.js';
+import { currentEngine } from '../../util/engine.js';
+import { writtenRules } from '../../util/written-rules.js';
 import { isOwnedSheet, markOwnedSheet, scratchSheet } from '../../util/owned-sheets.js';
 import {
-  detectPseudos, dropUnclonableSelectors, pointerScope, selectorTokens, parseRules, rewriteLinkPseudos, rewriteCanvasSelectors, rewriteHasPseudos, rewriteHostSelectors, rewriteInteractionPseudos, rewriteRootSelectors, rewriteViewportUnits, serializeRules,
+  detectPseudos, dropUnclonableSelectors, pointerScope, selectorTokens, parseRules, rewriteLinkPseudos, rewriteNumberType, rewriteCanvasSelectors, rewriteHasPseudos, rewriteHostSelectors, rewriteInteractionPseudos, rewriteRootSelectors, rewriteViewportUnits, serializeRules,
 } from './css-rewrite.js';
 
 /** @typedef {import('../../contracts/types.js').CanvasRecord} CanvasRecord */
@@ -31,9 +33,9 @@ import {
 const BASE_CSS = [
   '*{scrollbar-width:none!important;animation:none!important;transition:none!important}',
   '*::-webkit-scrollbar{display:none!important}',
-  ':where(.hic-focus-visible){outline:-webkit-focus-ring-color auto 1px}',
-  // UA link look, which the inert clone document does not apply (no URL, so no :any-link); one tag of specificity, first in the sheet: any author rule wins
-  'a:where([href]){color:-webkit-link;text-decoration:underline}',
+  // the UA's own look: in the first layer of the sheet, so any author rule wins, one of no specificity (`:where(nav a)`) or in a layer too.
+  // The link's: the inert clone document does not apply it (no URL, so no :any-link)
+  '@layer{:where(.hic-focus-visible){outline:-webkit-focus-ring-color auto 1px}a[href]{color:-webkit-link;text-decoration:underline}}',
   // pruned sibling stand-ins (clone.js spacerFor): their box is fixed, only the width/height differ per element; the tripled attribute outranks author rules. No style
   // containment: a list item's stand-in still counts in the list numbering (a contained counter-increment numbered the items after it, and a reversed list, differently)
   '[data-hic-sp][data-hic-sp][data-hic-sp]{box-sizing:border-box!important;min-width:0!important;min-height:0!important;max-width:none!important;max-height:none!important;flex:none!important;overflow:hidden!important;contain:size layout paint!important;visibility:hidden!important}',
@@ -112,6 +114,9 @@ function sourceRules(text) {
   return map;
 }
 
+/** @param {string} text @returns {Array<[string, string]>} those of sourceRules that the CSSOM does not give back whole */
+const lossyRules = (text) => [...sourceRules(text)].filter(([css]) => LOSSY.test(css));
+
 /** @param {CssBundle['pseudo']} pseudo @param {string} css @returns {CssBundle['pseudo']} with the neutral :hover selectors (computed once per bundle, i.e. per stylesheet change) */
 const withScopes = (pseudo, css) => {
   const scope = (/** @type {'hover'|'active'} */ state) => (pseudo[state] ? pointerScope(css, state)?.map((e) => ({ ...e, ...selectorTokens(e.sel) })) ?? null : []);
@@ -142,7 +147,8 @@ export function createCssCollector(env) {
     if (prepared?.text !== text || prepared.width !== width || prepared.height !== height) {
       // :has() first: its arguments are kept as written, for the live elements the clone builder asks
       const marked = rewriteHasPseudos(text);
-      const css = dropUnclonableSelectors(rewriteLinkPseudos(rewriteInteractionPseudos(rewriteRootSelectors(rewriteViewportUnits(marked.css, { width, height })))));
+      const kept = currentEngine().engine === 'gecko' ? rewriteNumberType(marked.css) : marked.css;
+      const css = dropUnclonableSelectors(rewriteLinkPseudos(rewriteInteractionPseudos(rewriteRootSelectors(rewriteViewportUnits(kept, { width, height })))));
       prepared = { text, width, height, css, has: marked.has, hasOn: marked.hasOn, pseudo: withScopes(detectPseudos(text), text) };
     }
     return prepared;
@@ -206,6 +212,9 @@ export function createCssCollector(env) {
   const ruleText = (r, written) => {
     const css = r.cssText;
     if (!written || !LOSSY.test(css)) return css;
+    // a rule that a script wrote (a constructed sheet, insertRule)
+    const scripted = r.parentStyleSheet && writtenRules(r.parentStyleSheet, lossyRules)?.get(css);
+    if (scripted !== undefined && scripted !== null) return `${r.selectorText}{${scripted}}`;
     if (written.map === undefined) {
       const text = written.text ?? (written.sheet && written.resources ? textWrittenOf(written.sheet, written.resources, written.pending) : null);
       written.map = text && text.includes('var(') ? sourceRulesOf(text) : null;
