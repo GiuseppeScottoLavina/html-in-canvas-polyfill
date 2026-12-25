@@ -4,6 +4,10 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [1.1.15] - 2026-12-25
+
+Two small differences left on the polyfill path, in Firefox and in Chrome for Android. No API change.
+
 ### Fixed
 
 - Firefox: `:in-range` and `:out-of-range` rules style a number field with `appearance: textfield` in the picture.
