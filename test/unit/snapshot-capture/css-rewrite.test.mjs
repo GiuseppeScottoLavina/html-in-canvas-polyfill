@@ -25,6 +25,13 @@ test('viewport units become px of the live viewport, also in calc and negative v
   assert.equal(rewriteViewportUnits('.a{width:1.5vw}', vp), '.a{width:21px}');
 });
 
+test('the small and the dynamic viewport have their own height: on a phone vh and lvh do not follow the address bar', () => {
+  const phone = { width: 400, height: 850, s: { width: 400, height: 770 }, d: { width: 400, height: 800 } };
+  assert.equal(rewriteViewportUnits('.a{height:100vh;top:100lvh;left:100svh;width:100dvh}', phone), '.a{height:850px;top:850px;left:770px;width:800px}');
+  assert.equal(rewriteViewportUnits('.a{height:10vmax;top:10svmax;left:10dvmax;width:10dvmin;margin:1svi 1dvb}', phone), '.a{height:85px;top:77px;left:80px;width:40px;margin:4px 8px}');
+  assert.equal(rewriteViewportUnits('.a{--x:3xvh;--y:4svx}', phone), '.a{--x:3xvh;--y:4svx}');
+});
+
 test('viewport unit rewrite leaves strings, urls and identifiers alone', () => {
   const css = '.a{content:"50vw";background:url(data:image/png;base64,AAA1vwBBB);width:calc(2vw)}.vw{--x:3vh1}';
   const out = rewriteViewportUnits(css, vp);

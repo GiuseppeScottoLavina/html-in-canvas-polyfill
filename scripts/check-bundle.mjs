@@ -283,7 +283,8 @@ const LIMITS = {
   // 410.25 -> 412.25 KB, gzip 141 -> 141.75 KB (2026-12-25, measured 412,090 / 141,632, a fix, by the maintainer's rule): resets and radio groups followed, rules written by scripts kept, Firefox number fields
   // 412.25 -> 414 KB, gzip 141.75 -> 142.375 KB (2026-12-25, measured 413,832 / 142,251, a fix, by the maintainer's rule): var() shorthands that the CSSOM leaves out told apart, or read from the live elements
   // 414 -> 415 KB, gzip 142.375 -> 142.75 KB (2026-12-25, measured 414,546 / 142,538, a fix, by the maintainer's rule): the Android listbox thumb over the selected option, :in-range / :out-of-range of a Firefox number field
-  'hic-live-polyfill.iife.min.js': { target: 150 * KB, ceiling: 415 * KB, gzip: 142.75 * KB },
+  // 415 -> 416 KB, gzip 142.75 -> 143.25 KB (2026-12-25, measured 415,893 / 143,105, a fix, by the maintainer's rule): viewport units in custom properties, inline styles and SVG attributes, vh on phones, the redraw after a window resize
+  'hic-live-polyfill.iife.min.js': { target: 150 * KB, ceiling: 416 * KB, gzip: 143.25 * KB },
   // 27 -> 27.5 KB (+432 bytes, 2026-10-14): NO_TARGET of the effects ABI (mapper chain and interposer); 27.5 -> 27.25 KB (-347 bytes): plugin ABI 1 removed (measured 27,037 / 10,540)
   // 27.25 -> 30.25 KB, gzip 10.75 -> 11.75 KB (+3,054 / +985 bytes, 2026-10-16, measured 30,091 / 11,525): plugin actions (the declared `actions` of ABI v2, handle.trigger and
   //   handle.settled with their validation messages, superseding, and the pending promises across removal, disable, failure and device loss)
@@ -575,7 +576,8 @@ if (moduleParses || !dynamicImport("const m = import('./x.js');") || dynamicImpo
   // chromium 153.5 -> 154.25 KB, geckoWebkit 170.5 -> 171.25 KB (2026-12-25, measured 154,161 / 171,194): the core it loads grew by the change of the core ceiling above
   // chromium 154.25 -> 155 KB, geckoWebkit 171.25 -> 172 KB (2026-12-25, measured 154,876 / 171,908): the core it loads grew by the change of the core ceiling above
   // chromium 155 -> 155.25 KB, geckoWebkit 172 -> 172.25 KB (2026-12-25, measured 155,042 / 172,075): the core it loads grew by the change of the core ceiling above
-  const LOADER_APP = { start: 8.1 * KB, chromium: 155.25 * KB, geckoWebkit: 172.25 * KB };
+  // chromium 155.25 -> 155.75 KB, geckoWebkit 172.25 -> 172.75 KB (2026-12-25, measured 155,634 / 172,667): the core again
+  const LOADER_APP = { start: 8.1 * KB, chromium: 155.75 * KB, geckoWebkit: 172.75 * KB };
   const bundlesDoc = readFileSync(join(root, 'docs/BUNDLES.md'), 'utf8');
   for (const d of budgetDrift(bundlesDoc, LIMITS, PLUGIN_LIMITS, LOADER_APP)) problems.push(`G-bundle: docs/BUNDLES.md does not state the enforced ceiling ${d}`);
   if (!budgetDrift(bundlesDoc.replace(/gzip level 9: core [0-9.]+ KB/, 'gzip level 9: core 1 KB'), LIMITS, PLUGIN_LIMITS, LOADER_APP).length) problems.push('G-bundle: the ceiling check of docs/BUNDLES.md failed its control (a changed gzip ceiling of the core passed)');

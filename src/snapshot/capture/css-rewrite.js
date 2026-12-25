@@ -212,20 +212,28 @@ function mapUnprotected(text, fn, opts = {}) {
 
 // ---------------------------------------------------------------------------------------------- exported rewrites
 
-const VIEWPORT_UNIT = /(?<![\w.#-])(-?(?:\d+\.?\d*|\.\d+))(dvw|dvh|dvi|dvb|lvw|lvh|lvi|lvb|svw|svh|svi|svb|vmin|vmax|vw|vh|vi|vb)(?![\w-])/g;
-const HAS_VIEWPORT_UNIT = /\d(?:dvw|dvh|dvi|dvb|lvw|lvh|lvi|lvb|svw|svh|svi|svb|vmin|vmax|vw|vh|vi|vb)(?![\w-])/;
+const VIEWPORT_UNIT = /(?<![\w.#-])(-?(?:\d+\.?\d*|\.\d+))([sld]?)v(w|h|i|b|min|max)(?![\w-])/g;
+const HAS_VIEWPORT_UNIT = /\d[sld]?v(?:w|h|i|b|min|max)(?![\w-])/;
+
+/** @typedef {{width: number, height: number}} Box */
+/**
+ * What the viewport units of a page measure (css-collector.js `viewportOf`): the box of `vw` and `vh` (the large viewport), and those of `svh` and `dvh` where they
+ * differ: on a phone the address bar takes its height from them. `units` collects every length converted for this window (css-collector.js `outgrown`).
+ * @typedef {Box & {s?: Box, d?: Box, units?: Set<string>}} ViewportBoxes
+ */
 
 /**
- * vw/vh/svw/svh/lvw/lvh/dvw/dvh/vi/vb/vmin/vmax -> px of the given viewport (the SVG image has its own, wrong, viewport).
+ * vw/vh/vi/vb/vmin/vmax, and their s, l and d forms -> px of the given viewport (the SVG image has its own, wrong, viewport).
  * @param {string} css
- * @param {{width: number, height: number}} viewport
+ * @param {ViewportBoxes} viewport
  * @returns {string}
  */
 export function rewriteViewportUnits(css, viewport) {
   if (!HAS_VIEWPORT_UNIT.test(css)) return css;
-  const { width, height } = viewport;
-  return mapUnprotected(css, (chunk) => chunk.replace(VIEWPORT_UNIT, (_m, num, unit) => {
-    const axis = unit.endsWith('w') || unit.endsWith('i') ? width : unit.endsWith('h') || unit.endsWith('b') ? height : unit === 'vmin' ? Math.min(width, height) : Math.max(width, height);
+  return mapUnprotected(css, (chunk) => chunk.replace(VIEWPORT_UNIT, (m, num, size, unit) => {
+    viewport.units?.add(m);
+    const { width, height } = viewport[/** @type {'s'|'d'} */ (size)] ?? viewport;
+    const axis = unit === 'min' ? Math.min(width, height) : unit === 'max' ? Math.max(width, height) : unit === 'w' || unit === 'i' ? width : height;
     return `${+(parseFloat(num) * axis / 100).toFixed(3)}px`;
   }));
 }

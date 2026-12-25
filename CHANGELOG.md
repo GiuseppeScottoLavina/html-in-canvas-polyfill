@@ -4,6 +4,12 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Fixed
+
+- `vw`, `vh`, `vmin`, `vmax` and their `sv*`, `lv*`, `dv*` forms are measured on the window wherever they are written, on the polyfill path (Safari and Firefox): in a custom property (`:root { --gap: 4vw }`), in an inline style and in the length attributes of an SVG element. There they were measured on the picture of the canvas, so a 4vw margin was drawn at 26 px where the page had 51. The rules of style sheets were right already.
+- Phones and tablets: `vh` and `lvh` are the height that the browser gives them, which does not follow the address bar. The picture used the height left by the bar: on a Pixel 7 Pro 100vh was 770 px in the picture and 850 in the page.
+- A window resize that leaves a canvas at its size draws it again when a viewport unit or an `@media` rule has another value in it. The picture stayed as it was until something else changed.
+
 ## [1.1.16] - 2026-12-25
 
 Effects over Chrome's own HTML-in-Canvas on phones, and the place of the live elements in Firefox: two defects that DomLoom found, and one found beside them. No API change.
