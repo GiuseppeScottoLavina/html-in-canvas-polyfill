@@ -73,6 +73,8 @@ const MAX_WARM_CANDIDATES = 8;
 const WARM_PER_DRAWABLE = 2;
 /** Damage causes that may change what a refused drawable needs, so a refusal is retried. */
 const RETRY_CAUSES = new Set(['resize', 'dpr', 'forced', 'stylesheet', 'content-attr']);
+/** How long the caret of a field that just got the focus waits for the tile that brings the pixels under it (Safari), ms: then they are read from the surface. */
+const CARET_WAIT_MS = 100;
 /** Damage of typing in a field: it cannot move anything over the field (every other cause may, so the overlay planner re-checks). */
 const TYPING_CAUSES = new Set(['input', 'selection', 'caret']);
 
@@ -206,7 +208,7 @@ export function createSnapshotStore(env, capture, extras = {}) {
     const entry = {
       el, record, incarnation: 0, topLayer: false, surface: null, geo: null, version: null, blend: 'normal', backdrop: 'none', decoding: 0, costEma: null, landRate: null, landDev: 0, lastNodes: 0, lastTakeAt: 0, firstTakeAt: null, heldSince: null,
       notBefore: 0, failures: 0, refused: false, unboxed: false, lost: false, reducedReported: false, patch: createCaretPatch(), caret: null, phase: true, caretToggles: 0,
-      unwatch: null, failureReported: false, verifyGeometry: false, geometryRetries: 0, budgetNoted: 0, sizeRefused: false, ovSeq: 0, ovShown: 0, ovControl: null, ovQueued: false, ovEpoch: 0, ovTileSeq: 0, caretAsk: undefined, caretLiveAt: -Infinity, ovOk: null, ovDeferred: false,
+      unwatch: null, failureReported: false, verifyGeometry: false, geometryRetries: 0, budgetNoted: 0, sizeRefused: false, ovSeq: 0, ovShown: 0, ovControl: null, ovQueued: false, ovEpoch: 0, ovTileSeq: 0, caretAsk: undefined, caretLiveAt: -Infinity, caretWait: 0, ovOk: null, ovDeferred: false,
       scrollers: new Set(),
     };
     entries.set(el, entry);
@@ -862,6 +864,21 @@ export function createSnapshotStore(env, capture, extras = {}) {
   /** @param {Entry} entry @returns {Element|null} the tracker's focus when it lies in this drawable */
   const focusOf = (entry) => { const f = interaction?.snapshot().focus ?? null; return f && entry.record.layer?.nearestDrawable(f) === entry.el ? f : null; };
 
+  /**
+   * In Safari a caret whose pixels are not kept (caret-patch.js) would be read from the surface, and the next upload to the GPU would wait 22 to 31 ms for it on an iPad
+   * Pro. The focus damages its field: the tile on its way holds those pixels, so the caret comes with it, a frame or two later. A tile that does not come (refused,
+   * failed) or is late delays it no longer than CARET_WAIT_MS.
+   * @param {Entry} entry @param {{rectPx: Rect, rectCss: Rect}} caret @returns {boolean}
+   */
+  function caretWaits(entry, caret) {
+    const until = entry.caretWait;
+    if (!until) return false;
+    const coming = !entry.refused && !entry.unboxed && (entry.decoding > 0 || damage.hasPending(entry.el) || landed.some((l) => l.entry === entry));
+    if (coming && !entry.patch.holds(caret.rectPx) && env.now() < until) return true;
+    entry.caretWait = 0;
+    return false;
+  }
+
   /** Paint or lift the caret so the surface shows what the blink phase wants. Costs O(caret rect), never a build. @param {Entry} entry @param {Round} round */
   function syncCaret(entry, round) {
     if (entry.caretToggles) {
@@ -872,6 +889,7 @@ export function createSnapshotStore(env, capture, extras = {}) {
     if (!entry.surface || entry.lost) return;
     const want = !!caret && entry.phase;
     if (want === entry.patch.visible()) return;
+    if (want && caret && caretWaits(entry, caret)) return;
     try {
       const surface = writable(entry, 'copy');
       if (!surface) return;
@@ -961,9 +979,15 @@ export function createSnapshotStore(env, capture, extras = {}) {
     }
     entry.caret = next;
     entry.caretLiveAt = env.now();
+    entry.caretWait = 0;
     if (next) {
       entry.phase = interaction ? interaction.snapshot().caretVisible : true;
       entry.caretToggles = 0;
+      if (currentEngine().engine === 'webkit' && !entry.patch.holds(next.rectPx)) {
+        const until = (entry.caretWait = env.now() + CARET_WAIT_MS);
+        // nothing else wakes the canvas when the tile does not come: a caret toggle is served without a build
+        env.window.setTimeout(() => { if (entry.caretWait === until && entries.get(entry.el) === entry) env.scheduler?.damage(entry.record, 'caret', entry.el, next.rectCss); }, CARET_WAIT_MS + 1);
+      }
     }
   }
 

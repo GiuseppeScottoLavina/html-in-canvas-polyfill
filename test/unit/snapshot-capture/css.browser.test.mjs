@@ -2,6 +2,7 @@
 import { test, assert } from '/test/unit/lib/t.js';
 import { createCssCollector } from '/src/snapshot/capture/css-collector.js';
 import { BUS } from '/src/contracts/events.js';
+import { markOwnedSheet } from '/src/util/owned-sheets.js';
 import { mount, rasterize, reference, diffFraction } from './_support.mjs';
 
 const svgOf = (r) => decodeURIComponent(r.url.slice(r.url.indexOf(',') + 1));
@@ -37,6 +38,22 @@ test('the polyfill own sheets and adopted sheets are handled: own skipped, autho
     assert.ok(css.includes('author') && css.includes('adopted'));
     assert.ok(!css.includes('polyfill'));
   } finally { document.adoptedStyleSheets = document.adoptedStyleSheets.filter((s) => s !== adopted); }
+});
+
+test('a sheet the polyfill adopts for a canvas that comes collects nothing again, whatever its rules; one the page adopts does', () => {
+  const m = mount('<div class="d" drawable>x</div>', { css: '.author{color:#010203}' });
+  const c = createCssCollector(m.env);
+  const first = c.bundle(m.record, m.resources);
+  const own = markOwnedSheet(new CSSStyleSheet()), empty = markOwnedSheet(new CSSStyleSheet()), author = new CSSStyleSheet();
+  own.replaceSync('.mirrored{color:#a1a2a3}'); // no layer selector in it: known by its mark
+  author.replaceSync('.adopted{color:#040506}');
+  try {
+    document.adoptedStyleSheets.push(own, empty);
+    assert.equal(c.bundle(m.record, m.resources), first, 'the same bundle');
+    document.adoptedStyleSheets.push(author);
+    const next = c.bundle(m.record, m.resources);
+    assert.ok(next !== first && next.css.includes('adopted') && !next.css.includes('mirrored'));
+  } finally { document.adoptedStyleSheets = document.adoptedStyleSheets.filter((s) => ![own, empty, author].includes(s)); }
 });
 
 test('bundles are cached per key; invalidate() rebuilds; a resource arriving rebuilds', async () => {

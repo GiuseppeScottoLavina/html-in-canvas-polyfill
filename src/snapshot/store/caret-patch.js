@@ -16,6 +16,7 @@ import { makeCanvas } from './surfaces.js';
  * @property {(landedRectPx: Rect) => void} tileLanded  a tile (or a composed scrollport) covered the caret rect: forget the saved pixels (it is caret-free) so the next show() re-saves; and those kept for the next show(), when anything was drawn over a part of them
  * @property {(rectPx: Rect) => 'none'|'inside'|'partly'} meets  where the shown caret lies against `rectPx`: outside it (or hidden), inside it, or across its edge
  * @property {() => boolean} visible
+ * @property {(rectPx: Rect) => boolean} holds  the pixels under `rectPx` are kept: show() does not read the surface
  * @property {(img: CanvasImageSource, imgPx: Rect, rectPx?: Rect) => void} keep  the tile just drawn at `imgPx` (after its tileLanded) holds the pixels under the caret `rectPx`: taken from it now, show() need not read them from the surface
  */
 
@@ -62,6 +63,9 @@ export function createCaretPatch() {
     return !!s && r.x <= s.x && r.y <= s.y && r.x + r.width >= s.x + s.width && r.y + r.height >= s.y + s.height;
   };
 
+  /** @param {Rect} r @returns {boolean} */
+  const holds = (r) => !!kept && r.x >= kept.x && r.y >= kept.y && r.x + r.width <= kept.x + kept.width && r.y + r.height <= kept.y + kept.height;
+
   /** @param {Surface} surface */
   const hide = (surface) => {
     if (!saved || !pad) return;
@@ -87,7 +91,7 @@ export function createCaretPatch() {
       const { x, y, width, height } = rounded(surface, rectPx);
       const ctx = context(surface);
       if (!ctx || width <= 0 || height <= 0) return;
-      if (!kept || x < kept.x || y < kept.y || x + width > kept.x + kept.width || y + height > kept.y + kept.height) {
+      if (!kept || !holds({ x, y, width, height })) {
         const p = padOf(width, height);
         const pctx = /** @type {Ctx2D} */ (p.getContext('2d'));
         pctx.clearRect(0, 0, width, height);
@@ -109,9 +113,11 @@ export function createCaretPatch() {
       return inside(r) ? 'inside' : 'partly';
     },
     visible: () => saved !== null,
+    holds: (rectPx) => holds(rounded({ width: Infinity, height: Infinity }, rectPx)),
     keep(img, imgPx, rectPx) {
-      if (kept || saved || !rectPx) return;
+      if (saved || !rectPx) return;
       const at = rounded({ width: Infinity, height: Infinity }, rectPx);
+      if (holds(at)) return;
       if (at.width <= 0 || at.height <= 0 || at.x < imgPx.x || at.y < imgPx.y || at.x + at.width > imgPx.x + imgPx.width || at.y + at.height > imgPx.y + imgPx.height) return;
       // the whole line of the tile: the caret moves along it with each key, before the tile of that key comes
       const r = { x: imgPx.x, y: at.y, width: imgPx.width, height: at.height };

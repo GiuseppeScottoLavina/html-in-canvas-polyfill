@@ -10,6 +10,7 @@
  */
 
 import { mapHasPseudos, noteHas } from '../../util/selector-rewrite.js';
+import { MARK } from '../../contracts/events.js';
 
 /**
  * @typedef {Object} SelectorPart  what the rules of some scopes test on elements above their subject
@@ -192,4 +193,24 @@ export function touches(part, m) {
   if (!part.tokens.has(`[${name}`)) return false;
   const tests = part.tests.get(name);
   return !tests || flips(tests, m);
+}
+
+/** Attributes the polyfill itself writes on author nodes. */
+export const OWN_ATTRIBUTE = /^(data-hic-|aria-owns$)/;
+
+/** @param {MutationRecord} m @returns {boolean} an attribute the polyfill writes on author nodes (OWN_ATTRIBUTE, the ids it gives for aria-owns) */
+export function ownAttributeWrite(m) {
+  const name = m.attributeName ?? '';
+  return OWN_ATTRIBUTE.test(name) || (name === 'id' && ((m.oldValue ?? '').startsWith(MARK.OWNS_ID_PREFIX) || /** @type {Element} */ (m.target).id.startsWith(MARK.OWNS_ID_PREFIX)));
+}
+
+/**
+ * An attribute written with the value it had: nothing to restyle or repaint (natively no style change follows either). DomLoom wrote `data-draws` again at every page
+ * change, an ancestor of two canvases whose selectors test it, and both were built again. The MutationObservers here record old values; a record without one is kept.
+ * @param {MutationRecord} m @returns {boolean}
+ */
+export function unchangedAttribute(m) {
+  if (m.type !== 'attributes' || m.oldValue === null) return false;
+  const el = /** @type {Element} */ (m.target);
+  return m.oldValue === el.getAttributeNS(m.attributeNamespace, m.attributeName ?? '');
 }
