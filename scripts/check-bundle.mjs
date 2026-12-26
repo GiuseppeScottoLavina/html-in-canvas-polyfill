@@ -326,7 +326,8 @@ const LIMITS = {
   // source, an upload rendered in the frame after it
   // 52 -> 52.25 KB (2026-12-18, measured 52,068 / 17,825, +283 / +59): the input map and the press of the last visit dropped when a source comes back
   // 52.25 -> 52.5 KB (2026-12-25, measured 52,338 / 17,909, +300 / +90, a fix, by the maintainer's rule): the size of the source texture over a native implementation
-  'hic-live-effects.iife.min.js': { target: 52.5 * KB, ceiling: 52.5 * KB, gzip: 18 * KB },
+  // 52.5 -> 52.75 KB (2026-12-25, measured 52,526, a fix, by the maintainer's rule): one frame of a paused host whose source changed size
+  'hic-live-effects.iife.min.js': { target: 52.75 * KB, ceiling: 52.75 * KB, gzip: 18 * KB },
   // 11 -> 11.5 KB (2026-10-14): getElementImageDefaultSize over the earlier ElementImage.width/height (measured 11,132 / 4,295)
   // 11.5 -> 14 KB, gzip 4.5 -> 5.5 KB (+2,581 / +957 bytes, 2026-10-16, measured 13,857 / 5,307): Safari Technology Preview's HTML-in-Canvas internal feature, measured
   //   live (paint requests for a build that fires paint only from requestPaint(), the standard size of a sizeless draw, no transform rule on a build without geometry methods)

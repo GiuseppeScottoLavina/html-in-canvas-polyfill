@@ -99,3 +99,9 @@ test('geometry rules: one rule per key, in-place updates, removal, ownership', a
   assert.equal(rules.owns(new CSSStyleSheet()), false);
   assert.equal(isOwnedSheet(sheet), true);
 });
+
+test('the layer rule uses the name of position-visibility that the browser does not warn about, and the layer has it', () => {
+  const now = CSS.supports('position-visibility', 'anchor-visible');
+  assert.equal(LAYER_CSS.includes('position-visibility:anchor-visible}'), now);
+  assert.equal(LAYER_CSS.includes('position-visibility:anchors-visible}'), !now);
+});
