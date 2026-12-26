@@ -5,6 +5,7 @@ import { observeMutations } from '/src/schedule/observers/mutation-observer.js';
 import { readsState } from '/src/schedule/observers/has-watch.js';
 import { selectorTestsOf } from '/src/schedule/observers/selector-tests.js';
 import { hasTokens } from '/src/util/selector-rewrite.js';
+import { BUS } from '/src/contracts/events.js';
 
 const settle = () => new Promise((ok) => setTimeout(ok, 0));
 
@@ -82,6 +83,20 @@ test('one change with ten canvases asks each element each argument once, and onl
   assert.equal(new Set(asked.map((q) => q[1])).size, 3, 'an element inserted: every argument');
   assert.equal(twice(asked), 0);
   assert.equal(p.sink.damage.length, 10);
+});
+
+test('an element that leaves beside an ancestor of ten canvases: their new answers are read together, each question once, and asked again once after the change', async (t) => {
+  const p = page(t, '.w:has(.k.on) i{color:red}body:has(.other) i{color:red}', 10, '<b class="k"></b>');
+  const banner = document.createElement('p');
+  p.root.append(banner);
+  p.env.bus.emit(BUS.TREE_CHANGED, {});
+  await settle(); await settle();
+  const asked = await questions(() => { banner.remove(); p.env.bus.emit(BUS.TREE_CHANGED, {}); });
+  /** @type {Map<Element, Map<string, number>>} */
+  const times = new Map();
+  for (const [el, a] of asked) { const of = times.get(el) ?? new Map(); times.set(el, of.set(a, (of.get(a) ?? 0) + 1)); }
+  assert.ok(asked.length > 0, 'the premise: something is asked');
+  assert.equal(Math.max(...[...times.values()].flatMap((of) => [...of.values()])), 2);
 });
 
 test('a change inside one canvas is asked for the others, not for that one', async (t) => {

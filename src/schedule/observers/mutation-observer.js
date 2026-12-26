@@ -359,16 +359,25 @@ export function observeMutations(env, record) {
   };
 }
 
-/** @param {Element} canvas @returns {Element[]} the elements above the canvas, nearest first, through shadow hosts up to <html> */
-function ancestorsOf(canvas) {
-  /** @type {Element[]} */
-  const chain = [];
+/** @param {Element} canvas @returns {Element[]} the canvas and the elements above it, nearest first, through shadow hosts up to <html> */
+function chainOf(canvas) {
+  const chain = [canvas];
   for (let el = canvas.parentElement ?? /** @type {ShadowRoot} */ (canvas.getRootNode()).host ?? null; el; el = el.parentElement ?? /** @type {ShadowRoot} */ (el.getRootNode()).host ?? null) chain.push(el);
   return chain;
 }
 
 /** Attributes whose change on an ancestor always reaches the drawables: the language and the direction (`:lang()`, `:dir()`, fonts and shaping of the text below). */
 const ALWAYS_REACHES = new Set(['lang', 'xml:lang', 'dir']);
+
+/** Something in an inline style may be inherited: a property of styleSignature, a shorthand of one, a custom property (a value that only looks like one costs a signature). */
+const PASSED_ON = new RegExp(`(?:^|[^\\w-])(?:--|all|zoom|font|list-style|text-|white-space|-webkit-text|${INHERITED_PROPS.join('|')})`, 'i');
+/**
+ * A write on the canvas that changes nothing its content inherits: the size of its bitmap, or an inline style without any such property. Apps write those in every frame
+ * of a resize or an animation (`transform`, `clip-path`, `opacity`), and the signature has the browser resolve its styles in the middle of the frame.
+ * @param {MutationRecord} m @returns {boolean}
+ */
+const passesNothing = (m) => /^(?:width|height)$/.test(m.attributeName ?? '')
+  || (m.attributeName === 'style' && !PASSED_ON.test(`${m.oldValue ?? ''};${/** @type {Element} */ (m.target).getAttribute('style') ?? ''}`));
 
 /** @param {Element} el @returns {string} the values `el` passes on to its descendants: its inherited properties and its custom properties */
 function styleSignature(el) {
@@ -401,7 +410,7 @@ function testsFor(env, roots) {
 
 /**
  * The clone carries attribute-only shells of the canvas's ancestors and the custom properties computed above it, so a class / data-theme / lang / style change on an ancestor (a theme toggle on <html>, a wrapper's
- * `--accent`) can change every tile of the canvas. One MutationObserver per canvas watches ONLY the attributes of the few ancestor elements (not their subtrees: idle cost is zero).
+ * `--accent`) can change every tile of the canvas. One MutationObserver per canvas watches ONLY the attributes of the canvas (`canvas.dark .x`, its own colour) and of the few ancestor elements (not their subtrees: idle cost is zero).
  * A change damages the whole canvas when it can reach what the drawables paint: a class or id that a style rule tests on an element above its subject, an attribute test there
  * whose result the change turns (selector-tests.js; any change when a sheet cannot be read), the language or direction, or a computed value of the canvas itself (what the
  * drawables inherit: its inherited and custom properties; styleSignature). A change that restyles only the ancestor (WPT onpaint 'canvas ancestor changes': its own background)
@@ -429,10 +438,10 @@ function watchAncestors(env, record) {
   let signature = styleSignature(record.canvas);
   const win = /** @type {Window & typeof globalThis} */ (env.window);
   const doc = env.document;
-  const roots = () => [...new Set([doc, ...watched.map((el) => /** @type {Document|ShadowRoot} */ (el.getRootNode())), record.root])];
+  const roots = () => [...new Set([doc, ...watched.slice(1).map((el) => /** @type {Document|ShadowRoot} */ (el.getRootNode())), record.root])];
   /** @param {MutationRecord[]} batch @returns {MutationRecord|undefined} the first change that can reach what the drawables paint */
   const reaching = (batch) => {
-    const next = styleSignature(record.canvas);
+    const next = batch.every((m) => m.target === record.canvas && passesNothing(m)) ? signature : styleSignature(record.canvas);
     const inherited = next !== signature;
     signature = next;
     if (inherited) return batch[0];
@@ -453,14 +462,14 @@ function watchAncestors(env, record) {
   const siblingsOf = (chain) => {
     if (!testsFor(env, roots())?.siblings) return [];
     const out = [];
-    for (const el of [record.canvas, ...chain]) {
+    for (const el of chain) {
       for (const sib of Array.from(el.parentElement?.children ?? [])) if (sib !== el && !sib.hasAttribute(MARK.NODE_ATTR) && !env.isManagedLayerNode(sib)) out.push(sib);
     }
     return out;
   };
   /** the :has() answers of the elements around the canvas (has-watch.js) */
   const has = hasWatch(env)({
-    record, tests: () => testsFor(env, roots()), elements: () => [...watched, record.canvas, ...siblings], plain: () => roots().length === 1,
+    record, tests: () => testsFor(env, roots()), elements: () => [...watched, ...siblings], plain: () => roots().length === 1,
     turned: () => env.scheduler.damage(record, 'mutation', null, null, false, { via: 'context' }),
   });
   const follow = (/** @type {Element} */ target, /** @type {boolean} */ marked) => {
@@ -489,7 +498,7 @@ function watchAncestors(env, record) {
 
   /** @param {boolean} restyle re-read the inherited-style signature even when the chain is the same (forced damage: the whole content is redone) */
   function sync(restyle) {
-    const next = ancestorsOf(record.canvas);
+    const next = chainOf(record.canvas);
     const nextSiblings = siblingsOf(next);
     const same = next.length === watched.length && next.every((el, i) => el === watched[i]) && nextSiblings.length === siblings.length && nextSiblings.every((el, i) => el === siblings[i]);
     // reading the signature resolves styles: a tree change that did not move the canvas (most of them) must not pay for it
@@ -502,7 +511,7 @@ function watchAncestors(env, record) {
     has.reset();
     if (record.state === 'active') env.scheduler.damage(record, 'mutation', null, null);
   }
-  watched = ancestorsOf(record.canvas);
+  watched = chainOf(record.canvas);
   observe();
   refresh();
   let reread = 0;

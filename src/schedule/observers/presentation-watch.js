@@ -102,7 +102,7 @@ export function watchPresentation(env, record, refresh) {
   win.addEventListener('resize', onResize, { passive: true });
 
   const mo = new win.MutationObserver((batch) => {
-    const layers = env.registry.all().map((r) => r.layer?.element).filter(Boolean);
+    const layers = env.registry.all(false).map((r) => r.layer?.element).filter(Boolean);
     for (const m of batch) {
       const target = m.target;
       if (m.type === 'attributes' && target === record.canvas && OWN_ATTRIBUTE.test(m.attributeName ?? '')) continue;

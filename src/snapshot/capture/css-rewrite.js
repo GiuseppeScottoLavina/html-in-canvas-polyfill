@@ -3,7 +3,7 @@
  * Module: snapshot-capture (src/snapshot/capture/*). No DOM, runs in node:test.
  */
 
-import { mapHasPseudos, noteHas, replaceScope, rewriteSelectorForCanvas, scopeOf } from '../../util/selector-rewrite.js';
+import { ATTR_NAME, mapHasPseudos, noteHas, replaceScope, rewriteSelectorForCanvas, scopeOf } from '../../util/selector-rewrite.js';
 
 /** @typedef {import('../../contracts/types.js').LostRule} LostRule */
 /** @typedef {import('../../contracts/types.js').CssBundle} CssBundle */
@@ -566,10 +566,14 @@ export function dropUnclonableSelectors(css) {
  * The subject compound is left alone, like in the live bridge.
  * @param {string} css
  * @param {{matches: (selector: string) => boolean}} canvas  the real canvas (or a stand-in): `matches(compound)` decides which compounds name it
+ * @param {Set<string>} [attributes]  receives the names in the attribute tests asked of the canvas: with another value there, the outcome may be another
  * @returns {string}
  */
-export function rewriteCanvasSelectors(css, canvas) {
-  return mapSelectors(css, (list, scope) => rewriteSelectorForCanvas(list, /** @type {Element} */ (canvas), '[data-hic-root]', (el, compound) => el.matches(replaceScope(compound, scope))) ?? list);
+export function rewriteCanvasSelectors(css, canvas, attributes) {
+  return mapSelectors(css, (list, scope) => rewriteSelectorForCanvas(list, /** @type {Element} */ (canvas), '[data-hic-root]', (el, compound) => {
+    if (attributes && compound.includes('[')) for (const [, name] of compound.matchAll(ATTR_NAME)) attributes.add(name.toLowerCase());
+    return el.matches(replaceScope(compound, scope));
+  }) ?? list);
 }
 
 /**

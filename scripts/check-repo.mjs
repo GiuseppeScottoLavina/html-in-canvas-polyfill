@@ -286,7 +286,8 @@ if (!docsOnly) {
   // 19630 -> 19645 (2026-12-25, measured 19,637, +14, a fix, by the maintainer's rule): the source texture of a native canvas that grows from height 0, the place of the live layer on Firefox
   // 19645 -> 19700 (2026-12-25, measured 19,697, +60, a fix, by the maintainer's rule): viewport units in custom properties, inline styles and SVG attributes, vh on phones, the redraw after a window resize
   // 19700 -> 19710 (2026-12-25, measured 19,704, +7, a fix, by the maintainer's rule): one frame of a paused effect host whose source changed size, the new name of anchors-visible
-  if (total > 19710) problems.push(`G-size: core is ${total} code lines (> 19710)`);
+  // 19710 -> 19725 (2026-12-26, measured 19,716, +12, a fix, by the maintainer's rule): attributes of the canvas itself, the canvas that grows while its host is paused
+  if (total > 19725) problems.push(`G-size: core is ${total} code lines (> 19725)`);
   console.log(`checked ${files.length} files, ${total} code lines (comments and blanks not counted)`);
 
   // G-plugins: every folder of plugins/ (the template included, the shared test kit excluded) satisfies the folder contract of plugins/README.md

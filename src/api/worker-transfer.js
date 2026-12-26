@@ -50,7 +50,7 @@ export function createWorkerTransfer(env, geometry) {
   };
 
   /** @param {number} id @returns {CanvasRecord|undefined} */
-  const recordById = (id) => env.registry.all().find((r) => r.id === id);
+  const recordById = (id) => env.registry.all(false).find((r) => r.id === id);
 
   /** @param {any} op @returns {op is WorkerOp} */
   const wellFormed = (op) => op !== null && typeof op === 'object' && Number.isInteger(op.canvas) && Number.isInteger(op.element)

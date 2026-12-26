@@ -4,6 +4,18 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [1.1.19] - 2026-12-26
+
+The canvas's own class, attributes and style in the picture, the exact specificity of `canvas .x`, and faster page changes with several canvases. No API change.
+
+### Fixed
+
+- A class, an attribute or an inline style written on the canvas itself repaints what it draws, as natively: `canvas.dark .x`, `canvas[data-mode="b"] .x`, a colour or a custom property of the canvas that its content inherits. The live elements followed, the picture kept the old look until something else changed. A write that only sizes or places the canvas (`width`, `height`, `transform`) still repaints nothing.
+- A rule that names the canvas as an ancestor keeps its own specificity. `canvas .x` counted as if it named a class too, so it won over `.card .x`, in the picture and in the live elements.
+- Effects: a canvas that gets the size of its grown content only once it is off screen keeps its live elements in place, on the polyfill path and over Chrome's own implementation. 1.1.18 followed a new size of the content only.
+- Speed, on pages with several canvases: a query (`querySelector`, `matches`, `closest`) and every change of the page no longer sort the canvases by their place in the document. On an iPad Pro the worst frame of a page change with 4 to 8 canvases went from 88 to 54 ms.
+- Speed, on pages whose CSS has `:has()`: when an element comes or goes beside an ancestor of several canvases (a toast, a cover), what their selectors ask of the shared elements is asked once, not once per canvas.
+
 ## [1.1.18] - 2026-12-26
 
 The place of the live elements when a canvas with an effect grows off screen, and a deprecation warning of Chrome 159. No API change.

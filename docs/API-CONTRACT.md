@@ -464,7 +464,8 @@ where the plugins show nothing of it; `{x, y, under: true}` where they show the 
   under the presented pixels (`GeometryApi.update(source, fill transform)`; in the native modes `canvas.updateElementGeometry(source, {canvasTransform})`).
 - Off-screen pause (always on, no option): while the canvas does not intersect the viewport enlarged by half its size on each side (and
   each scroll container around it enlarged the same way: `IntersectionObserver` `scrollMargin: '50%'`, or `rootMargin: '50%'` where
-  `scrollMargin` is missing), or its document is hidden, the host renders and uploads nothing, `continuous` plugins included. Back inside
+  `scrollMargin` is missing), or its document is hidden, the host renders and uploads nothing, `continuous` plugins included, except one frame
+  when the source or the canvas has another size (the live elements would stay under the stretch of the last frame). Back inside
   that area it renders on the next frame; a scroll that moves the canvas box from outside to inside it renders in the frame of that
   scroll (a jump). `frame.now` is the time of the frame and does not stop during a pause; `delta` is the real gap since the previous
   presented frame. `stats()` reports `paused`, `pauses` and `offscreenFrames`. Without `IntersectionObserver` the host never pauses.

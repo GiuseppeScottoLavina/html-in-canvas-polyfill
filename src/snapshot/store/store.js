@@ -466,7 +466,7 @@ export function createSnapshotStore(env, capture, extras = {}) {
       for (const entry of entries.values()) if (backdrops.busy(entry) || compositor.busy(entry)) return true;
       return false;
     },
-    heavy: (entry) => entry.el.getElementsByTagName('*').length > env.options.nodeBudget.soft || env.registry.all().some(({ canvas, still }) => !!still && !still.ready(rasterScale(entry.record)) && entry.el.contains(canvas)),
+    heavy: (entry) => entry.el.getElementsByTagName('*').length > env.options.nodeBudget.soft || env.registry.all(false).some(({ canvas, still }) => !!still && !still.ready(rasterScale(entry.record)) && entry.el.contains(canvas)),
     prepare(entry) {
       const scale = rasterScale(entry.record);
       let spent = 0;

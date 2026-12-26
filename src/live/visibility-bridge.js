@@ -38,7 +38,7 @@ export function installVisibilityBridge(env, ledger) {
   let live = true;
 
   /** @param {Element} layer @returns {CanvasRecord|undefined} */
-  const recordOf = (layer) => env.registry.all().find((r) => r.layer?.element === layer);
+  const recordOf = (layer) => env.registry.all(false).find((r) => r.layer?.element === layer);
 
   /** @param {Element} el @returns {boolean} el sits in a managed layer */
   function inLayer(el) {

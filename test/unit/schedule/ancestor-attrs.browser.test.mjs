@@ -1,7 +1,8 @@
-// Fixer B request: a class / data-theme / custom-property change on an ANCESTOR of the canvas must repaint the tile (the clone carries shells of those ancestors).
+// A class / data-theme / custom-property change on the canvas or on an ANCESTOR of it must repaint the tile (the clone carries shells of those ancestors).
 import { test, assert } from '/test/unit/lib/t.js';
 import { inst, sleep } from '../api-core/_real.mjs';
 
+const canvasOf = (/** @type {HTMLElement} */ w) => /** @type {HTMLCanvasElement} */ (w.querySelector('canvas'));
 const CASES = /** @type {Array<[string, string, (w: HTMLElement) => void, (w: HTMLElement) => void]>} */ ([
   ['class on the wrapper', '.wrap.on #d{background:rgb(0,0,255)}', (w) => w.classList.add('on'), (w) => w.classList.remove('on')],
   ['class on body', 'body.on #d{background:rgb(0,0,255)}', () => document.body.classList.add('on'), () => document.body.classList.remove('on')],
@@ -10,6 +11,10 @@ const CASES = /** @type {Array<[string, string, (w: HTMLElement) => void, (w: HT
   ['inline custom property on the wrapper', '#d{background:var(--c, rgb(255,0,0))}', (w) => w.style.setProperty('--c', 'rgb(0,0,255)'), (w) => w.style.removeProperty('--c')],
   ['inline custom property on body', '#d{background:var(--c, rgb(255,0,0))}', () => document.body.style.setProperty('--c', 'rgb(0,0,255)'), () => document.body.style.removeProperty('--c')],
   ['lang attribute on the wrapper', '.wrap[lang="xx"] #d{background:rgb(0,0,255)}', (w) => w.setAttribute('lang', 'xx'), (w) => w.removeAttribute('lang')],
+  ['class on the canvas', 'canvas.on #d{background:rgb(0,0,255)}', (w) => canvasOf(w).classList.add('on'), (w) => canvasOf(w).classList.remove('on')],
+  ['an attribute that a rule tests on the canvas', 'canvas[data-mode=b] #d{background:rgb(0,0,255)}', (w) => { canvasOf(w).dataset.mode = 'b'; }, (w) => { canvasOf(w).dataset.mode = 'c'; }],
+  ['the colour of the canvas (its own class)', 'canvas{color:rgb(255,0,0)}canvas.on{color:rgb(0,0,255)}#d{background:currentColor}', (w) => canvasOf(w).classList.add('on'), (w) => canvasOf(w).classList.remove('on')],
+  ['inline custom property on the canvas', '#d{background:var(--c, rgb(255,0,0))}', (w) => canvasOf(w).style.setProperty('--c', 'rgb(0,0,255)'), (w) => canvasOf(w).style.removeProperty('--c')],
 ]);
 
 for (const [name, css, on, off] of CASES) {
@@ -95,6 +100,31 @@ for (const [name, css, reaches] of /** @type {Array<[string, string, boolean]>} 
     await sleep(400);
     paints = 0;
     if (css) wrap.classList.add('on'); else wrap.setAttribute('data-unused', '1');
+    await sleep(400);
+    assert.equal(paints, reaches ? 1 : 0);
+  });
+}
+
+// The same for the canvas: an app moves, clips or fades its canvas in every frame of an animation.
+for (const [name, write, reaches] of /** @type {Array<[string, (c: HTMLCanvasElement) => void, boolean]>} */ ([
+  ['an inline style that places, clips and fades the canvas', (c) => Object.assign(c.style, { transform: 'translateX(3px)', clipPath: 'inset(0 0 4px)', opacity: '0.9', objectFit: 'cover' }), false],
+  ['a class nothing tests', (c) => c.classList.add('unused'), false],
+  ['control: an inline colour', (c) => { c.style.color = 'rgb(0,0,255)'; }, true],
+])) {
+  test(`canvas attributes: ${name} ${reaches ? 'fires a paint' : 'fires no paint'}`, async (t) => {
+    const i = inst(t);
+    const wrap = document.createElement('div');
+    wrap.innerHTML = '<canvas content="drawable" width="200" height="100" style="display:block;width:200px;height:100px"><div id="d" drawable style="width:200px;height:100px">text</div></canvas>';
+    document.body.append(wrap);
+    t.cleanup(() => wrap.remove());
+    const c = canvasOf(wrap);
+    let paints = 0;
+    c.onpaint = () => { paints++; /** @type {any} */ (c.getContext('2d')).drawElementImage(wrap.querySelector('#d'), 0, 0); };
+    c.requestPaint();
+    await i.whenPainted(c);
+    await sleep(400);
+    paints = 0;
+    write(c);
     await sleep(400);
     assert.equal(paints, reaches ? 1 : 0);
   });

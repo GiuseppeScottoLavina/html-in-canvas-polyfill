@@ -388,6 +388,7 @@ test('all() is in shadow-including tree order: a shadow root comes after its hos
   await settle();
   const name = (/** @type {any} */ r) => r.canvas.id;
   assert.deepEqual(registry.all().map(name), ['before', 'fallback', 'deep', 'shadow2', 'light1', 'light2', 'after']);
+  assert.deepEqual(registry.all(false).map(name).sort(), registry.all().map(name).sort(), 'without the order: the same canvases');
 });
 
 test('a canvas in an OPEN shadow root nobody announced (a declarative root made by the parser) is adopted with its root, which is then observed; a closed one is still refused', async t => {
