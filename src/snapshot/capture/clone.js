@@ -8,8 +8,8 @@ import { inflateRect, intersectRect } from '../../util/rect.js';
 import { applyFont, buildDocumentSelectionRects, buildSelectionRects, inputSelectionRect, measureCaret, measuringContext, rangeHighlights } from './caret-overlay.js';
 import { rangeRectsIn } from '../../util/selection-rects.js';
 import { ancestorShell, canvasAncestors } from './custom-props.js';
-import { createTokenCollector, meets } from './css-shake.js';
-import { HAS_ATTR, lostName } from './css-rewrite.js';
+import { createTokenCollector, meets, splitCompounds } from './css-shake.js';
+import { HAS_ATTR, lostName, parseRules, skipParens, splitSelectorList } from './css-rewrite.js';
 import { inlineCssUrls } from './inline-resources.js';
 import { hasTokens } from '../../util/selector-rewrite.js';
 import { applyScrollState, hasBarGutter, listboxThumb, scrollFacts } from './scroll-emulation.js';
@@ -22,6 +22,7 @@ import { addUseTargets, svgContentMask } from './svg-refs.js';
 import { appendInlineStyle, setInlineStyle } from './inline-style.js';
 import { compositeOver, createSelectionPainter, solidBackdrop } from './selection-paint.js';
 import { currentEngine } from '../../util/engine.js';
+import { engineSkins } from './engine-skins.js';
 import { shadowRootOf } from '../../util/shadow-roots.js';
 
 /** @typedef {import('../../contracts/types.js').CaptureRequest} CaptureRequest */
@@ -153,6 +154,7 @@ export function spacerHeight(h, display = 'block') {
  * @property {Element[]} scrollers  cloned elements with overflow to scroll (CloneResult.scrollers)
  * @property {HTMLElement|null} cover  CloneResult.cover
  * @property {readonly LostRule[]} lost  CssBundle.lost
+ * @property {{runs: import('./webkit-baseline.js').TextRun[], over: Element[]}|null} lines  what the baselines of a WebKit picture are set from (webkit-baseline.js); null elsewhere
  * @property {Map<string, number>} lostSets  the sets of values written so far (fillLost): declarations -> the token of data-hic-lost
  */
 
@@ -341,6 +343,7 @@ function cloneElement(ctx, src, known) {
   if (ctx.req.scroll?.el === src && ctx.req.scroll.shape === 'cover') { appendInlineStyle(clone, `background:${ctx.req.scroll.fills?.[0]}!important`); ctx.cover = /** @type {HTMLElement} */ (clone); }
   if (ctx.animated?.has(src)) freezeAnimations(src, /** @type {HTMLElement} */ (clone));
   ctx.tokens.add(clone);
+  if (ctx.lines && /^(absolute|fixed|sticky)$/.test(cs.position) && !(Number(cs.zIndex) > 0)) ctx.lines.over.push(src);
   if (!replaced && !LEAF_TAGS.has(ln)) cloneChildren(ctx, src, clone, cs);
   maybeScroll(ctx, src, clone, cs);
   return clone;
@@ -519,7 +522,9 @@ function cloneChildList(ctx, src, clone, window, srcStyle) {
     if (k.nodeType === 3) {
       const text = /** @type {Text} */ (k).data;
       if (/\S/.test(text)) { run = null; above = null; inFlow++; }
-      if (!ctx.selection || !appendSelectedText(ctx, src, /** @type {Text} */ (k), clone)) clone.appendChild(ctx.doc.createTextNode(text));
+      if (ctx.selection && appendSelectedText(ctx, src, /** @type {Text} */ (k), clone)) continue;
+      const copy = clone.appendChild(ctx.doc.createTextNode(text));
+      if (ctx.lines && /\S/.test(text)) ctx.lines.runs.push({ node: /** @type {Text} */ (k), src, cs: srcStyle, text: copy, shift: ctx.shift });
       continue;
     }
     if (k.nodeType !== 1) continue;
@@ -862,7 +867,7 @@ function ancestorsOf(el, canvas, layerEl) {
  * @param {boolean} [trunc]  trailing children below a pruned tile may be left out: `fold` and no :has() selector
  * @param {import('./css-shake.js').Structure|null} [local]  the page CSS has selectors that depend on sibling positions: where (Ctx.local)
  * @param {boolean} [wrapSelection]  the page CSS has no :has() selector: selected page text may be wrapped in the clone (an extra inline element changes no :has() answer)
- * @param {{has: readonly string[], hasOn?: readonly string[], lost?: readonly LostRule[], stubs: boolean}} [context]  what the clone needs of the page around the canvas: `has` the :has() arguments
+ * @param {{css?: string, has: readonly string[], hasOn?: readonly string[], lost?: readonly LostRule[], stubs: boolean}} [context]  what the clone needs of the page around the canvas: `has` the :has() arguments
  *   of the CSS (CssBundle.has, their subjects in `hasOn`), answered by the live element for the root, every shell, every stub and the drawable (HAS_ATTR); `stubs` the CSS has selectors that depend on siblings or :has(), so
  *   the ancestors of the canvas, and the canvas, get stubs of their siblings too (`#t:checked ~ .stage .x`, `.panel.open + .stage .x`)
  * @returns {CloneResult}
@@ -882,9 +887,12 @@ export function cloneDrawable(env, req, doc, fold = false, trunc = false, wrapSe
   const ctx = {
     env, req, doc, layer, drawable: el, drawables: new Set(layer.drawableElements()), unsupported: [], tokens: createTokenCollector(), ix: interactionContext(req.interaction, layer.element),
     animated: null, scroll: { rules: [], nextId: 0 }, keep: req.prune && req.rect ? inflateRect(req.rect, env.options.inkMargin) : null, nodes: 0, absolute: env.options.nodeBudget.absolute, fold, trunc: fold && trunc, local, scope: el.getRootNode(), topLayer: topLayerIn(el),
-    shift: 0, shiftX: 0, selection: null, painter: null, frame: layer.frameMeasurer(el), scrollers: [], cover: null, lost: context.lost ?? [], lostSets: new Map(),
+    shift: 0, shiftX: 0, selection: null, painter: null, frame: layer.frameMeasurer(el), scrollers: [], cover: null, lost: context.lost ?? [], lostSets: new Map(), lines: null,
   };
   ctx.selection = pageSelectionIn(ctx, el, size, wrapSelection);
+  // only where the picture rounds a baseline to another grid than the page (webkit-baseline.js)
+  const align = currentEngine().engine === 'webkit' && win.devicePixelRatio !== 1 ? engineSkins()?.alignBaselines : undefined;
+  if (align) ctx.lines = { runs: [], over: [] };
   if (req.scroll?.hide.length || req.scroll?.shape === 'backdrop' || req.scroll?.shape === 'cover') ctx.scroll.rules.push('[data-hic-hide] *{visibility:hidden!important}');
   // the scroll compositor's classic-bar tiles: the track without its thumb, or the thumb alone on a transparent backdrop
   if (req.scroll?.bars === 'track') ctx.scroll.rules.push('[data-hic-bar=thumb]{visibility:hidden!important}');
@@ -967,6 +975,10 @@ export function cloneDrawable(env, req, doc, fold = false, trunc = false, wrapSe
   const dParent = el.parentElement;
   ctx.nodes += dParent ? appendWithStubs(doc, parent, el, dClone, dParent, mark) : (parent.appendChild(dClone), 0);
 
+  if (align && ctx.lines?.runs.length) {
+    const rule = align({ ...ctx.lines, drawable: el, height: size.height, top: ink.top, raster: req.scale, doc, win, css: context.css ?? '', read: { parseRules, skipParens, splitCompounds, splitSelectorList } });
+    if (rule) ctx.scroll.rules.push(rule);
+  }
   const uses = addUseTargets(live, root, req.resources, (u) => ctx.tokens.add(u));
   ctx.nodes += uses.added;
   if (uses.pending) markPending(ctx.unsupported);

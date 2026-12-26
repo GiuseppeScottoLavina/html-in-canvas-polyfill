@@ -4,6 +4,10 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Fixed
+
+- Safari: the text of a picture no longer jumps by half a px when a page is swapped with it. On a screen of density 2 WebKit puts a line's baseline on half a css px in the page, but on a whole one inside an SVG image, so about half the lines were drawn half a css px too high or too low. They are now moved to where the page has them: on three views of a real app, 135 of 254 lines were off and none is now, also in a picture drawn at 1 px per css px. Measured on WebKit 27, on iPadOS 26.4 and on an iPad. Still up to half a px off: the edges of boxes, icons, and text in form fields, under a transform, or in a painted box with inline elements.
+
 ## [1.1.19] - 2026-12-26
 
 The canvas's own class, attributes and style in the picture, the exact specificity of `canvas .x`, and faster page changes with several canvases. No API change.
