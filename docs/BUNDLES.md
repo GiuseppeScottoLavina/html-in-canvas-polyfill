@@ -66,7 +66,7 @@ Sizes of the last build. This block is rewritten by `npm run build` from `dist/s
 | file (in `dist/`) | bytes | gzip (level 9) |
 |---|---|---|
 | `hic-live-polyfill.iife.js` | 825,760 | 210,955 |
-| `hic-live-polyfill.iife.min.js` | 416,638 | 143,464 |
+| `hic-live-polyfill.iife.min.js` | 416,638 | 143,465 |
 | `hic-live-effects.iife.js` | 108,217 | 28,217 |
 | `hic-live-effects.iife.min.js` | 52,863 | 18,060 |
 | `hic-live-native-bridge.iife.js` | 32,109 | 8,483 |
@@ -78,12 +78,12 @@ Sizes of the last build. This block is rewritten by `npm run build` from `dist/s
 | `hic-live-worker.iife.js` | 18,256 | 5,470 |
 | `hic-live-worker.iife.min.js` | 9,181 | 3,689 |
 | `hic-live-loader.iife.js` | 31,168 | 9,384 |
-| `hic-live-loader.iife.min.js` | 17,579 | 6,377 |
-| `esm/index.js` | 44,288 | 15,183 |
+| `hic-live-loader.iife.min.js` | 17,579 | 6,378 |
+| `esm/index.js` | 44,288 | 15,184 |
 | `esm/effects.js` | 96,458 | 25,737 |
 | `esm/native-bridge.js` | 23,215 | 6,077 |
 | `esm/worker.js` | 7,056 | 2,436 |
-| `esm/loader.js` | 4,976 | 1,830 |
+| `esm/loader.js` | 4,976 | 1,828 |
 | `plugins/cloth.iife.js` | 86,449 | 24,730 |
 | `plugins/cloth.iife.min.js` | 47,364 | 19,084 |
 | `plugins/cloth.esm.js` | 81,681 | 24,117 |

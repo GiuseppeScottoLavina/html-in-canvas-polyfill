@@ -4,6 +4,10 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [1.1.19] - 2026-12-26
+
+The canvas's own class, attributes and style in the picture, the exact specificity of `canvas .x`, and faster page changes with several canvases. No API change.
+
 ### Fixed
 
 - A class, an attribute or an inline style written on the canvas itself repaints what it draws, as natively: `canvas.dark .x`, `canvas[data-mode="b"] .x`, a colour or a custom property of the canvas that its content inherits. The live elements followed, the picture kept the old look until something else changed. A write that only sizes or places the canvas (`width`, `height`, `transform`) still repaints nothing.
