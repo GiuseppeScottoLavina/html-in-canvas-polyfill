@@ -285,7 +285,8 @@ const LIMITS = {
   // 414 -> 415 KB, gzip 142.375 -> 142.75 KB (2026-12-25, measured 414,546 / 142,538, a fix, by the maintainer's rule): the Android listbox thumb over the selected option, :in-range / :out-of-range of a Firefox number field
   // 415 -> 416 KB, gzip 142.75 -> 143.25 KB (2026-12-25, measured 415,893 / 143,105, a fix, by the maintainer's rule): viewport units in custom properties, inline styles and SVG attributes, vh on phones, the redraw after a window resize
   // 416 -> 417 KB, gzip 143.25 -> 143.75 KB (2026-12-26, measured 416,638 / 143,464, a fix, by the maintainer's rule): attributes of the canvas itself, the exact specificity of `canvas .x`
-  'hic-live-polyfill.iife.min.js': { target: 150 * KB, ceiling: 417 * KB, gzip: 143.75 * KB },
+  // 417 -> 417.25 KB (2026-12-26, measured 417,178, a fix, by the maintainer's rule): the texts of a Safari clone handed to the engines bundle
+  'hic-live-polyfill.iife.min.js': { target: 150 * KB, ceiling: 417.25 * KB, gzip: 143.75 * KB },
   // 27 -> 27.5 KB (+432 bytes, 2026-10-14): NO_TARGET of the effects ABI (mapper chain and interposer); 27.5 -> 27.25 KB (-347 bytes): plugin ABI 1 removed (measured 27,037 / 10,540)
   // 27.25 -> 30.25 KB, gzip 10.75 -> 11.75 KB (+3,054 / +985 bytes, 2026-10-16, measured 30,091 / 11,525): plugin actions (the declared `actions` of ABI v2, handle.trigger and
   //   handle.settled with their validation messages, superseding, and the pending promises across removal, disable, failure and device loss)
@@ -359,7 +360,9 @@ const LIMITS = {
   // 46.375 -> 46.625 KB, gzip 17.75 -> 17.875 KB (2026-12-24, measured 46,599 / 17,778): whether a press repaints a control in Safari is decided where the control is drawn
   //   (native-controls.js, native-states.js noteSteady); before it every press on a restyled button rebuilt its drawable twice
   // 46.625 -> 46.75 KB (2026-12-24, measured 46,708 / 17,861): the pressed look of iPadOS controls (webkit-skins.js IOS_PRESSED)
-  'hic-live-engines.iife.min.js': { target: 46.75 * KB, ceiling: 46.75 * KB, gzip: 17.875 * KB },
+  // 46.75 -> 54.5 KB, gzip 17.875 -> 21 KB (2026-12-26, measured 54,323 / 20,952, a fix, by the maintainer's rule): the text of a Safari picture on the page's baselines
+  //   (webkit-baseline.js); half the lines of a page were half a css px off at DPR 2
+  'hic-live-engines.iife.min.js': { target: 54.5 * KB, ceiling: 54.5 * KB, gzip: 21 * KB },
   // WebGL / WebGPU element textures, outside the core; 16 -> 10.75 KB (2026-10-15, measured 10,469 / 4,015)
   // the worker side of an ElementImage posted to a dedicated worker (2026-10-22, measured 9,687 / 3,922); 10 -> 9.25 KB (2026-10-22, measured 9,215 / 3,790):
   //   OffscreenCanvas.getElementTransform removed
@@ -581,7 +584,8 @@ if (moduleParses || !dynamicImport("const m = import('./x.js');") || dynamicImpo
   // chromium 155 -> 155.25 KB, geckoWebkit 172 -> 172.25 KB (2026-12-25, measured 155,042 / 172,075): the core it loads grew by the change of the core ceiling above
   // chromium 155.25 -> 155.75 KB, geckoWebkit 172.25 -> 172.75 KB (2026-12-25, measured 155,634 / 172,667): the core again
   // chromium 155.75 -> 156.25 KB, geckoWebkit 172.75 -> 173.25 KB (2026-12-26, measured 155,962 / 172,995): the core again
-  const LOADER_APP = { start: 8.1 * KB, chromium: 156.25 * KB, geckoWebkit: 173.25 * KB };
+  // chromium 156.25 -> 156.75 KB, geckoWebkit 173.25 -> 177 KB (2026-12-26, measured 156,635 / 176,835): the core, and the baselines of a Safari picture in the engines bundle
+  const LOADER_APP = { start: 8.1 * KB, chromium: 156.75 * KB, geckoWebkit: 177 * KB };
   const bundlesDoc = readFileSync(join(root, 'docs/BUNDLES.md'), 'utf8');
   for (const d of budgetDrift(bundlesDoc, LIMITS, PLUGIN_LIMITS, LOADER_APP)) problems.push(`G-bundle: docs/BUNDLES.md does not state the enforced ceiling ${d}`);
   if (!budgetDrift(bundlesDoc.replace(/gzip level 9: core [0-9.]+ KB/, 'gzip level 9: core 1 KB'), LIMITS, PLUGIN_LIMITS, LOADER_APP).length) problems.push('G-bundle: the ceiling check of docs/BUNDLES.md failed its control (a changed gzip ceiling of the core passed)');

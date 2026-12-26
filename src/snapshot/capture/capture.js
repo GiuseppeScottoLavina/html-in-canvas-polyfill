@@ -131,7 +131,7 @@ export function createCapture(env) {
     const noHas = !bundle.css.includes(':has(');
     const has = bundle.has ?? [];
     const hasOn = bundle.hasOn ?? [];
-    const clone = cloneDrawable(env, verdict === 'ok' ? req : { ...req, prune: true }, inert, fold, fold && noHas, noHas, local, { has, hasOn, lost: bundle.lost, stubs: !fold || !!local || has.length > 0 });
+    const clone = cloneDrawable(env, verdict === 'ok' ? req : { ...req, prune: true }, inert, fold, fold && noHas, noHas, local, { css: bundle.css, has, hasOn, lost: bundle.lost, stubs: !fold || !!local || has.length > 0 });
     const t2 = env.now();
     const shakenCss = memoShake(`${bundle.key}|${clone.tokens.signature}`, () => shakeCss(bundle.css, clone.tokens));
     const css = shakenCss.css + clone.extraCss;

@@ -239,7 +239,12 @@ test('pixels: a sheet written before the polyfill (no text) is drawn with the li
     for (const [cls, inner] of cases) {
       const html = `<div class="d ${cls}" drawable style="width:120px;height:90px;background:#fff;box-sizing:border-box">${inner}</div>`;
       const m = mount(html, { css });
-      const got = await rasterize(m.capture(m.request(/** @type {Element} */ (m.layerEl.firstElementChild))));
+      // the reference is an SVG image, whose document has a pixel ratio of 1: captured as on such a page, or WebKit's text would be on the baselines of the denser one (webkit-baseline.js)
+      const ratio = /** @type {PropertyDescriptor} */ (Object.getOwnPropertyDescriptor(window, 'devicePixelRatio'));
+      Object.defineProperty(window, 'devicePixelRatio', { value: 1, configurable: true });
+      let shot;
+      try { shot = m.capture(m.request(/** @type {Element} */ (m.layerEl.firstElementChild))); } finally { Object.defineProperty(window, 'devicePixelRatio', ratio); }
+      const got = await rasterize(shot);
       const ref = await reference(html.replace(' drawable', ''), `${css}.lb{border:solid var(--b);border-width:10px}.lp::before{border:solid var(--b);border-width:10px}.lf{font:var(--f);font-size:14px}.lb.hot{border-color:rgb(220,0,0)}`, 120, 90);
       const a = got.getImageData(0, 0, 120, 90).data, b = ref.getImageData(0, 0, 120, 90).data;
       let ink = 0, off = 0;
