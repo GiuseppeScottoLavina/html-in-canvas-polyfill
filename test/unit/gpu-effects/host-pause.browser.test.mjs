@@ -5,7 +5,7 @@ import { test, assert, frames, sleep } from '/test/unit/lib/t.js';
 import { gpuAvailable, makeRig, px } from './lib/rig.mjs';
 import { createEffectHost } from '/src/effects/effect-host.js';
 import { definePlugin } from '/src/effects/plugin-abi.js';
-import { EVENTS } from '/src/contracts/events.js';
+import { BUS, EVENTS } from '/src/contracts/events.js';
 
 const GPU = await gpuAvailable();
 console.error(`gpu-effects pause tests: WebGPU ${GPU ? 'available' : 'NOT available'}`);
@@ -152,6 +152,40 @@ gtest('a source that comes back in another size while paused is drawn once: the 
   rig.commit(null, fill(RED));
   for (let i = 0; i < 4; i += 1) rig.tick();
   assert.equal(host.stats().offscreenFrames, 1, 'the same size again: the work waits for the resume');
+});
+
+gtest('a canvas that gets the size of its content while paused is drawn once; one whose picture is still the old one waits for it', async (t) => {
+  const io = scriptedObserver(t);
+  const { rig, host } = await startHost(t);
+  await host.addPlugin(copyPlugin([], { continuous: false }));
+  const fills = () => rig.geometry.calls.filter((c) => c[0] === 'update').map((c) => c[1].canvasTransform);
+  const box = (height) => { rig.record.contentBox = { ...rig.record.contentBox, height }; rig.canvas.style.height = `${height}px`; rig.bus.emit(BUS.RESIZE, { record: rig.record }); };
+  // the content has grown and is drawn, the canvas is still a quarter as high
+  box(rig.h / 4);
+  rig.tick();
+  assert.deepEqual(fills().at(-1), { a: 1, d: 0.25 }, 'the premise: squeezed');
+  io.emit(false);
+  box(rig.h);
+  assert.equal(rig.tick(), false, 'the loop sleeps again');
+  assert.deepEqual([fills().at(-1), host.stats().offscreenFrames], [{ a: 1, d: 1 }, 1], 'one frame, and the live elements are in place');
+  // both grow, the picture comes later
+  rig.source.style.height = `${rig.h * 2}px`;
+  box(rig.h * 2);
+  rig.tick();
+  assert.deepEqual([fills().at(-1), host.stats().offscreenFrames], [{ a: 1, d: 1 }, 1], 'not stretched meanwhile');
+  rig.surface.height = rig.h * 2;
+  rig.commit().height = rig.h * 2;
+  rig.tick();
+  assert.deepEqual([fills().at(-1), host.stats().offscreenFrames], [{ a: 1, d: 1 }, 2], 'drawn with the picture');
+});
+
+gtest('the live elements are placed before the plugins render: a plugin that draws its source unstretched sets their scale back in `render` (DomLoom does)', async (t) => {
+  const { rig, host } = await startHost(t);
+  const seen = [];
+  await host.addPlugin(copyPlugin({ push: () => seen.push(rig.geometry.calls.filter((c) => c[0] === 'update').at(-1)?.[1].canvasTransform) }, { continuous: false }));
+  rig.commit().height = rig.h / 4;
+  rig.tick();
+  assert.deepEqual(seen.at(-1), { a: 1, d: 4 }, 'the scale of this very frame');
 });
 
 gtest('the canvas really out of the viewport (real IntersectionObserver): no frames; positive control without IntersectionObserver: frames; partly visible: frames', async (t) => {

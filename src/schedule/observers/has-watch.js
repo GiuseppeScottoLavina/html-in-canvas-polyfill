@@ -101,6 +101,8 @@ function createHasWatch(env) {
   const members = new Set();
   /** @type {Set<Member>} */
   const queued = new Set();
+  /** @type {Memo|null} what `read` asked in this stretch of script: the canvases that one change concerns share most of their elements (an element that leaves beside an ancestor: 22 answers each) */
+  let reading = null;
 
   const flush = () => {
     const now = [...queued];
@@ -152,8 +154,8 @@ function createHasWatch(env) {
     if (!part?.has.length) { leave(m); return; }
     if (!members.size) mo.observe(doc, { attributes: true, attributeOldValue: true, childList: true, subtree: true });
     members.add(m);
-    /** @type {Memo} */
-    const memo = new Map();
+    if (!reading) { reading = new Map(); queueMicrotask(() => { reading = null; }); }
+    const memo = reading;
     m.answers = asker.elements().map((el) => part.has.map((_, i) => answer(memo, part, el, i)));
   };
 
@@ -175,6 +177,7 @@ function createHasWatch(env) {
   const mo = new win.MutationObserver((records) => {
     const changes = records.filter(counts);
     if (!changes.length) return;
+    reading = null; // read before these changes, if at all: they are asked again below
     /** @type {Map<SelectorPart, Map<Node, Set<number>>>} what each set of selectors must ask again, by the node that changed */
     const byPart = new Map();
     for (const m of members) {
@@ -205,7 +208,7 @@ function createHasWatch(env) {
     const m = { asker, part: null, answers: [], due: new Set() };
     return {
       reset() { read(m); },
-      event() { if (current(m) && m.part) ask(m, blind(m) ? m.part.has.keys() : readsOf(m.part).state); },
+      event() { reading = null; if (current(m) && m.part) ask(m, blind(m) ? m.part.has.keys() : readsOf(m.part).state); },
       leave: () => leave(m),
     };
   };

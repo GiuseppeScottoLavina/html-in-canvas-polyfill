@@ -176,7 +176,7 @@ class HostRuntime {
     this.lastNow = 0;
     /** @type {EffectViewport|null} */ this.lastViewport = null;
     this.lastFill = { x: NaN, y: NaN };
-    /** the source size of the last placement of the live elements @type {{cssWidth: number, cssHeight: number}|null} */ this.lastSize = null;
+    /** the sizes of the source and of the canvas at the last placement of the live elements @type {{cssWidth: number, cssHeight: number, box: {width: number, height: number}}|null} */ this.lastSize = null;
     this.fillApplied = false;
     this.sizeChecked = false;
     /** @type {number[]} */ this.lossTimes = [];
@@ -274,11 +274,7 @@ class HostRuntime {
   openPresenter() {
     const { canvas, record, env } = this;
     return createPresenter(canvas, this.opts, {
-      cssSize: () => {
-        const box = record?.contentBox;
-        if (box && box.width > 0 && box.height > 0) return box;
-        return record ? { width: canvas.clientWidth, height: canvas.clientHeight } : this.nativeCss ?? contentBoxOf(canvas);
-      },
+      cssSize: () => this.cssSize(),
       devicePixelRatio: () => env.window.devicePixelRatio || 1,
       onLost: (info) => { void this.onDeviceLost(info); },
       onError: (error) => env.reporter.caught(error, 'effects:gpu-error'),
@@ -376,9 +372,9 @@ class HostRuntime {
       }
       if (!(sourceChanged || this.renderRequested || this.plugins.hasContinuous() || this.settleDue)) return false;
       const paused = !this.isVisible();
-      // paused: the work waits for the resume (the source is uploaded and the clock read then), except a settle frame, and one for a source of another size: the live
+      // paused: the work waits for the resume (the source is uploaded and the clock read then), except a settle frame, and one for a source or canvas of another size: the live
       // elements lie under the stretch of the last frame, and a script asks for their place (focus(), scrollIntoView()) also when nobody sees the canvas
-      if (paused && !this.settleDue && !this.sourceResized()) { this.armSettle(); return false; }
+      if (paused && !this.settleDue && !this.resized()) { this.armSettle(); return false; }
       if (!info.due && !this.uploadedApart) return true;
       if (!paused && this.uploadApart(v)) return true;
       this.renderFrame(now, info.frameCap);
@@ -617,10 +613,23 @@ class HostRuntime {
     this.plugins.resize(vp);
   }
 
-  /** @returns {boolean} the source has another size than the one the live elements were placed for */
-  sourceResized() {
+  /** @returns {{width: number, height: number}} the content box of the canvas (css px) */
+  cssSize() {
+    const { canvas, record } = this;
+    const box = record?.contentBox;
+    if (box && box.width > 0 && box.height > 0) return box;
+    return record ? { width: canvas.clientWidth, height: canvas.clientHeight } : this.nativeCss ?? contentBoxOf(canvas);
+  }
+
+  /** @returns {boolean} the source or the canvas has another size than the live elements were placed for (while paused) */
+  resized() {
     const size = this.provider.size(), last = this.lastSize;
-    return !!size && !!last && (size.cssWidth !== last.cssWidth || size.cssHeight !== last.cssHeight);
+    if (!size || !last) return false;
+    if (size.cssWidth !== last.cssWidth || size.cssHeight !== last.cssHeight) return true;
+    const box = this.cssSize(), el = /** @type {HTMLElement} */ (this.source);
+    // a canvas that grew with its content waits for the picture of that content: the old one, stretched over it, would misplace what now lies right
+    return (box.width !== last.box.width || box.height !== last.box.height)
+      && !(this.record && (Math.abs(el.offsetWidth - size.cssWidth) >= 1 || Math.abs(el.offsetHeight - size.cssHeight) >= 1));
   }
 
   /**
@@ -631,7 +640,8 @@ class HostRuntime {
     const { record, source } = this;
     const size = this.provider.size();
     if (!size || size.cssWidth <= 0 || size.cssHeight <= 0) return;
-    this.lastSize = size;
+    const { width, height } = this.cssSize();
+    this.lastSize = { cssWidth: size.cssWidth, cssHeight: size.cssHeight, box: { width, height } };
     if (!this.sizeChecked) this.warnSizeMismatch(vp, size);
     const x = vp.cssWidth / size.cssWidth;
     const y = vp.cssHeight / size.cssHeight;

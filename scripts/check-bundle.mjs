@@ -284,7 +284,8 @@ const LIMITS = {
   // 412.25 -> 414 KB, gzip 141.75 -> 142.375 KB (2026-12-25, measured 413,832 / 142,251, a fix, by the maintainer's rule): var() shorthands that the CSSOM leaves out told apart, or read from the live elements
   // 414 -> 415 KB, gzip 142.375 -> 142.75 KB (2026-12-25, measured 414,546 / 142,538, a fix, by the maintainer's rule): the Android listbox thumb over the selected option, :in-range / :out-of-range of a Firefox number field
   // 415 -> 416 KB, gzip 142.75 -> 143.25 KB (2026-12-25, measured 415,893 / 143,105, a fix, by the maintainer's rule): viewport units in custom properties, inline styles and SVG attributes, vh on phones, the redraw after a window resize
-  'hic-live-polyfill.iife.min.js': { target: 150 * KB, ceiling: 416 * KB, gzip: 143.25 * KB },
+  // 416 -> 417 KB, gzip 143.25 -> 143.75 KB (2026-12-26, measured 416,638 / 143,464, a fix, by the maintainer's rule): attributes of the canvas itself, the exact specificity of `canvas .x`
+  'hic-live-polyfill.iife.min.js': { target: 150 * KB, ceiling: 417 * KB, gzip: 143.75 * KB },
   // 27 -> 27.5 KB (+432 bytes, 2026-10-14): NO_TARGET of the effects ABI (mapper chain and interposer); 27.5 -> 27.25 KB (-347 bytes): plugin ABI 1 removed (measured 27,037 / 10,540)
   // 27.25 -> 30.25 KB, gzip 10.75 -> 11.75 KB (+3,054 / +985 bytes, 2026-10-16, measured 30,091 / 11,525): plugin actions (the declared `actions` of ABI v2, handle.trigger and
   //   handle.settled with their validation messages, superseding, and the pending promises across removal, disable, failure and device loss)
@@ -327,7 +328,8 @@ const LIMITS = {
   // 52 -> 52.25 KB (2026-12-18, measured 52,068 / 17,825, +283 / +59): the input map and the press of the last visit dropped when a source comes back
   // 52.25 -> 52.5 KB (2026-12-25, measured 52,338 / 17,909, +300 / +90, a fix, by the maintainer's rule): the size of the source texture over a native implementation
   // 52.5 -> 52.75 KB (2026-12-25, measured 52,526, a fix, by the maintainer's rule): one frame of a paused host whose source changed size
-  'hic-live-effects.iife.min.js': { target: 52.75 * KB, ceiling: 52.75 * KB, gzip: 18 * KB },
+  // 52.75 -> 53 KB, gzip 18 -> 18.25 KB (2026-12-26, measured 52,863 / 18,060, a fix, by the maintainer's rule): one frame of a paused host whose canvas changed size
+  'hic-live-effects.iife.min.js': { target: 53 * KB, ceiling: 53 * KB, gzip: 18.25 * KB },
   // 11 -> 11.5 KB (2026-10-14): getElementImageDefaultSize over the earlier ElementImage.width/height (measured 11,132 / 4,295)
   // 11.5 -> 14 KB, gzip 4.5 -> 5.5 KB (+2,581 / +957 bytes, 2026-10-16, measured 13,857 / 5,307): Safari Technology Preview's HTML-in-Canvas internal feature, measured
   //   live (paint requests for a build that fires paint only from requestPaint(), the standard size of a sizeless draw, no transform rule on a build without geometry methods)
@@ -578,7 +580,8 @@ if (moduleParses || !dynamicImport("const m = import('./x.js');") || dynamicImpo
   // chromium 154.25 -> 155 KB, geckoWebkit 171.25 -> 172 KB (2026-12-25, measured 154,876 / 171,908): the core it loads grew by the change of the core ceiling above
   // chromium 155 -> 155.25 KB, geckoWebkit 172 -> 172.25 KB (2026-12-25, measured 155,042 / 172,075): the core it loads grew by the change of the core ceiling above
   // chromium 155.25 -> 155.75 KB, geckoWebkit 172.25 -> 172.75 KB (2026-12-25, measured 155,634 / 172,667): the core again
-  const LOADER_APP = { start: 8.1 * KB, chromium: 155.75 * KB, geckoWebkit: 172.75 * KB };
+  // chromium 155.75 -> 156.25 KB, geckoWebkit 172.75 -> 173.25 KB (2026-12-26, measured 155,962 / 172,995): the core again
+  const LOADER_APP = { start: 8.1 * KB, chromium: 156.25 * KB, geckoWebkit: 173.25 * KB };
   const bundlesDoc = readFileSync(join(root, 'docs/BUNDLES.md'), 'utf8');
   for (const d of budgetDrift(bundlesDoc, LIMITS, PLUGIN_LIMITS, LOADER_APP)) problems.push(`G-bundle: docs/BUNDLES.md does not state the enforced ceiling ${d}`);
   if (!budgetDrift(bundlesDoc.replace(/gzip level 9: core [0-9.]+ KB/, 'gzip level 9: core 1 KB'), LIMITS, PLUGIN_LIMITS, LOADER_APP).length) problems.push('G-bundle: the ceiling check of docs/BUNDLES.md failed its control (a changed gzip ceiling of the core passed)');

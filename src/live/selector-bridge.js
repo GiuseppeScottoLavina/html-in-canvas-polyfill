@@ -7,7 +7,7 @@ import { BUS } from '../contracts/events.js';
 import { isLayerElement, nativeDom } from './drawables.js';
 import { currentEngine } from '../util/engine.js';
 import { isOwnedSheet, markOwnedSheet } from './geometry-sheet.js';
-import { compoundSpec, hasScope, padReplacement, replaceScope, rewriteSelectorForCanvas, scopeOf } from '../util/selector-rewrite.js';
+import { ATTR_NAME, compoundSpec, hasScope, padReplacement, replaceScope, rewriteSelectorForCanvas, scopeOf } from '../util/selector-rewrite.js';
 
 /** @typedef {import('../contracts/types.js').CanvasRecord} CanvasRecord */
 /** @typedef {import('../contracts/types.js').HicEnv} HicEnv */
@@ -132,7 +132,6 @@ const OWN_ATTRS = new Set(['data-hic-canvas', 'aria-owns']);
  * A rebuild reads every rule of the page: 45 ms for 2,900 rules in Safari on an iPad Pro.
  */
 const QUIET_ATTRS = new Set(['style', 'width', 'height', 'framecap', 'livefirst']);
-const ATTR_NAME = /\[\s*(?:[^\s\]=|]*\|(?!=))?([\w-]+)/g;
 
 /** @param {Node} a @param {Node} b @returns {number} document order comparator */
 const byDocumentOrder = (a, b) => (a === b ? 0 : (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1));
@@ -155,7 +154,8 @@ export function installSelectorBridge(env, ledger) {
   let epoch = 0;
   /** @type {Map<string, string[]>} */
   const cache = new Map();
-  const mounted = () => env.registry.all().filter((r) => r.layer?.isMounted());
+  // asked by every wrapped query, the :has() watch included (dozens in a frame that mounts a canvas): not sorted
+  const mounted = () => env.registry.all(false).filter((r) => r.layer?.isMounted());
   const platformMatches = /** @type {Function} */ (/** @type {any} */ (env.window).Element.prototype.matches);
   const mirror = mode === 'css' || mode === 'both' ? createMirror(env, mounted, (el, selector) => Reflect.apply(platformMatches, el, [selector])) : null;
   const watcher = watchCanvases(env, mounted, (names, canvases) => {

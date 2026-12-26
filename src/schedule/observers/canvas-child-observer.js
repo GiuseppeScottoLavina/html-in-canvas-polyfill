@@ -41,7 +41,7 @@ export function observeChildCanvases(env, ledger) {
   function resolve(canvas) {
     for (let node = parentOf.call(canvas); node && node.nodeType === 1; node = parentOf.call(node)) {
       if (/** @type {Element} */ (node).localName !== MARK.LAYER_TAG) continue;
-      const record = env.registry.all().find((r) => r.layer?.element === node && r.state === 'active');
+      const record = env.registry.all(false).find((r) => r.layer?.element === node && r.state === 'active');
       const drawable = record?.layer?.nearestDrawable(canvas);
       return record && drawable ? { record, drawable } : null;
     }

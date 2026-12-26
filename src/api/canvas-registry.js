@@ -374,9 +374,9 @@ export function createCanvasRegistry(env, createLiveLayer) {
 
   return {
     get: (canvas) => records.get(canvas),
-    all() {
+    all(ordered = true) {
       const live = [...records.values()].filter((r) => r.state !== 'disposed');
-      return live.sort((a, b) => shadowIncludingOrder(a.canvas, b.canvas));
+      return ordered ? live.sort((a, b) => shadowIncludingOrder(a.canvas, b.canvas)) : live;
     },
     ownerOfDrawable(el) {
       for (let node = /** @type {Node} */ (el); ;) {

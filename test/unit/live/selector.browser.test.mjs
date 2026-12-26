@@ -62,7 +62,10 @@ test('the css mirror styles relocated children like the canvas ancestors would, 
     .chart.b .y { color: rgb(7, 7, 7); }
     @media (min-width: 1px) { canvas .y { background-color: rgb(10, 20, 30); } }
     @media print { canvas .y { background-color: rgb(1, 1, 1); } }
-    canvas.other .x { color: rgb(200, 0, 0); }`;
+    canvas.other .x { color: rgb(200, 0, 0); }
+    canvas .y { outline-color: rgb(200, 0, 0); }
+    body .y { outline-color: rgb(1, 1, 1); }
+    .y.y { outline-color: rgb(0, 128, 0); }`;
   document.head.append(style);
   t.cleanup(() => style.remove());
   const r = s.managed(canvas);
@@ -75,8 +78,9 @@ test('the css mirror styles relocated children like the canvas ancestors would, 
   assert.equal(getComputedStyle(p).color, 'rgb(1, 2, 3)', 'mirrored rule beats the plain .x rule by specificity');
   assert.equal(getComputedStyle(q).color, 'rgb(4, 5, 6)');
   assert.equal(getComputedStyle(q).backgroundColor, 'rgb(10, 20, 30)', 'media wrapper kept');
+  assert.equal(getComputedStyle(q).outlineColor, 'rgb(0, 128, 0)', '`canvas .y` (0,1,1) loses to `.y.y` (0,2,0), as it does without the polyfill');
   const css = buildMirroredCss([style.sheet], canvas, 'hic-layer[data-hic-layer="9"]');
-  assert.ok(/@media print\s*\{hic-layer\[data-hic-layer="9"\] \.y/.test(css), `media rules keep their wrapper: ${css}`);
+  assert.ok(/@media print\s*\{:where\(hic-layer\[data-hic-layer="9"\]\):not\(hic-pad\) \.y/.test(css), `media rules keep their wrapper: ${css}`);
 });
 
 test('mirrored rules follow canvas attribute changes and stylesheet damage', async (t) => {

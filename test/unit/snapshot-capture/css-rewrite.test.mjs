@@ -85,18 +85,21 @@ test('unclonable selectors: :visited and scrollbar pseudo-elements are dropped, 
 
 test('a compound that names the canvas is replaced by the clone root with the same specificity; the subject is left alone', () => {
   const canvas = { matches: (/** @type {string} */ c) => c === 'canvas' || c === 'canvas.chart' || c === '.chart' || c === '#c' };
-  assert.equal(rewriteCanvasSelectors('canvas > .a{x:y}', canvas), '[data-hic-root]:not(hic-pad) > .a{x:y}');
+  assert.equal(rewriteCanvasSelectors('canvas > .a{x:y}', canvas), ':where([data-hic-root]):not(hic-pad) > .a{x:y}');
   assert.equal(rewriteCanvasSelectors('canvas.chart .a{x:y}', canvas), '[data-hic-root]:not(hic-pad) .a{x:y}');
-  assert.equal(rewriteCanvasSelectors('#c .a, .chart > .b{x:y}', canvas), '[data-hic-root]:not(#hic-pad) .a, [data-hic-root] > .b{x:y}');
+  assert.equal(rewriteCanvasSelectors('#c .a, .chart > .b{x:y}', canvas), ':where([data-hic-root]):not(#hic-pad) .a, [data-hic-root] > .b{x:y}');
   assert.equal(rewriteCanvasSelectors('.canvas, #canvas, canvas-x, canvas{x:y}', canvas), '.canvas, #canvas, canvas-x, canvas{x:y}');
+  const names = new Set();
+  rewriteCanvasSelectors('canvas[data-Mode=b] .a, .b[title] .c, [lang] canvas, .d[hidden]{x:y}', canvas, names);
+  assert.deepEqual([...names], ['data-mode', 'title', 'lang'], 'the attributes tested where the canvas can be: not those of the subject');
 });
 
 test(':scope in the clone: the root outside @scope, the scoping root inside; never the canvas by itself', () => {
   const canvas = { matches: (/** @type {string} */ c) => [':scope', 'canvas', '.chart', ':is(.chart)', ':is(:is(.card) > .chart)'].includes(c) }; // `:scope`: any element matches it when asked about itself
   const root = (/** @type {string} */ css) => rewriteCanvasSelectors(rewriteRootSelectors(css), canvas);
   assert.equal(root(':scope > .a{x:y}'), '.hic-root > .a{x:y}');
-  assert.equal(root(':scope.dark canvas > .a{:scope &{x:y}}'), '.hic-root.dark [data-hic-root]:not(hic-pad) > .a{.hic-root &{x:y}}');
-  assert.equal(root('@scope (.card){:scope > .a{x:y}:scope > canvas > .a{x:y}}'), '@scope (.card){:scope > .a{x:y}:scope > [data-hic-root]:not(hic-pad) > .a{x:y}}');
+  assert.equal(root(':scope.dark canvas > .a{:scope &{x:y}}'), '.hic-root.dark :where([data-hic-root]):not(hic-pad) > .a{.hic-root &{x:y}}');
+  assert.equal(root('@scope (.card){:scope > .a{x:y}:scope > canvas > .a{x:y}}'), '@scope (.card){:scope > .a{x:y}:scope > :where([data-hic-root]):not(hic-pad) > .a{x:y}}');
   assert.equal(root('@scope (.chart) to (.b){:scope > .a{x:y}}'), '@scope (.chart) to (.b){[data-hic-root] > .a{x:y}}', 'the scoping root is the canvas');
   assert.equal(root('@scope (.card){@scope (:scope > .chart){:scope > .a{x:y}}}'), '@scope (.card){@scope (:scope > .chart){[data-hic-root] > .a{x:y}}}');
   assert.equal(root('@scope{:scope > .a{x:y}}'), '@scope{:scope > .a{x:y}}');

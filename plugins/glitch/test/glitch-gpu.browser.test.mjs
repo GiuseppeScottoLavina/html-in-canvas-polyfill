@@ -123,7 +123,7 @@ gpuTest('the action demo through the effect handle: the scripted bursts play, ev
   assert.ok(r.frames >= 160 && r.frames <= 200, `the demo lasts about 3 s: ${r.frames} frames at 60 Hz`);
   assert.ok(r.maxChanged > 300 && r.worst !== null && r.checked >= 30 && r.worst.wrong <= 5, `worst ${r.worst?.wrong} px wrong over ${r.checked} frames`);
   assert.ok(changedPixels(r.last, r.first) <= 5, 'the frame that resolves it is the page at rest');
-});
+}, { timeout: 15000 }); // the demo alone lasts over 4 s
 
 gpuTest('GPU time of the pass at 2200x1240 (1100x620 CSS px, DPR 2), 240 burst frames with every layer on; the template pass as baseline', async () => {
   const base = await measurePassGpuTime(template, { offset: 24 });

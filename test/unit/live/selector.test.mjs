@@ -12,14 +12,17 @@ const canvas = {
     return known.has(compound);
   },
 };
-const L = 'hic-layer[data-hic-layer="3"]';
+const L = 'hic-layer[data-hic-layer="3"]'; // (0,1,1)
+const W = `:where(${L})`; // (0,0,0): where the original has less than L
+const C = `${W}:not(hic-pad)`; // `canvas` (0,0,1)
+const K = `${W}:not(.hic-pad)`; // one class or attribute (0,1,0)
 const rw = (sel) => rewriteSelectorForCanvas(sel, canvas, L);
 
 test('descendant and child combinators after the canvas compound are rewritten', () => {
-  assert.equal(rw('canvas .x'), `${L} .x`);
-  assert.equal(rw('#app > .x'), `${L}:not(#hic-pad) > .x`);
-  assert.equal(rw('.stack canvas > .x'), `.stack ${L} > .x`);
-  assert.equal(rw('.stack>canvas>.x'), `.stack > ${L} > .x`);
+  assert.equal(rw('canvas .x'), `${C} .x`);
+  assert.equal(rw('#app > .x'), `${W}:not(#hic-pad) > .x`);
+  assert.equal(rw('.stack canvas > .x'), `.stack ${C} > .x`);
+  assert.equal(rw('.stack>canvas>.x'), `.stack > ${C} > .x`);
 });
 
 test('the subject compound and sibling combinators are never rewritten', () => {
@@ -31,23 +34,22 @@ test('the subject compound and sibling combinators are never rewritten', () => {
 });
 
 test('selector lists: only the matching parts change', () => {
-  assert.equal(rw('.a .b, canvas .x, p > span'), `.a .b, ${L} .x, p > span`);
+  assert.equal(rw('.a .b, canvas .x, p > span'), `.a .b, ${C} .x, p > span`);
   assert.equal(rw('.a .b, p > span'), null);
 });
 
-test('specificity is preserved by padding (never below the layer base)', () => {
+test('specificity is that of the original compound, more or less than that of the layer', () => {
   assert.equal(rw('canvas.chart .x'), `${L} .x`, '(0,1,1) equals the base');
   assert.equal(rw('canvas#app.chart .x'), `${L}:not(#hic-pad) .x`, '(1,1,1): one id unit');
-  assert.equal(rw('.chart.big .x'), `${L}:not(.hic-pad) .x`, '(0,2,0): one class unit');
-  assert.equal(padReplacement(L, 'canvas'), L);
+  assert.equal(rw('.chart.big .x'), `${K}:not(.hic-pad) .x`, '(0,2,0): no type unit');
+  assert.equal(padReplacement(L, 'canvas'), C);
   assert.equal(padReplacement(L, 'canvas.chart[data-x]'), `${L}:not(.hic-pad)`);
-  assert.equal(padReplacement(L, '.chart.big[data-x]'), `${L}:not(.hic-pad):not(.hic-pad)`);
-  assert.equal(padReplacement(L, '#app'), `${L}:not(#hic-pad)`);
-  assert.equal(padReplacement(L, '*'), L, 'never below the base');
+  assert.equal(padReplacement(L, '.chart.big[data-x]'), `${K}:not(.hic-pad):not(.hic-pad)`);
+  assert.equal(padReplacement(L, '#app'), `${W}:not(#hic-pad)`);
+  assert.equal(padReplacement(L, '*'), W);
   assert.equal(padReplacement('[data-hic-root]', 'canvas.chart'), '[data-hic-root]:not(hic-pad)');
-  // the padded replacement really ties the original: (id, class, type) of both sides are equal
-  const padded = padReplacement(L, 'canvas#app.chart[data-x]');
-  assert.deepEqual(compoundSpec(padded), compoundSpec('canvas#app.chart[data-x]'));
+  // the replacement really ties the original: (id, class, type) of both sides are equal
+  for (const sel of ['canvas', '*', '#app', '.chart', '.chart.big', 'canvas.chart', 'canvas#app.chart[data-x]']) for (const by of [L, '[data-hic-root]']) assert.deepEqual(compoundSpec(padReplacement(by, sel)), compoundSpec(sel), `${by} for ${sel}`);
 });
 
 test('compound specificity: ids, classes, attributes, pseudos, :is/:not/:where, nth-child of', () => {
@@ -65,15 +67,15 @@ test('compound specificity: ids, classes, attributes, pseudos, :is/:not/:where, 
 });
 
 test('parser respects strings, parentheses, brackets, escapes and odd spacing', () => {
-  assert.equal(rw('[data-x="a, b"] .x'), `${L} .x`, 'comma inside a string does not split the list');
+  assert.equal(rw('[data-x="a, b"] .x'), `${K} .x`, 'comma inside a string does not split the list');
   assert.equal(rw('canvas:not(.a, .b) .x'), null, 'compound is not a known canvas compound');
-  assert.equal(rw(':is(canvas, .zzz) .x'), `${L} .x`);
-  assert.equal(rw('canvas\n  >\n  .x'), `${L} > .x`);
-  assert.equal(rw('canvas  .x   .y'), `${L} .x .y`);
+  assert.equal(rw(':is(canvas, .zzz) .x'), `${K} .x`);
+  assert.equal(rw('canvas\n  >\n  .x'), `${C} > .x`);
+  assert.equal(rw('canvas  .x   .y'), `${C} .x .y`);
   assert.equal(rw('> .x'), null, 'leading combinator (nesting) is left alone');
   assert.equal(rw('canvas::before .x'), null, 'a pseudo-element compound never matches');
   assert.equal(rw(''), null);
-  assert.equal(rw('.a\\:b canvas .x'), `.a\\:b ${L} .x`, 'escaped colon stays in its compound');
+  assert.equal(rw('.a\\:b canvas .x'), `.a\\:b ${C} .x`, 'escaped colon stays in its compound');
 });
 
 test('correctionTransform: translate(-e) matrix(M) and matrix3d with the perspective row kept', () => {
@@ -99,8 +101,8 @@ test('structuralTwins: end-counting pseudo-classes become blind to the live laye
 });
 
 test('several compounds match the canvas: one selector for each, never one that asks for two canvases', () => {
-  assert.equal(rw('* > canvas > .x'), `${L} > canvas > .x, * > ${L} > .x`);
-  assert.equal(rw('.a, canvas .chart .x'), `.a, ${L} .chart .x, canvas ${L} .x`);
+  assert.equal(rw('* > canvas > .x'), `${W} > canvas > .x, * > ${C} > .x`);
+  assert.equal(rw('.a, canvas .chart .x'), `.a, ${C} .chart .x, canvas ${K} .x`);
 });
 
 test(':scope is replaced outside strings and attribute selectors only', () => {

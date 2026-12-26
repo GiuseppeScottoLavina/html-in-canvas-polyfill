@@ -18,11 +18,14 @@ function chain(node) {
  */
 export function shadowIncludingOrder(a, b) {
   if (a === b) return 0;
+  const at = a.compareDocumentPosition(b);
+  // one tree: the browser's answer, without two chains of ancestors per comparison
+  if (!(at & 1)) return at & 4 ? -1 : 1;
   const ca = chain(a);
   const cb = chain(b);
   let i = 0;
   while (i < ca.length && i < cb.length && ca[i] === cb[i]) i++;
-  if (i === 0) return a.compareDocumentPosition(b) & 4 ? -1 : 1;
+  if (i === 0) return at & 4 ? -1 : 1;
   if (i === ca.length) return -1;
   if (i === cb.length) return 1;
   const x = ca[i];

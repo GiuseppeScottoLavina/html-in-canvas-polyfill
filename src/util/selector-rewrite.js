@@ -147,6 +147,9 @@ function listSpec(args) {
 const LEGACY_ELEMENTS = new Set(['before', 'after', 'first-line', 'first-letter']);
 const LIST_PSEUDOS = new Set(['is', 'not', 'has', 'matches', '-webkit-any']);
 
+/** The attribute names in a selector's attribute tests. */
+export const ATTR_NAME = /\[\s*(?:[^\s\]=|]*\|(?!=))?([\w-]+)/g;
+
 /** @param {string} compound @returns {Spec} */
 export function compoundSpec(compound) {
   /** @type {Spec} */
@@ -191,18 +194,17 @@ function pseudoSpec(compound, at, spec) {
 }
 
 /**
- * Pad a replacement compound with :not(#hic-pad) / :not(.hic-pad) / :not(hic-pad) (always true, they only add specificity) until it is at least as specific as `original`.
+ * Give a replacement compound the specificity of `original`: padded with :not(#hic-pad) / :not(.hic-pad) / :not(hic-pad) (always true, they only add specificity) where it has
+ * less, and inside :where() (which has none) first when it has more somewhere: `canvas .x` given as `[data-hic-root] .x` won over a later `.card .x`.
  * @param {string} replacement
  * @param {string} original
  * @returns {string}
  */
 export function padReplacement(replacement, original) {
   const want = compoundSpec(original);
-  const have = compoundSpec(replacement);
-  return replacement
-    + ':not(#hic-pad)'.repeat(Math.max(0, want[0] - have[0]))
-    + ':not(.hic-pad)'.repeat(Math.max(0, want[1] - have[1]))
-    + ':not(hic-pad)'.repeat(Math.max(0, want[2] - have[2]));
+  let have = compoundSpec(replacement);
+  if (have.some((n, i) => n > want[i])) { replacement = `:where(${replacement})`; have = [0, 0, 0]; }
+  return replacement + [':not(#hic-pad)', ':not(.hic-pad)', ':not(hic-pad)'].map((pad, i) => pad.repeat(want[i] - have[i])).join('');
 }
 
 // ---------------------------------------------------------------------------------------------- :scope
@@ -240,7 +242,7 @@ export const scopeOf = (start, outer) => (start ? `:is(${replaceScope(start, out
  * PURE. Split the selector list at top-level commas, each complex selector into compounds at combinators (respect (), [], strings, escapes); replace every compound that sits before a descendant or child combinator
  * and for which canvas.matches(compound) is true by `replacement`.
  * A selector with several such compounds is given once per compound, each time with that one replaced. Returns null when nothing changed. Sibling combinators after the canvas, and the subject compound, are left alone (limitation).
- * SPECIFICITY IS PRESERVED: the replacement compound is padded with `:not(.hic-pad)` per missing class-level unit (and `:not(#hic-pad)` per id unit) so `canvas.chart .x` (0,2,1) keeps outranking `.x` after the rewrite. Pure and unit-tested.
+ * SPECIFICITY IS PRESERVED (padReplacement): `canvas.chart .x` (0,2,1) keeps outranking `.x` after the rewrite, and `canvas .x` (0,1,1) keeps losing to `.card .x`. Pure and unit-tested.
  * @param {string} selector
  * @param {Element} canvas
  * @param {string} replacement

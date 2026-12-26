@@ -176,7 +176,9 @@ export function createCssCollector(env) {
   /** What the canvas-naming selectors were rewritten for: they match `canvas.matches(compound)`, so a class/id/attribute change of the canvas outdates the bundle. @param {HTMLCanvasElement} canvas */
   const canvasIdentity = (canvas) => `${canvas.id}.${canvas.getAttribute('class') ?? ''}.${canvas.getAttribute('lang') ?? ''}.${canvas.getAttribute('dir') ?? ''}`;
   const doc = env.document;
-  /** @type {Map<number, {key: string, bundle: CssBundle}>} one per record, dropped when it is detached or disposed (a bundle holds its inlined fonts and images) */
+  /** The values of the attributes that selectors test on the canvas (its class, id, language and direction are in canvasIdentity). @param {Element} canvas @param {Set<string>} names */
+  const testedValues = (canvas, names) => [...names].map((name) => `|${name}=${JSON.stringify(canvas.getAttribute(name))}`).join('');
+  /** @type {Map<number, {key: string, names: Set<string>, bundle: CssBundle}>} one per record, with the attributes that selectors test on its canvas, dropped when it is detached or disposed (a bundle holds its inlined fonts and images) */
   const cache = new Map();
   /**
    * The rewrites that depend only on the collected text and the viewport, for the last text: a page that opens a dialog or a toast brings a new canvas, whose sheets are those of
@@ -377,7 +379,7 @@ export function createCssCollector(env) {
       const key = [epoch, ready, record.id, windows, canvasIdentity(record.canvas), dark.matches ? 'd' : 'l', reduced.matches ? 'r' : 'n', doc.styleSheets.length, authorAdopted(),
         record.root === doc ? '' : 'shadow', engineCss() ? 'e' : ''].join('|');
       const hit = cache.get(record.id);
-      if (hit && hit.key === key) return hit.bundle;
+      if (hit && hit.key === key && hit.bundle.key === key + testedValues(record.canvas, hit.names)) return hit.bundle;
       /** @type {string[]} */
       const pending = [];
       /** @type {LostRule[]} */
@@ -389,11 +391,13 @@ export function createCssCollector(env) {
       }
       // a `pseudo` of its own per bundle: the interaction tracker keeps its answers by that object, and an answer holds for the canvas it was given for
       const { css: common, has, hasOn, pseudo } = prepare(raw.join('\n'));
-      let css = rewriteCanvasSelectors(common, record.canvas);
+      /** @type {Set<string>} */
+      const names = new Set();
+      let css = rewriteCanvasSelectors(common, record.canvas, names);
       if (record.root !== doc) css = rewriteHostSelectors(css);
       /** @type {CssBundle} */
-      const bundle = { css: BASE_CSS + engineCss() + '\n' + css, key, pseudo: { ...pseudo }, pendingUrls: [...new Set(pending)], has, hasOn, lost: joinLost(lost) };
-      if (record.state !== 'disposed') cache.set(record.id, { key, bundle });
+      const bundle = { css: BASE_CSS + engineCss() + '\n' + css, key: key + testedValues(record.canvas, names), pseudo: { ...pseudo }, pendingUrls: [...new Set(pending)], has, hasOn, lost: joinLost(lost) };
+      if (record.state !== 'disposed') cache.set(record.id, { key, names, bundle });
       return bundle;
     },
     invalidate() { epoch++; },

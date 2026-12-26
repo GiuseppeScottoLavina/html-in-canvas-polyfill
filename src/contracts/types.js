@@ -154,7 +154,7 @@ export {};
 /**
  * @typedef {Object} CanvasRegistryView  Read-only view of managed canvases, given to every module.
  * @property {(canvas: HTMLCanvasElement) => CanvasRecord|undefined} get
- * @property {() => CanvasRecord[]} all  tree order
+ * @property {(ordered?: boolean) => CanvasRecord[]} all  tree order; `false`: as they were found, for a caller that runs in every query or mutation and to which the order means nothing
  * @property {(el: Element) => CanvasRecord|undefined} ownerOfDrawable  record whose LOGICAL subtree contains el (nearest managed canvas)
  * @property {(node: Node) => HTMLCanvasElement|null} logicalCanvasAncestor  nearest canvas in the LOGICAL tree (looks through live layers)
  * @property {(record: CanvasRecord) => () => void} retain  while the returned function was not called (counted), a canvas out of the document keeps its record and its layer however long it stays out
