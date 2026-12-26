@@ -4,6 +4,10 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [1.1.21] - 2026-12-26
+
+The boxes, borders and icons of a picture in Safari stay where the page has them. No API change.
+
 ### Fixed
 
 - Safari: boxes, borders, shadows, icons, images and the edges that cut what overflows are where the page has them in the picture, too. On a screen of density 2 WebKit puts an edge on half a css px in the page, but on a whole one inside an SVG image, so a box was drawn up to half a css px away, larger or smaller, and a border of half a px came out twice as thick (in a list of such rows each one pushed the next ones 1 px down). On three views of a real app at density 2, the px that differ from the page went from 147,292 to 10,266, almost all of them under one kind of underlined link. Where a picture has fewer px than the screen (`maxDpr`), its edges stay on its own px and sharp, as before; the thin borders no longer push what follows. Still up to half a px off: what is under a transform or a zoom, form controls and their text, tables with collapsed borders, boxes that overlap one before them or have a background from a file or a `border-image`, underlines, and text beside inline elements of another kind.
