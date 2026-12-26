@@ -154,7 +154,7 @@ export function spacerHeight(h, display = 'block') {
  * @property {Element[]} scrollers  cloned elements with overflow to scroll (CloneResult.scrollers)
  * @property {HTMLElement|null} cover  CloneResult.cover
  * @property {readonly LostRule[]} lost  CssBundle.lost
- * @property {{runs: import('./webkit-baseline.js').TextRun[], over: Element[]}|null} lines  what the baselines of a WebKit picture are set from (webkit-baseline.js); null elsewhere
+ * @property {{runs: import('./webkit-baseline.js').TextRun[], boxes: import('./webkit-boxes.js').BoxEntry[]}|null} lines  what the baselines of a WebKit picture are set from (webkit-baseline.js); null elsewhere
  * @property {Map<string, number>} lostSets  the sets of values written so far (fillLost): declarations -> the token of data-hic-lost
  */
 
@@ -343,7 +343,7 @@ function cloneElement(ctx, src, known) {
   if (ctx.req.scroll?.el === src && ctx.req.scroll.shape === 'cover') { appendInlineStyle(clone, `background:${ctx.req.scroll.fills?.[0]}!important`); ctx.cover = /** @type {HTMLElement} */ (clone); }
   if (ctx.animated?.has(src)) freezeAnimations(src, /** @type {HTMLElement} */ (clone));
   ctx.tokens.add(clone);
-  if (ctx.lines && /^(absolute|fixed|sticky)$/.test(cs.position) && !(Number(cs.zIndex) > 0)) ctx.lines.over.push(src);
+  if (ctx.lines && (ln === 'svg' || src.namespaceURI !== 'http://www.w3.org/2000/svg')) ctx.lines.boxes.push({ src, clone, cs, shift: ctx.shift, shiftX: ctx.shiftX });
   if (!replaced && !LEAF_TAGS.has(ln)) cloneChildren(ctx, src, clone, cs);
   maybeScroll(ctx, src, clone, cs);
   return clone;
@@ -891,8 +891,8 @@ export function cloneDrawable(env, req, doc, fold = false, trunc = false, wrapSe
   };
   ctx.selection = pageSelectionIn(ctx, el, size, wrapSelection);
   // only where the picture rounds a baseline to another grid than the page (webkit-baseline.js)
-  const align = currentEngine().engine === 'webkit' && win.devicePixelRatio !== 1 ? engineSkins()?.alignBaselines : undefined;
-  if (align) ctx.lines = { runs: [], over: [] };
+  const align = currentEngine().engine === 'webkit' && win.devicePixelRatio !== 1 ? engineSkins()?.alignPicture : undefined;
+  if (align) ctx.lines = { runs: [], boxes: [] };
   if (req.scroll?.hide.length || req.scroll?.shape === 'backdrop' || req.scroll?.shape === 'cover') ctx.scroll.rules.push('[data-hic-hide] *{visibility:hidden!important}');
   // the scroll compositor's classic-bar tiles: the track without its thumb, or the thumb alone on a transparent backdrop
   if (req.scroll?.bars === 'track') ctx.scroll.rules.push('[data-hic-bar=thumb]{visibility:hidden!important}');
@@ -975,8 +975,8 @@ export function cloneDrawable(env, req, doc, fold = false, trunc = false, wrapSe
   const dParent = el.parentElement;
   ctx.nodes += dParent ? appendWithStubs(doc, parent, el, dClone, dParent, mark) : (parent.appendChild(dClone), 0);
 
-  if (align && ctx.lines?.runs.length) {
-    const rule = align({ ...ctx.lines, drawable: el, height: size.height, top: ink.top, raster: req.scale, doc, win, css: context.css ?? '', read: { parseRules, skipParens, splitCompounds, splitSelectorList } });
+  if (align && ctx.lines) {
+    const rule = align({ ...ctx.lines, drawable: el, width: size.width, height: size.height, top: ink.top, left: ink.left, held: req.scroll?.el ?? null, raster: req.scale, doc, win, css: context.css ?? '', read: { parseRules, skipParens, splitCompounds, splitSelectorList } });
     if (rule) ctx.scroll.rules.push(rule);
   }
   const uses = addUseTargets(live, root, req.resources, (u) => ctx.tokens.add(u));

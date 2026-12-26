@@ -288,7 +288,8 @@ if (!docsOnly) {
   // 19700 -> 19710 (2026-12-25, measured 19,704, +7, a fix, by the maintainer's rule): one frame of a paused effect host whose source changed size, the new name of anchors-visible
   // 19710 -> 19725 (2026-12-26, measured 19,716, +12, a fix, by the maintainer's rule): attributes of the canvas itself, the canvas that grows while its host is paused
   // 19725 -> 20000 (2026-12-26, measured 19,995, +279, a fix, by the maintainer's rule): the text of a Safari picture on the page's baselines (webkit-baseline.js, engines bundle)
-  if (total > 20000) problems.push(`G-size: core is ${total} code lines (> 20000)`);
+  // 20000 -> 20400 (2026-12-26, measured 20,392, +397, a fix, by the maintainer's rule): the boxes and icons of a Safari picture on the page's device px (webkit-boxes.js, webkit-grid.js, engines bundle)
+  if (total > 20400) problems.push(`G-size: core is ${total} code lines (> 20400)`);
   console.log(`checked ${files.length} files, ${total} code lines (comments and blanks not counted)`);
 
   // G-plugins: every folder of plugins/ (the template included, the shared test kit excluded) satisfies the folder contract of plugins/README.md

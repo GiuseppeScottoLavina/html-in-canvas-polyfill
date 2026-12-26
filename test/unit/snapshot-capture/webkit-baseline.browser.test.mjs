@@ -1,40 +1,16 @@
 // The text of a WebKit picture on the page's baselines (src/snapshot/capture/webkit-baseline.js). What is moved, and how, is decided from the layout alone, so those tests run in
 // every engine with a window that says DPR 2; the last test reads the picture's pixels, on WebKit at a real DPR above 1 (skipped elsewhere).
-import { test, assert, fixture } from '/test/unit/lib/t.js';
-import { alignBaselines, baselineError, onLayoutGrid } from '/src/snapshot/capture/webkit-baseline.js';
-import { parseRules, skipParens, splitSelectorList } from '/src/snapshot/capture/css-rewrite.js';
-import { splitCompounds } from '/src/snapshot/capture/css-shake.js';
-import { measuringContext } from '/src/snapshot/capture/caret-overlay.js';
+import { test, assert } from '/test/unit/lib/t.js';
+import { baselineError } from '/src/snapshot/capture/webkit-baseline.js';
+import { onLayoutGrid } from '/src/snapshot/capture/webkit-grid.js';
 import { currentEngine } from '/src/util/engine.js';
 import { inst, sleep } from '../api-core/_real.mjs';
+import { align as alignCopy } from './_align.mjs';
 
-const win = /** @type {any} */ ({ document, devicePixelRatio: 2, getComputedStyle: (/** @type {Element} */ e, /** @type {string} */ p) => getComputedStyle(e, p) });
-const FONT = 'font:16px/20px Arial;';
-// the other engines keep the proportion of a text's ascent and descent in the font's box, not in the em box as WebKit does
-if (currentEngine().engine !== 'webkit') {
-  const metrics = /** @type {CanvasRenderingContext2D} */ (measuringContext(document));
-  const measure = metrics.measureText.bind(metrics);
-  metrics.measureText = (text) => { const m = measure(text); return /** @type {any} */ ({ emHeightAscent: Math.round(m.fontBoundingBoxAscent), emHeightDescent: Math.round(m.fontBoundingBoxDescent) }); };
-}
-
-/**
- * Align a plain copy of `html` and say what became of it.
- * @param {string} html @param {{css?: string, over?: string, at?: number}} [o]  `at`: px above the content
- */
-function align(html, o = {}) {
-  const host = fixture(`<style>${o.css ?? ''}</style><div id="dr" style="position:relative;${FONT}width:300px;padding-top:${o.at ?? 0}px">${html}</div>`);
-  const drawable = /** @type {HTMLElement} */ (host.querySelector('#dr'));
-  const doc = document.implementation.createHTMLDocument('');
-  const root = doc.body.appendChild(doc.importNode(drawable, true));
-  /** @type {any[]} */
-  const runs = [];
-  const live = document.createTreeWalker(drawable, NodeFilter.SHOW_TEXT), copy = doc.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-  for (let n = live.nextNode(), c = copy.nextNode(); n && c; n = live.nextNode(), c = copy.nextNode()) {
-    if (/\S/.test(/** @type {Text} */ (n).data)) runs.push({ node: n, src: n.parentElement, cs: getComputedStyle(/** @type {Element} */ (n.parentElement)), text: c, shift: 0 });
-  }
-  const before = root.innerHTML;
-  const used = alignBaselines({ runs, over: o.over ? [...drawable.querySelectorAll(o.over)] : [], drawable, height: drawable.getBoundingClientRect().height, top: 0, raster: 2, doc, win, css: o.css ?? '', read: { parseRules, skipParens, splitCompounds, splitSelectorList } });
-  return { root, used, same: root.innerHTML === before, $: (/** @type {string} */ s) => /** @type {HTMLElement} */ (root.querySelector(s)), baseOf: (/** @type {string} */ s) => baseline(/** @type {HTMLElement} */ (drawable.querySelector(s)), drawable) };
+/** Align a plain copy of `html` and say what became of its text. @param {string} html @param {{css?: string, at?: number}} [o]  `at`: px above the content */
+function align(html, o) {
+  const r = alignCopy(html, o);
+  return { ...r, used: r.css.includes('hic-t'), baseOf: (/** @type {string} */ s) => baseline(r.live(s), r.drawable) };
 }
 
 /** The laid-out baseline of the first line of `el`, from a box that sits on it. @param {HTMLElement} el @param {Element} from */
@@ -65,8 +41,9 @@ test('a block that paints nothing is moved itself, by what its baseline is off, 
   assert.equal(align(html, { at }).root.innerHTML, html, `on the same grid already: untouched (${at})`);
 });
 
-test('a painted box keeps its place: its text alone is moved', () => {
-  const html = '<div style="background:rgb(1,2,3);padding:4.25px 0 0">5 kg</div>';
+test('a box that paints itself keeps its place: its text alone is moved', () => {
+  // (a background from a file: the layer of webkit-boxes.js does not paint it)
+  const html = '<div style="background:url(data:,);padding:4.25px 0 0">5 kg</div>';
   const at = [0, 0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 0.875].find((a) => { const r = align(html, { at: a }); return baselineError(r.baseOf('div'), 2) !== 0 && baselineError(a, 2) !== baselineError(r.baseOf('div'), 2); });
   assert.ok(at !== undefined);
   const r = align(html, { at });
@@ -113,9 +90,10 @@ test('left as they are: under a transform, under a positioned box, an inline box
   assert.ok(!align(p, { at }).same, 'control');
   assert.ok(align(`<div style="transform:translateY(0.3px)">${p}</div>`, { at }).same);
   assert.ok(!align(`<div style="transform:translateY(0)">${p}</div>`, { at }).same, 'a transform that does nothing');
-  assert.ok(align(`<div class="head" style="position:absolute;top:0;left:0;width:50px;height:50px"></div>${p}`, { at, over: '.head' }).same);
-  assert.ok(!align(`${p}<div class="head" style="position:absolute;top:0;left:0;width:50px;height:50px"></div>`, { at, over: '.head' }).same, 'one that follows covers it anyway');
-  assert.ok(align('<p style="margin:0">Dry <img width="4" height="4"> mix</p>', { at }).same);
+  assert.ok(align(`<div class="head" style="position:absolute;top:0;left:0;width:50px;height:50px"></div>${p}`, { at }).same);
+  assert.ok(!align(`${p}<div class="head" style="position:absolute;top:0;left:0;width:50px;height:50px"></div>`, { at }).same, 'one that follows covers it anyway');
+  const mixed = align('<p style="margin:0">Dry <img width="4" height="4"> mix</p>', { at });
+  assert.ok(!mixed.used && !lift(mixed.$('p')), 'the image is moved by itself, the text is not');
 });
 
 const onWebKit = currentEngine().engine === 'webkit' && devicePixelRatio !== 1 ? test : test.skip;
