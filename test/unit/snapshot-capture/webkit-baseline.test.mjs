@@ -3,7 +3,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { parseRules, skipParens, splitSelectorList } from '../../../src/snapshot/capture/css-rewrite.js';
 import { splitCompounds } from '../../../src/snapshot/capture/css-shake.js';
-import { baselineError, countingAnchors, onLayoutGrid, shiftStyle } from '../../../src/snapshot/capture/webkit-baseline.js';
+import { baselineError, countingAnchors, shiftStyle } from '../../../src/snapshot/capture/webkit-baseline.js';
+import { onLayoutGrid } from '../../../src/snapshot/capture/webkit-grid.js';
 
 test('baselineError: the picture rounds to a css px, the page to a device px (WebKit 27, DPR 2 and 3, measured)', () => {
   // [baseline, DPR 2, DPR 3]

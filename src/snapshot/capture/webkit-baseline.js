@@ -15,6 +15,8 @@
 
 import { measuringContext } from './caret-overlay.js';
 import { appendInlineStyle, setInlineStyle } from './inline-style.js';
+import { alignBoxes } from './webkit-boxes.js';
+import { onLayoutGrid, plain, round } from './webkit-grid.js';
 
 /**
  * @typedef {Object} TextRun  a text node of the clone
@@ -28,11 +30,14 @@ import { appendInlineStyle, setInlineStyle } from './inline-style.js';
 /**
  * @typedef {Object} BaselineRequest
  * @property {TextRun[]} runs
- * @property {Element[]} over  absolute, fixed and sticky elements of the drawable without a positive z-index
  * @property {Element} drawable
- * @property {number} height  border-box height of the drawable, css px
+ * @property {number} width  border-box width of the drawable, css px
+ * @property {number} height
  * @property {number} top  css px from the top of the frame to the drawable
+ * @property {number} left  css px from the left of the frame to the drawable
  * @property {number} raster  px of the picture per css px
+ * @property {import('./webkit-boxes.js').BoxEntry[]} boxes  the elements of the clone in tree order
+ * @property {Element|null} held  a scroller whose own box the compositor paints
  * @property {Document} doc  the clone's document
  * @property {Window} win
  * @property {string} css  the sheet of the clone
@@ -63,7 +68,6 @@ const REPLACED = /^(img|svg|canvas|video|picture|object|iframe|embed|input|selec
 const MAX_LINES = 24;
 
 const n = (/** @type {string} */ v) => Number.parseFloat(v) || 0;
-const round = (/** @type {number} */ v, /** @type {number} */ grid) => Math.floor(v * grid + 0.5) / grid;
 
 /**
  * PURE. How much lower than the page the picture paints a line.
@@ -83,9 +87,6 @@ export function shiftStyle(error, raster) {
   const px = error * raster;
   return `translate:0 ${-error}px!important;${Math.abs(px - Math.round(px)) > 1e-3 ? 'rotate:.001deg!important;' : ''}`;
 }
-
-/** PURE. A baseline measured from client rects, on the engine's grid (LayoutUnits of 1/64 px, truncated; the rects are floats). @param {number} v @returns {number} */
-export const onLayoutGrid = (v) => Math.floor(v * 64 + 0.03) / 64;
 
 const COUNTS = /:(?:nth-|(?:first|last|only)-(?:child|of-type))|[+~](?!=)/i;
 const COUNTING_PSEUDO = /:(?:first|last|only)-(?:child|of-type)|:nth-[a-z-]+\((?:[^()]|\([^()]*\))*\)/gi;
@@ -171,12 +172,6 @@ function paints(cs) {
   return n(cs.borderTopWidth) + n(cs.borderBottomWidth) + n(cs.borderLeftWidth) + n(cs.borderRightWidth) > 0;
 }
 
-/** @param {CSSStyleDeclaration} cs @returns {boolean} are its lines painted where the layout puts them? */
-function plain(cs) {
-  return (cs.transform === 'none' || cs.transform === 'matrix(1, 0, 0, 1, 0, 0)') && (cs.translate || 'none') === 'none' && (cs.rotate || 'none') === 'none'
-    && (cs.scale || 'none') === 'none' && (n(cs.zoom) || 1) === 1 && cs.writingMode === 'horizontal-tb';
-}
-
 /**
  * Where the lines of a text break (offsets into it), one entry per line after the first; null when they cannot be told.
  * @param {Range} range @param {Text} node @param {number[]} tops  the lines' tops, client px @param {boolean} hyphens  may the engine hyphenate? @returns {number[]|null}
@@ -210,18 +205,19 @@ function lineBreaks(range, node, tops, hyphens) {
 }
 
 /**
- * Move the text of a finished clone onto the page's baselines. Reads the live layout only, writes the clone only.
+ * Move the boxes, the icons and the text of a finished clone to where the page paints them. Reads the live layout only, writes the clone only.
  * @param {BaselineRequest} req
- * @returns {boolean} was BASELINE_RULE's element used?
+ * @returns {string} the rules the clone needs for it
  */
-export function alignBaselines(req) {
+export function alignPicture(req) {
   const { win, drawable, doc } = req;
   const dpr = win.devicePixelRatio;
   const box = drawable.getBoundingClientRect();
   const metrics = measuringContext(win.document);
   const k = box.height / req.height;
-  if (!metrics || !(k > 0) || !plainMatrix(win.getComputedStyle(drawable).transform)) return false;
+  if (!metrics || !(k > 0) || !plainMatrix(win.getComputedStyle(drawable).transform)) return '';
   const scale = Math.abs(k - 1) < 1e-4 ? 1 : k;
+  const wide = box.width / req.width;
   const range = win.document.createRange();
   /** @type {Map<string, number>} the share of the text's height that is below its baseline */
   const below = new Map();
@@ -244,13 +240,12 @@ export function alignBaselines(req) {
   };
   /** @type {Map<Element, boolean>} */
   const seen = new Map();
-  /** @param {Element} el @returns {boolean} no transform, zoom or vertical text from it up to the drawable */
+  /** @param {Element} el @returns {boolean} horizontal text the page lays out, from it up to the drawable */
   const reachable = (el) => {
-    if (el === drawable) return !FOREIGN.test(el.localName) && win.getComputedStyle(el).writingMode === 'horizontal-tb';
     let ok = seen.get(el);
     if (ok === undefined) {
-      const up = /** @type {any} */ (el).assignedSlot ?? el.parentElement ?? /** @type {any} */ (el.parentNode)?.host;
-      seen.set(el, (ok = !!up && !FOREIGN.test(el.localName) && plain(win.getComputedStyle(el)) && reachable(up)));
+      const up = el === drawable ? null : /** @type {any} */ (el).assignedSlot ?? el.parentElement ?? /** @type {any} */ (el.parentNode)?.host;
+      seen.set(el, (ok = !FOREIGN.test(el.localName) && win.getComputedStyle(el).writingMode === 'horizontal-tb' && (el === drawable || (!!up && reachable(up)))));
     }
     return ok;
   };
@@ -280,15 +275,6 @@ export function alignBaselines(req) {
     else blocks.set(el, { cs, clone: clone?.localName === el.localName ? clone : null, runs: [{ run, errors }] });
   }
 
-  /** @type {{el: Element, r: DOMRect}[]|null} */
-  let over = null;
-  /** Would text painted with the positioned boxes come out over one that covers it? */
-  const covered = (/** @type {Element} */ el) => {
-    over ??= req.over.map((e) => ({ el: e, r: e.getBoundingClientRect() }));
-    if (!over.length) return false;
-    const r = el.getBoundingClientRect();
-    return over.some((o) => o.r.left < r.right && o.r.right > r.left && o.r.top < r.bottom && o.r.bottom > r.top && !o.el.contains(el) && !!(o.el.compareDocumentPosition(el) & 4));
-  };
   /** @type {string|null|undefined} the anchors as one selector ('': none) */
   let anchors;
   /** May an element be added among the children of `parent` (a clone in its place) without a selector that counts siblings seeing it? */
@@ -301,6 +287,9 @@ export function alignBaselines(req) {
     } catch { return false; }
     return true;
   };
+  const boxes = alignBoxes({ req, scale: { x: Math.abs(wide - 1) < 1e-4 || !(wide > 0) ? 1 : wide, y: scale }, box, mayAdd });
+  /** does the block paint something that would move with its text? */
+  const painted = (/** @type {Element} */ el, /** @type {CSSStyleDeclaration} */ cs) => !boxes.bare.has(el) && paints(cs);
   let used = false;
   /** an element of the polyfill whose content is painted `error` higher */
   const element = (/** @type {number} */ error, more = '') => {
@@ -338,7 +327,7 @@ export function alignBaselines(req) {
   };
 
   for (const [el, { cs, clone, runs }] of blocks) {
-    if (runs.every((m) => m.errors.every((e) => e === 0)) || !reachable(el) || covered(el)) continue;
+    if (runs.every((m) => m.errors.every((e) => e === 0)) || !boxes.still(el) || !reachable(el) || boxes.under(el)) continue;
     if (ITEMS.test(cs.display)) {
       for (const m of runs) if (m.run.src === el && m.errors.some((e) => e !== 0)) wrap(m, cs);
       continue;
@@ -347,8 +336,8 @@ export function alignBaselines(req) {
     if (!flow && !CELL.test(cs.display)) continue;
     const error = runs[0].errors[0];
     const same = runs.every((m) => m.errors.every((e) => e === error));
-    if (same && flow && clone && el !== drawable && inlineOnly(win, el)) {
-      let fits = !paints(cs);
+    if (same && flow && clone && el !== drawable && !boxes.fixed.has(el) && inlineOnly(win, el)) {
+      let fits = !painted(el, cs);
       if (!fits) {
         const r = el.getBoundingClientRect();
         const { shift } = runs[0].run;
@@ -364,7 +353,7 @@ export function alignBaselines(req) {
     if (loose.length && cs.display !== 'list-item' && cs.columnCount === 'auto' && cs.columnWidth === 'auto' && /^(none|)$/.test(cs.getPropertyValue('-webkit-line-clamp'))
       && (cs.textOverflow === 'clip' || el.scrollWidth <= el.clientWidth) && !hasInlinePseudo(win, el)) for (const m of loose) wrap(m, cs);
   }
-  return used;
+  return (used ? BASELINE_RULE : '') + boxes.css;
 }
 
 /** @param {string} v a computed transform @returns {boolean} does it leave horizontal lines horizontal? */

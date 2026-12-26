@@ -22,7 +22,7 @@ import { currentEngine } from '../../util/engine.js';
  * @property {(win: Window, src: Element) => boolean} webkitDarkBars
  * @property {(doc: Document, el: Element, cs: CSSStyleDeclaration) => string|null} [caretColor]  Safari's `caret-color: auto` colour on macOS (webkit-caret.js), null = the computed one
  * @property {() => void} [stylesChanged]  the page's styles changed ('stylesheet' damage): the caret colour's cached rules are read again (webkit-caret.js)
- * @property {(req: import('./webkit-baseline.js').BaselineRequest) => string} [alignBaselines]  WebKit: move the text of a finished clone onto the page's baselines (webkit-baseline.js); the rules the clone needs for it, or ''
+ * @property {(req: import('./webkit-baseline.js').BaselineRequest) => string} [alignPicture]  WebKit: move the text, the boxes and the icons of a finished clone to where the page paints them (webkit-baseline.js, webkit-boxes.js); the rules the clone needs for it, or ''
  */
 
 const ENGINE_SKINS_KEY = Symbol.for('hic.engine-skins');
