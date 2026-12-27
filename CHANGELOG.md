@@ -4,6 +4,10 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [1.1.22] - 2026-12-27
+
+Boxes that 1.1.21 drew wrong in Safari, first of all those in a closed `<details>`. No API change.
+
 ### Fixed
 
 - Safari: nothing of what a closed `<details>` or `content-visibility: hidden` holds is drawn. 1.1.21 drew its boxes and borders, over what comes after it.
