@@ -4,6 +4,17 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [1.1.22] - 2026-12-27
+
+Boxes that 1.1.21 drew wrong in Safari, first of all those in a closed `<details>`. No API change.
+
+### Fixed
+
+- Safari: nothing of what a closed `<details>` or `content-visibility: hidden` holds is drawn. 1.1.21 drew its boxes and borders, over what comes after it.
+- Safari: what `overflow-x: clip` or `overflow-y: clip` leaves visible on the other axis is no longer cut, and the `clip-path` of an element that also clips its overflow is kept. Both were defects of 1.1.21.
+- Safari: other boxes that 1.1.21 drew wrong at a pixel ratio above 1: with a `background-blend-mode`, a `corner-shape` or `background-attachment: local`; with a reflection or on an `offset-path`; cut in pieces by columns; empty cells with `empty-cells: hide`; flex and grid items that overlap in another `order`; and what is positioned with a `z-index` inside a query container.
+- Safari: the content of an element with `content-visibility: auto` is in the picture from the first one on, at a pixel ratio above 1. An SVG image has no screen to be near to, so WebKit left it out.
+
 ## [1.1.21] - 2026-12-26
 
 The boxes, borders and icons of a picture in Safari stay where the page has them. No API change.

@@ -365,7 +365,8 @@ const LIMITS = {
   //   (webkit-baseline.js); half the lines of a page were half a css px off at DPR 2
   // 54.5 -> 69.75 KB, gzip 21 -> 26.5 KB (2026-12-26, measured 69,560 / 26,398, a fix, by the maintainer's rule): the boxes, borders, clips and icons of a Safari picture on the page's
   //   device px (webkit-boxes.js); at DPR 2 one edge in two was half a css px off
-  'hic-live-engines.iife.min.js': { target: 69.75 * KB, ceiling: 69.75 * KB, gzip: 26.5 * KB },
+  // 69.75 -> 71.5 KB, gzip 26.5 -> 27 KB (2026-12-27, measured 71,204 / 26,954, a fix, by the maintainer's rule): the kinds of box a Safari picture drew wrong in 1.1.21
+  'hic-live-engines.iife.min.js': { target: 71.5 * KB, ceiling: 71.5 * KB, gzip: 27 * KB },
   // WebGL / WebGPU element textures, outside the core; 16 -> 10.75 KB (2026-10-15, measured 10,469 / 4,015)
   // the worker side of an ElementImage posted to a dedicated worker (2026-10-22, measured 9,687 / 3,922); 10 -> 9.25 KB (2026-10-22, measured 9,215 / 3,790):
   //   OffscreenCanvas.getElementTransform removed
@@ -589,7 +590,8 @@ if (moduleParses || !dynamicImport("const m = import('./x.js');") || dynamicImpo
   // chromium 155.75 -> 156.25 KB, geckoWebkit 172.75 -> 173.25 KB (2026-12-26, measured 155,962 / 172,995): the core again
   // chromium 156.25 -> 156.75 KB, geckoWebkit 173.25 -> 177 KB (2026-12-26, measured 156,635 / 176,835): the core, and the baselines of a Safari picture in the engines bundle
   // geckoWebkit 177 -> 182.75 KB (2026-12-26, measured 182,588): the boxes and icons of a Safari picture in the engines bundle
-  const LOADER_APP = { start: 8.1 * KB, chromium: 156.75 * KB, geckoWebkit: 182.75 * KB };
+  // -> 183.25 KB (2026-12-27, measured 183,147): see the engines bundle
+  const LOADER_APP = { start: 8.1 * KB, chromium: 156.75 * KB, geckoWebkit: 183.25 * KB };
   const bundlesDoc = readFileSync(join(root, 'docs/BUNDLES.md'), 'utf8');
   for (const d of budgetDrift(bundlesDoc, LIMITS, PLUGIN_LIMITS, LOADER_APP)) problems.push(`G-bundle: docs/BUNDLES.md does not state the enforced ceiling ${d}`);
   if (!budgetDrift(bundlesDoc.replace(/gzip level 9: core [0-9.]+ KB/, 'gzip level 9: core 1 KB'), LIMITS, PLUGIN_LIMITS, LOADER_APP).length) problems.push('G-bundle: the ceiling check of docs/BUNDLES.md failed its control (a changed gzip ceiling of the core passed)');
