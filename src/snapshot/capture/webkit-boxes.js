@@ -74,9 +74,11 @@ const CLEAR = /^(transparent|rgba\(0, 0, 0, 0\))$/;
 /** an overlap up to this is a border drawn over a border */
 const TOUCH = 2;
 
-/** properties that make a stacking context, and the values of them that do not @type {[string, RegExp][]} */
-const RARE_EFFECTS = [['mix-blend-mode', /^(normal|)$/], ['isolation', /^(auto|)$/], ['clip-path', /^(none|)$/], ['mask', /^(none|)$/], ['backdrop-filter', /^(none|)$/], ['perspective', /^(none|)$/],
-  ['will-change', /^(?!.*(transform|opacity|filter|perspective|translate|rotate|scale|z-index|position|contain))/], ['contain', /^(?!.*(layout|paint|strict|content))/], ['container', /^(normal|)$/]];
+/** properties that make a stacking context, and the values of them that do not (`container-type` makes none: measured, WebKit 27.2) @type {[string, RegExp][]} */
+const RARE_EFFECTS = [['mix-blend-mode', /^(normal|)$/], ['isolation', /^(auto|)$/], ['clip-path', /^(none|)$/], ['mask', /^(none|)$/], ['backdrop-filter', /^(none|)$/], ['perspective', /^(none|)$/], ['transform-style', /^(flat|)$/],
+  ['will-change', /^(?!.*(transform|opacity|filter|perspective|translate|rotate|scale|z-index|position|contain))/], ['contain', /^(?!.*(layout|paint|strict|content))/], ['content-visibility', /^(visible|)$/]];
+
+const CORNERS = ['corner-top-left-shape', 'corner-top-right-shape', 'corner-bottom-right-shape', 'corner-bottom-left-shape'];
 
 /** @type {[Side, 'left'|'top'|'right'|'bottom'][]} */
 const SIDES = [['l', 'left'], ['t', 'top'], ['r', 'right'], ['b', 'bottom']];
@@ -138,8 +140,8 @@ function decoration(cs, grid, width, used, exact) {
   const color = cs.backgroundColor;
   if (!CLEAR.test(color)) out += `background-color:${color}!important;`;
   if (cs.backgroundImage !== 'none') {
-    if (/url\(|image-set|cross-fade|element\(|paint\(/.test(cs.backgroundImage) || cs.backgroundAttachment.includes('fixed') || /content/.test(cs.backgroundOrigin)) return null;
-    for (const p of ['background-image', 'background-size', 'background-position', 'background-repeat', 'background-origin']) out += `${p}:${scaled(cs.getPropertyValue(p), grid)}!important;`;
+    if (/url\(|image-set|cross-fade|element\(|paint\(/.test(cs.backgroundImage) || /fixed|local/.test(cs.backgroundAttachment) || /content/.test(cs.backgroundOrigin)) return null;
+    for (const p of ['background-image', 'background-size', 'background-position', 'background-repeat', 'background-origin', ...(used.has('background-blend-mode') ? ['background-blend-mode'] : [])]) out += `${p}:${scaled(cs.getPropertyValue(p), grid)}!important;`;
   }
   if (used.has('background-clip') || used.has('background')) {
     const clip = cs.backgroundClip;
@@ -148,7 +150,7 @@ function decoration(cs, grid, width, used, exact) {
   }
   if (/[1-9]/.test(width)) out += `border-width:${scaled(width, grid)}!important;border-style:${cs.borderStyle}!important;border-color:${cs.borderColor}!important;`;
   const radius = cs.borderRadius;
-  if (/[1-9]/.test(radius)) out += `border-radius:${scaled(radius, grid)}!important;`;
+  if (/[1-9]/.test(radius)) out += `border-radius:${scaled(radius, grid)}!important;${used.has('corner-shape') ? CORNERS.map((c) => `${c}:${cs.getPropertyValue(c)}!important;`).join('') : ''}`;
   if (cs.boxShadow !== 'none') {
     const boxShadow = scaled(exact ? cs.boxShadow : shadows(cs.boxShadow, false), grid);
     // (the shadow is painted as that of what the box paints: right only where it is opaque; elsewhere as the clone has it)
@@ -183,6 +185,8 @@ export function alignBoxes({ req, scale, box, mayAdd }) {
   const layered = [];
   let inline = '';
   for (const e of req.boxes) {
+    // (in a closed <details>, or under `content-visibility: hidden`: it has a rect and is not painted)
+    if (e.src !== drawable && e.cs.display !== 'contents' && !e.src.checkVisibility()) continue;
     const style = e.src.getAttribute('style');
     if (style) inline += `;${style}`;
     let p = e.clone.parentElement;
@@ -201,6 +205,15 @@ export function alignBoxes({ req, scale, box, mayAdd }) {
   const result = { css: '', bare: new Set(), fixed: new Set(), moved: new Set(), still: (/** @type {Element} */ el) => { const b = byLive.get(el); return !!b && still(b); }, under: (/** @type {Element} */ el) => { const b = byLive.get(el); return !!b && covered(b); } };
   if (!top) return result;
   const { used, negative, inherits } = cssFacts(req.css, inline);
+  if (used.has('content-visibility')) {
+    for (const { e: { cs, src, clone } } of all) {
+      if (cs.contentVisibility !== 'auto') continue;
+      // nothing is near the screen in the document of an SVG image, and WebKit would leave the content out; what the page itself has not laid out yet keeps the size it has there
+      const r = src.getBoundingClientRect();
+      const size = src.firstElementChild?.checkVisibility({ contentVisibilityAuto: true }) ? '' : `box-sizing:border-box!important;width:${px(r.width / scale.x)}!important;height:${px(r.height / scale.y)}!important`;
+      appendInlineStyle(clone, `content-visibility:visible!important;contain:layout paint style!important;${size}`);
+    }
+  }
   const zMayBeNegative = negative || layered.some((b) => n(b.e.cs.zIndex) < 0);
   // (painted in tree order with what is moved)
   const floating = layered.filter((o) => /^(absolute|fixed|sticky)$/.test(o.e.cs.position) && !(n(o.e.cs.zIndex) > 0));
@@ -234,7 +247,8 @@ export function alignBoxes({ req, scale, box, mayAdd }) {
     /** @type {Box[]} */
     const seen = [];
     let low = -Infinity;
-    for (const k of p.kids) {
+    // (items are painted by their `order`)
+    for (const k of used.has('order') ? [...p.kids].sort((a, b) => n(a.e.cs.order) - n(b.e.cs.order)) : p.kids) {
       if (!flows(k.e.cs)) continue;
       const a = edgesOf(k);
       if (a.r <= a.l || a.b <= a.t) continue;
@@ -267,7 +281,10 @@ export function alignBoxes({ req, scale, box, mayAdd }) {
   const still = (b) => (b.still ??= b === top || (plain(b.e.cs, used) && !!b.up && still(b.up)));
   const lookOf = (/** @type {Box} */ b) => (b.look === undefined ? (b.look = decoration(b.e.cs, grid, b.width, used, exact)) : b.look);
   /** @param {CSSStyleDeclaration} cs @returns {boolean} is it painted as one with its content? */
-  const effect = (cs) => cs.opacity !== '1' || cs.filter !== 'none' || RARE_EFFECTS.some(([name, idle]) => used.has(name) && !idle.test(cs.getPropertyValue(name === 'container' ? 'container-type' : name === 'mask' ? 'mask-image' : name)));
+  const effect = (cs) => cs.opacity !== '1' || cs.filter !== 'none' || cs.transform !== 'none' || RARE_EFFECTS.some(([name, idle]) => used.has(name) && !idle.test(cs.getPropertyValue(name === 'mask' ? 'mask-image' : name)));
+
+  /** Is it cut in pieces by the columns it is in? @param {Box} b @returns {boolean} */
+  const broken = (b) => (b.e.cs.display === 'inline' || used.has('columns')) && b.e.src.getClientRects().length > 1;
 
   /**
    * Can the clone of `b` be the stacking context and the containing block of a layer? It is made one where it is not.
@@ -276,7 +293,7 @@ export function alignBoxes({ req, scale, box, mayAdd }) {
   const rootable = (b) => {
     const { cs } = b.e;
     // (a fieldset places what is positioned in it from below its legend)
-    if (PARTS.test(cs.display) || cs.display === 'inline' || b.e.src.localName === 'fieldset') return false;
+    if (PARTS.test(cs.display) || cs.display === 'inline' || b.e.src.localName === 'fieldset' || broken(b) || (used.has('content-visibility') && cs.contentVisibility === 'hidden')) return false;
     if (cs.position === 'static') {
       // the containing block of what is positioned in it must not change
       for (const o of layered) {
@@ -301,6 +318,8 @@ export function alignBoxes({ req, scale, box, mayAdd }) {
     while (k && k !== b && k.e.cs.position === 'static') k = k.up;
     return k === b;
   };
+  /** (`overflow: clip` may cut one axis only) @param {CSSStyleDeclaration} cs @param {Side} s */
+  const cuts = (cs, s) => (s === 'l' || s === 'r' ? cs.overflowX : cs.overflowY) !== 'visible';
   /** by how much the clip of the picture is larger than the page's on a side of `b` (negative: smaller), when `b` paints no border itself @param {Box} b @param {Side} s @param {string} side */
   const excess = (b, s, side) => {
     const w = n(b.e.cs.getPropertyValue(`border-${side}-width`)), v = edgesOf(b)[s];
@@ -327,12 +346,12 @@ export function alignBoxes({ req, scale, box, mayAdd }) {
     b.grow = null;
     if (b === top || b.e.src === req.held || b.hidden) return true;
     const { cs, src } = b.e;
-    const cut = SIDES.filter(([s, side]) => off(excess(b, s, side), 0) && reaches(b, s, side));
+    const cut = SIDES.filter(([s, side]) => cuts(cs, s) && off(excess(b, s, side), 0) && reaches(b, s, side));
     if (!cut.length) return true;
     const grow = { l: 0, t: 0, r: 0, b: 0 };
     for (const [s, side] of cut) if (excess(b, s, side) < 0) grow[s] = 0.5;
     const grows = grow.l + grow.t + grow.r + grow.b > 0;
-    b.stuck = (b.decorated && !b.own) || CONTROLS.test(src.localName) || (grows && (cs.display.startsWith('table') || margins(b, grow) === null));
+    b.stuck = (b.decorated && !b.own) || (used.has('clip-path') && cs.clipPath !== 'none') || (used.has('corner-shape') && CORNERS.some((c) => !/^(round|superellipse\(1\)|)$/.test(cs.getPropertyValue(c)))) || CONTROLS.test(src.localName) || (grows && (cs.display.startsWith('table') || margins(b, grow) === null));
     if (!b.stuck) b.grow = grow;
     return !b.stuck;
   };
@@ -368,11 +387,12 @@ export function alignBoxes({ req, scale, box, mayAdd }) {
     if (b === top) return (b.home = b.e.cs.visibility === 'visible' ? { root: b, boxes: [] } : null);
     const around = b.up ? homeOf(b.up) : null;
     const { cs, src } = b.e;
-    if (!still(b)) return (b.home = null);
+    // (a reflection shows what is in the element only)
+    if (!still(b) || (used.has('box-reflect') && cs.getPropertyValue('-webkit-box-reflect') !== 'none')) return (b.home = null);
     const own = cs.position === 'absolute' || cs.position === 'fixed' || cs.position === 'sticky' || cs.zIndex !== 'auto' || cs.float !== 'none' || effect(cs);
     const clips = cs.overflowX !== 'visible' || cs.overflowY !== 'visible';
-    const paintable = b.decorated && !PARTS.test(cs.display) && src !== req.held && !(cs.display === 'inline' && src.getClientRects().length > 1)
-      && !(cs.display.startsWith('table') && cs.borderCollapse === 'collapse') && !(CONTROLS.test(src.localName) && /url\(|appearance: none !/.test(b.e.clone.getAttribute('style') ?? '')) && src.localName !== 'fieldset';
+    const paintable = b.decorated && !PARTS.test(cs.display) && src !== req.held && !broken(b)
+      && !(cs.display.startsWith('table') && (cs.borderCollapse === 'collapse' || (used.has('empty-cells') && cs.emptyCells === 'hide'))) && !(CONTROLS.test(src.localName) && /url\(|appearance: none !/.test(b.e.clone.getAttribute('style') ?? '')) && src.localName !== 'fieldset';
     if (own) {
       b.home = around || cs.position !== 'static' ? group(b) : null;
       // a box with a z-index of -1 in it is over its background and would be under the layer; a clip cuts the layer at the border
@@ -471,7 +491,9 @@ export function alignBoxes({ req, scale, box, mayAdd }) {
     // (the box a clip-path is measured from has its corner and its size rounded, each by itself; below 0: past it, up to the clip of the overflow)
     const x = drawnX(e.l - grow.l), y = drawnY(e.t - grow.t);
     const border = (/** @type {string} */ side) => n(cs.getPropertyValue(`border-${side}-width`));
-    let own = `clip-path:inset(${px(live(e.t) + border('top') - y)} ${px(x + round(wide, 1) - live(e.r) + border('right'))} ${px(y + round(high, 1) - live(e.b) + border('bottom'))} ${px(live(e.l) + border('left') - x)}${corners(cs)})!important;`;
+    const at = { t: live(e.t) + border('top') - y, r: x + round(wide, 1) - live(e.r) + border('right'), b: y + round(high, 1) - live(e.b) + border('bottom'), l: live(e.l) + border('left') - x };
+    const all4 = cuts(cs, 'l') && cuts(cs, 't');
+    let own = `clip-path:inset(${/** @type {Side[]} */ (['t', 'r', 'b', 'l']).map((s) => (cuts(cs, s) ? px(at[s]) : '-99999px')).join(' ')}${all4 ? corners(cs) : ''})!important;`;
     if (grow.l + grow.t + grow.r + grow.b > 0) {
       own += `box-sizing:border-box!important;flex:none!important;width:${wide}px!important;height:${high}px!important;`
         + `min-width:0!important;min-height:0!important;max-width:none!important;max-height:none!important;${margins(b, grow)}`;

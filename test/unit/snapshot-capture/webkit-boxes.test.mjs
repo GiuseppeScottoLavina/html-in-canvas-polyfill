@@ -28,8 +28,8 @@ test('scaled: every px length times the DPR, nothing else', () => {
 });
 
 test('rareProperties: declared by the page, whatever the prefix or the longhand; not a custom property or a value of the same name', () => {
-  const used = rareProperties('a{-webkit-backdrop-filter:blur(2px);mask-image:none;container-type:size} b{--scale:2;transition:translate 1s;background-color:red}');
-  assert.deepEqual([...used].sort(), ['backdrop-filter', 'container', 'mask']);
+  const used = rareProperties('a{-webkit-backdrop-filter:blur(2px);mask-image:none;column-count:2;corner-top-left-shape:notch} b{--scale:2;transition:translate 1s;background-color:red}');
+  assert.deepEqual([...used].sort(), ['backdrop-filter', 'columns', 'corner-shape', 'mask']);
   assert.ok(rareProperties('p{color:red;translate :1px}').has('translate'));
   assert.ok(rareProperties('p{border-image:none}').has('border-image'));
   assert.ok(rareProperties('p{border-image-source:none}').has('border-image'));

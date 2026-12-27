@@ -186,6 +186,79 @@ test('inset shadows stay on the box where a px of the layer is not one of the pi
   assert.ok(/inset/.test(one.$('.a').style.boxShadow));
 });
 
+test('what the page skips is not painted, though it has a rect: a closed <details>, content-visibility: hidden', () => {
+  const box = (/** @type {string} */ name) => `<div class="${name}" style="${RED}margin-left:.5px;width:40px;height:20.5px"></div>`;
+  for (const [open, close] of [['<details><summary>t</summary>', '</details>'], ['<div style="content-visibility:hidden">', '</div>']]) {
+    const r = align(`${open}${box('a')}${close}${box('b')}`);
+    assert.deepEqual(painted(r), [onPage(r, '.b')], open);
+    assert.ok(!r.$('.a').hasAttribute('data-hic-box'), open);
+  }
+  assert.equal(painted(align(`<details open><summary>t</summary>${box('a')}</details>${box('b')}`)).length, 2, 'control: an open one');
+});
+
+test('content-visibility: auto is drawn, in the size it has on the page: nothing is near the screen in an SVG image', () => {
+  const r = align('<p style="margin:0">y</p><div class="g" style="content-visibility:auto;contain-intrinsic-size:50px 31px"><b>x</b></div>');
+  const { contentVisibility, contain, height } = r.$('.g').style;
+  assert.equal(contentVisibility, 'visible');
+  assert.ok(contain === 'content' || (/layout/.test(contain) && /paint/.test(contain)), contain);
+  assert.equal(height, `${r.live('.g').getBoundingClientRect().height}px`, 'not laid out by the page yet');
+  assert.equal(align('<div class="g"><b>x</b></div>').$('.g').style.contentVisibility, '');
+});
+
+test('overflow: clip on one axis cuts nothing on the other', () => {
+  const tall = `<div class="a" style="${RED}height:50.5px;margin-left:-9px;width:500px"></div>`;
+  /** the insets of its clip: top, right, bottom, left; '-' where it cuts nothing @param {string} style */
+  const cut = (style) => {
+    const v = /^inset\((.*?)( round .*)?\)$/.exec(align(`<div class="g" style="${style};margin-left:.25px;height:20.25px">${tall}</div>`, { at: 3.25 }).$('.g').style.clipPath)?.[1].split(' ') ?? [];
+    return [0, 1, 2, 3].map((i) => ((v[i] ?? v[i - 2] ?? v[0]) === '-99999px' ? '-' : 'cut')).join(' ');
+  };
+  assert.equal(cut('overflow-x:clip'), '- cut - cut');
+  assert.equal(cut('overflow-y:clip'), 'cut - cut -');
+  assert.equal(cut('overflow:clip'), 'cut cut cut cut');
+});
+
+test('the clip-path of the page is never replaced', () => {
+  const css = '.g{clip-path:circle(9px at 20px 10px)}';
+  assert.equal(align(clip(''), { at: 3.25, css }).$('.g').style.clipPath, '');
+  assert.ok(align(clip(''), { at: 3.25 }).$('.g').style.clipPath, 'control');
+});
+
+test('a query container is no stacking context: what is in it keeps its place among the boxes around it', () => {
+  const html = (/** @type {string} */ style) => `<div class="g" style="${style};margin-top:1.5px"><i style="position:absolute;z-index:2;left:0;top:0;width:60px;height:60px"></i><div class="a" style="${RED}margin-left:.5px;width:40px;height:20px"></div></div>`
+    + '<div style="position:relative;z-index:1;margin-top:-6px;height:20px"></div>';
+  const css = '.g{container-type:inline-size}';
+  assert.equal(align(html('position:relative'), { css }).$('.g').style.isolation, '');
+  assert.equal(align(html('opacity:.5;position:relative'), { css }).$('.g').style.isolation, 'isolate', 'control');
+});
+
+test('left to the box: a background that scrolls with the content, empty cells that hide, what columns cut in pieces, a reflection', () => {
+  const css = '.r{-webkit-box-reflect:below 2px}.t{empty-cells:hide}.c{columns:2}.l{background-attachment:local}';
+  const size = 'margin-left:.5px;width:40px;height:20.5px';
+  /** @type {[string, string][]} */
+  const cases = [
+    ['local', `<div class="a l" style="${size};overflow:auto;background:linear-gradient(red,blue);background-attachment:local"></div>`],
+    ['empty cell', `<table class="t" style="border-spacing:1.5px"><tr><td class="a" style="${RED}width:9px;height:9px"></td></tr></table>`],
+    ['columns', `<div class="c" style="height:30px;column-fill:auto"><div class="a" style="${RED}height:45.5px"></div></div>`],
+  ];
+  if (CSS.supports('-webkit-box-reflect', 'below 2px')) cases.push(['reflection', `<div class="a r" style="${RED}${size}"></div>`]);
+  for (const [name, html] of cases) assert.ok(!align(html, { css }).$('.a').hasAttribute('data-hic-box'), name);
+  assert.ok(align(`<div class="a" style="${RED}${size}"></div>`, { css }).$('.a').hasAttribute('data-hic-box'), 'control');
+});
+
+test('the layer blends the backgrounds of a box and shapes its corners as the box does', () => {
+  const css = '.a{background-blend-mode:screen;corner-shape:bevel}';
+  const r = align('<div class="a" style="background-image:linear-gradient(red,blue);background-color:rgb(0,0,255);border-radius:4px;margin-left:.5px;width:40px;height:20px"></div>', { css });
+  assert.ok(/background-blend-mode:screen!important/.test(r.css));
+  if (CSS.supports('corner-shape', 'bevel')) assert.ok(/corner-top-left-shape:(bevel|superellipse\(0\))!important/.test(r.css), r.css);
+});
+
+test('the items of a flex container overlap by their order', () => {
+  const css = '.b{order:-1}';
+  const r = align(`<div style="display:flex;flex-direction:column"><div class="a" style="${RED}margin-top:-9px;width:40px;height:20.5px"></div><div class="b" style="${RED}width:40px;height:20.5px"></div></div>`, { css, at: 9 });
+  assert.ok(!r.$('.a').hasAttribute('data-hic-box'), 'laid out and painted after the other');
+  assert.ok(r.$('.b').hasAttribute('data-hic-box'));
+});
+
 const onWebKit = currentEngine().engine === 'webkit' && devicePixelRatio !== 1 ? test : test.skip;
 /** Draw `html` on black, 100 x 200 css px, at the DPR; gives the px of the picture. @param {any} t @param {string} html */
 async function draw(t, html) {
@@ -248,4 +321,13 @@ onWebKit('WebKit above DPR 1: a border of one device px is one device px thick',
   const { el, red } = await draw(t, `<div class="m" style="border:${1 / D}px solid rgb(255,0,0);margin:4.3px 0 0 5px;width:30px;height:20px"></div>`);
   const c = covers(/** @type {Element} */ (el.querySelector('.m')), el);
   assert.deepEqual([c.t - 1, c.t, c.t + 1].map((y) => red(c.l + 20, y) > 127), [false, true, false]);
+});
+
+onWebKit('WebKit above DPR 1: nothing of a closed <details> is drawn, and overflow-x: clip cuts nothing below', async (/** @type {any} */ t) => {
+  const D = devicePixelRatio;
+  const { red } = await draw(t, `<details style="height:20.5px;overflow:visible"><summary style="color:rgb(0,0,0);font-size:9px;height:20px">t</summary><div style="border:1px solid rgb(255,0,0);${RED}height:20.5px"></div></details>
+    <div style="position:absolute;left:5.5px;top:80.25px;width:40px;height:20.25px;overflow-x:clip"><div style="${RED}height:60px;width:90px"></div></div>`);
+  for (let y = 10; y < 75; y++) assert.ok(red(60 * D, y * D) < 9, `closed: css px ${y}`);
+  assert.ok(red(20 * D, 120 * D) > 127, 'below the box that clips sideways');
+  assert.ok(red(60 * D, 90 * D) < 9, 'and beside it');
 });
