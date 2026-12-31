@@ -165,3 +165,36 @@ test('email and number inputs (selectionStart null): the caret is still measured
   assert.equal(num.selectionStart, null);
   assert.ok(Math.abs(caretX(num) - (left(num) + spanWidth(num, '1234'))) < 0.75, 'type=number caret at the end');
 });
+
+test('the caret of a password field stands after the dots the engine draws, whatever they are', () => {
+  // the width of a dot, from the engine itself: how much wider the content of a real field gets with 100 more characters
+  const real = (/** @type {string} */ font) => {
+    const f = document.createElement('input');
+    f.type = 'password';
+    f.style.cssText = `position:absolute;width:20px;padding:0;border:0;appearance:none;font:${font}`;
+    document.body.append(f);
+    f.value = 'x'.repeat(50);
+    const w = f.scrollWidth;
+    f.value = 'x'.repeat(150);
+    const dot = (f.scrollWidth - w) / 100;
+    f.remove();
+    return dot;
+  };
+  for (const font of ['16px system-ui', 'bold 20px system-ui', 'italic 20px system-ui', '22px Georgia', '16px Georgia, system-ui', '15px "No such font", system-ui', 'bold 20px Arial', '20px monospace']) {
+    const m = mount('<div class="d" drawable><input class="i" type="password"></div>', { css });
+    const input = m.layerEl.querySelector('input');
+    input.style.font = font;
+    input.value = 'abcdef\u{1F600}g';
+    const box = m.layer.frameRect(input);
+    const at = (/** @type {number} */ i) => { input.setSelectionRange(i, i); return /** @type {any} */ (measureCaret(document, input, box)).rect.x - box.x - 8; };
+    const dot = real(font);
+    assert.ok(Math.abs(at(6) - 6 * dot) < 0.6, `${font}: ${at(6)} after 6 dots of ${dot}`);
+    const emoji = /Chrome/.test(navigator.userAgent) ? 1 : 2; // (dots of a character of two units)
+    assert.ok(Math.abs(at(9) - (7 + emoji) * dot) < 0.8, `${font}: ${at(9)} after all, ${7 + emoji} dots of ${dot}`);
+    input.type = 'text';
+    assert.ok(Math.abs(at(6) - 6 * dot) > 2 || font.includes('monospace'), `control, ${font}: letters are not as wide as dots`);
+    input.style.setProperty('-webkit-text-security', 'disc');
+    assert.ok(Math.abs(at(6) - 6 * dot) < 0.6, `${font}: ${at(6)} in a text field masked by the CSS`);
+    m.host.remove();
+  }
+});

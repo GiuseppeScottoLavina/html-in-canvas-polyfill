@@ -4,6 +4,16 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [1.1.24] - 2026-12-31
+
+The caret of a password field stands after its dots in Safari. No API change.
+
+### Fixed
+
+- The caret and the selection of a password field are drawn after the dots they follow, on the iPad and the iPhone in every font, and in Safari on the Mac in the system font. They were placed by the width of a `•`: iOS and iPadOS draw a wider dot (`●`), and Safari has a wider one of its own in the system font. At 16 px the error grew by 2.5 to 4.5 px with each character.
+- Chrome: the caret of a password with an emoji or a combining mark in it no longer stands one dot or more too far. Chrome draws one dot for such a character, not one for each of its parts. The dots painted while typing are as many as the field shows.
+- A text field masked with `-webkit-text-security: disc` in the CSS has its caret after the dots, too. It was placed by the letters they hide.
+
 ## [1.1.23] - 2026-12-31
 
 Security fixes from two audits of the library, text areas whose lines do not wrap, a quiet console under a strict Content-Security-Policy, and the text of GPU errors. No API change.

@@ -12,7 +12,7 @@
 
 import { currentEngine } from '../../util/engine.js';
 import { layoutSize } from '../../util/box-scale.js';
-import { applyFont, inputContentSize, inputMetrics, measureCaret, measuringContext, parseColor, transformText } from './caret-overlay.js';
+import { applyFont, inputContentSize, inputMetrics, measureCaret, measuringContext, parseColor } from './caret-overlay.js';
 
 /** @typedef {import('../../contracts/types.js').Rect} Rect */
 /** @typedef {import('../../contracts/types.js').TextOverlayPlan} TextOverlayPlan */
@@ -131,12 +131,11 @@ export function planTextOverlay(doc, control, drawable, frame, epoch = 0) {
   if (!unobstructed(doc, el, box, epoch)) return null;
   const metrics = inputMetrics(el, cs, ctx, frame);
   applyFont(ctx, cs);
-  const text = el.type === 'password' ? '•'.repeat(el.value.length) : transformText(el.value, cs);
   const m = ctx.measureText('Mg');
   const caret = measureCaret(doc, el, frame);
   const color = (/** @type {any} */ (cs)).webkitTextFillColor || cs.color;
   return {
-    box: { x: left, y: top, width, height }, fill, text, color, x: metrics.x(0), baseline: metrics.top + m.fontBoundingBoxAscent,
+    box: { x: left, y: top, width, height }, fill, text: metrics.text, color, x: metrics.x(0), baseline: metrics.top + m.fontBoundingBoxAscent,
     font: ctx.font, letterSpacing: ctx.letterSpacing, wordSpacing: ctx.wordSpacing, kerning: cs.fontKerning === 'none' ? 'none' : cs.fontKerning === 'normal' ? 'normal' : 'auto',
     caret,
   };
