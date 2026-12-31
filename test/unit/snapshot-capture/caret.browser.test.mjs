@@ -184,7 +184,7 @@ test('the caret of a password field stands after the dots the engine draws, what
     const m = mount('<div class="d" drawable><input class="i" type="password"></div>', { css });
     const input = m.layerEl.querySelector('input');
     input.style.font = font;
-    input.value = 'abcdef\u{1F600}g';
+    input.value = 'llllll\u{1F600}g'; // (the narrowest letters: no font has a dot as narrow)
     const box = m.layer.frameRect(input);
     const at = (/** @type {number} */ i) => { input.setSelectionRange(i, i); return /** @type {any} */ (measureCaret(document, input, box)).rect.x - box.x - 8; };
     const dot = real(font);
@@ -192,7 +192,7 @@ test('the caret of a password field stands after the dots the engine draws, what
     const emoji = /Chrome/.test(navigator.userAgent) ? 1 : 2; // (dots of a character of two units)
     assert.ok(Math.abs(at(9) - (7 + emoji) * dot) < 0.8, `${font}: ${at(9)} after all, ${7 + emoji} dots of ${dot}`);
     input.type = 'text';
-    assert.ok(Math.abs(at(6) - 6 * dot) > 2 || font.includes('monospace'), `control, ${font}: letters are not as wide as dots`);
+    assert.ok(Math.abs(at(6) - 6 * dot) > 2 || font.includes('monospace'), `control, ${font}: the letters are not as wide as the dots`);
     input.style.setProperty('-webkit-text-security', 'disc');
     assert.ok(Math.abs(at(6) - 6 * dot) < 0.6, `${font}: ${at(6)} in a text field masked by the CSS`);
     m.host.remove();
