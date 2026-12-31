@@ -17,6 +17,9 @@ test('decodeDataUrl: a broken SVG rejects (the pump keeps the previous version)'
   await assert.rejects(() => loaded('data:image/svg+xml,%3Csvg%20not-closed'));
 });
 
+/** The message says where the error is, with the markup there: Chromium's and WebKit's parser give the place as text; Gecko's error names only what is wrong. */
+const PLACE = !/Firefox/.test(navigator.userAgent);
+
 // WebKit rejects a malformed SVG with the 'Loading error.' of a failed load (iPadOS 27.2): the rejection must say which it was
 test('decodeDataUrl: a malformed SVG rejects with the parser error and the generated markup around it', async () => {
   const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><foreignObject width="10" height="10"><div xmlns="http://www.w3.org/1999/xhtml"><b>x</i></div></foreignObject></svg>';
@@ -24,8 +27,9 @@ test('decodeDataUrl: a malformed SVG rejects with the parser error and the gener
   try { await loaded('data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg)); } catch (e) { err = e; }
   assert.ok(err, 'rejected');
   assert.equal(err.name, 'EncodingError', 'the engine error name is kept');
-  assert.ok(/The SVG is not well-formed XML \(\d+ chars\): .*(mismatch|closing tag).* at \d+: /i.test(err.message), err.message);
-  assert.ok(err.message.includes('<b>x</i>') && !err.message.includes('Below is a rendering'), `the markup around the error, no parser boilerplate: ${err.message}`);
+  assert.ok(/The SVG is not well-formed XML \(\d+ chars\): .*(mismatch|closing tag)/i.test(err.message), err.message);
+  assert.ok(!/Below is a rendering|Location:/.test(err.message), `no parser boilerplate: ${err.message}`);
+  if (PLACE) assert.ok(/ at \d+: /.test(err.message) && err.message.includes('<b>x</i>'), `the markup around the error: ${err.message}`);
   assert.equal(err.cause?.name, 'EncodingError', 'the engine error is the cause');
 });
 
@@ -33,7 +37,8 @@ test('decodeDataUrl: the markup in the error holds no text of the page and no va
   const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><foreignObject width="10" height="10"><div xmlns="http://www.w3.org/1999/xhtml"><!-- note by Byron --><p title="Mr Lovelace">IBAN 42</p><input type="text" value="Ada L."/><b>secret</i></div></foreignObject></svg>';
   let err = null;
   try { await loaded('data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg)); } catch (e) { err = e; }
-  assert.ok(err.message.includes('<input xxxx=\\"xxxx\\" xxxxx=\\"xxx xx\\"/><b>xxxxxx</i>'), err.message);
+  assert.ok(err.message.includes('not well-formed XML'), err.message);
+  if (PLACE) assert.ok(err.message.includes('<input xxxx=\\"xxxx\\" xxxxx=\\"xxx xx\\"/><b>xxxxxx</i>'), err.message);
   assert.ok(!/IBAN|Ada|secret|Lovelace|Byron/.test(err.message), err.message);
 });
 

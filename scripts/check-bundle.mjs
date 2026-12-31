@@ -289,7 +289,8 @@ const LIMITS = {
   // 417.25 -> 417.5 KB (2026-12-26, measured 417,270, a fix, by the maintainer's rule): the elements of a Safari clone handed to the engines bundle with their texts
   // 417.5 -> 418.25 KB, gzip 143.75 -> 144.25 KB (2026-12-31, measured 418,031 / 144,063, a security fix, by the maintainer's rule): onpaint compiled by the platform, masked password fields, no typed text in a log
   // 418.25 -> 418.5 KB (2026-12-31, measured 418,378 / 144,186, a fix, by the maintainer's rule): the dots of a password field as each engine draws them, for its caret
-  'hic-live-polyfill.iife.min.js': { target: 150 * KB, ceiling: 418.5 * KB, gzip: 144.25 * KB },
+  // 418.5 -> 418.75 KB, gzip 144.25 -> 144.5 KB (2026-12-31, measured 418,601 / 144,282, a fix, by the maintainer's rule): onpaint allowed by the hash of its text, no typed password in a stand-in
+  'hic-live-polyfill.iife.min.js': { target: 150 * KB, ceiling: 418.75 * KB, gzip: 144.5 * KB },
   // 27 -> 27.5 KB (+432 bytes, 2026-10-14): NO_TARGET of the effects ABI (mapper chain and interposer); 27.5 -> 27.25 KB (-347 bytes): plugin ABI 1 removed (measured 27,037 / 10,540)
   // 27.25 -> 30.25 KB, gzip 10.75 -> 11.75 KB (+3,054 / +985 bytes, 2026-10-16, measured 30,091 / 11,525): plugin actions (the declared `actions` of ABI v2, handle.trigger and
   //   handle.settled with their validation messages, superseding, and the pending promises across removal, disable, failure and device loss)
@@ -343,7 +344,8 @@ const LIMITS = {
   //   builds (a standard drawElementImageToTexture mapped where the native one of a legacy build takes the earlier destination dictionary, the unsized mapping,
   //   the three-argument upload)
   // 14.25 -> 14.75 KB, gzip 5.25 -> 5.5 KB (2026-12-31, measured 14,569 / 5,321, a security fix, by the maintainer's rule): onpaint compiled by the platform
-  'hic-live-native-bridge.iife.min.js': { target: 14.75 * KB, ceiling: 14.75 * KB, gzip: 5.5 * KB },
+  // 14.75 -> 15 KB (2026-12-31, measured 14,764, a fix, by the maintainer's rule): onpaint allowed by the hash of its text
+  'hic-live-native-bridge.iife.min.js': { target: 15 * KB, ceiling: 15 * KB, gzip: 5.5 * KB },
   // the Gecko / WebKit painters, outside the core; 40 -> 38.5 KB (2026-10-15, measured 38,295 / 14,794, with the control rules that left the core)
   // 38.5 -> 42 KB, gzip 15 -> 16.25 KB (+3,509 / +1,244 bytes, 2026-10-16, measured 41,804 / 16,038): the iOS control look (system tint, pill buttons and pop-ups from the computed
   //   style, the colour-well hue ring, medium-style date pills, no spin button, popup labels pinned) and the iOS classification of the engine

@@ -4,6 +4,15 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [1.1.25] - 2026-12-31
+
+Two points left open by the security audits of 1.1.23. No API change.
+
+### Fixed
+
+- An `onpaint="..."` attribute runs under a Content-Security-Policy that allows its text by hash (`'unsafe-hashes'` with the hash of the attribute's value), as an `onclick="..."` with that text does. Since 1.1.23 only `'unsafe-inline'` allowed it.
+- The stand-in of a password field that is hidden, out of view or only there for a sibling selector no longer holds the typed password in its `value` property. The stand-ins are in memory only and their markup, the text of the picture, already held dots: this leaves one copy less of the password in the page.
+
 ## [1.1.24] - 2026-12-31
 
 The caret of a password field stands after its dots in Safari. No API change.

@@ -5,7 +5,8 @@
 //   pixel     every case's canvas equals native's: delta > 16 on at most LIMIT pixels, and native draws something there. The cases: the chevron of the report
 //             (v1) and its variants (2 px, not rotated, the variable on the element, inline-block, a real element instead of the pseudo-element), margin and font,
 //             a linked sheet inside @media and a sheet reached through @import, a rule repeated with another variable (v17), one of two such rules deleted (v18: the live values); the same look without var() or with longhands is the baseline (v3, v4, v7, v9, v12, v13b, v14b).
-//   surface   both pages paint every canvas, no page error.
+//   surface   both pages paint every canvas, no page error. The core gets a first-paint wait far above its 400 ms default: past it the paint fires without a snapshot and the
+//             draw throws, as documented, which a slow CI machine reached on these 22 canvases (macOS, 1.1.23). What is judged here is the pixels.
 // DPR 1: at DPR 2 a 1.5 px border on these 1x canvases differs from native with or without var() (the baselines too, the same before the fix): another matter.
 // Positive control (sabotage lossycss: the sheet's own text cannot be parsed, the live values cannot be set): the var() cases go red, the baselines stay green.
 import { runGate, H } from './lib/gate.mjs';
@@ -13,6 +14,7 @@ import { runGate, H } from './lib/gate.mjs';
 const FIXTURE = '/test/gates/fixtures/css-var-shorthand/index.html';
 const LIMIT = 2;
 const WINDOW = [900, 400];
+const PATIENT = ';HicLivePolyfill.getInstalled()?.uninstall(); HicLivePolyfill.install({ paintGateMaxWaitMs: 10000 });';
 
 /** @param {any} page @param {string} url @param {string|null} core */
 async function shoot(page, url, core) {
@@ -59,7 +61,7 @@ runGate('G-css-var-shorthand', async (ctx) => {
   const page = await ctx.page();
   const core = await (await fetch(new URL(ctx.bundle, ctx.srv.url))).text();
   const errors0 = page.errors().length;
-  const poly = await shoot(page, new URL(FIXTURE, ctx.srv.url).href, core);
+  const poly = await shoot(page, new URL(FIXTURE, ctx.srv.url).href, ctx.control ? core : core + PATIENT);
   ctx.check('the polyfill drew the page (mode polyfill), every canvas painted', poly.mode === 'polyfill' && poly.painted >= poly.canvases, { mode: poly.mode, painted: poly.painted }, 'surface');
   for (const [id, label] of Object.entries(native.cases)) {
     const got = poly.px[id], ref = native.px[id];

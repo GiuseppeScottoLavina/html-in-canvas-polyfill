@@ -70,6 +70,20 @@ test('an onpaint attribute runs where inline script does, without eval; its name
   assert.equal(JSON.stringify(win.saw), JSON.stringify([true, 'the canvas', 'c', 'paint', 'function']));
 });
 
+test('an onpaint attribute runs under a CSP that allows its text by hash, as an onclick does, and under no other', async (t) => {
+  const code = 'title = getContext("2d").canvas.id; return [title, event.type, this.id]';
+  const csp = "script-src 'unsafe-hashes' 'sha256-SiCs9mC1Te6Y715TzTUnplpF8RAG2KjB8ti0XyZrizE='"; // of that text
+  const { fn, said, canvas } = await handlerUnder(t, csp, code);
+  canvas.setAttribute('onclick', code);
+  assert.equal(typeof canvas.onclick, 'function', 'control: the platform allows it');
+  assert.deepEqual(said, []);
+  assert.equal(JSON.stringify(fn?.call(canvas, new Event('paint'))), '["c","paint","c"]', 'its names are read, written and called on the canvas');
+  assert.equal(canvas.title, 'c');
+  const other = await handlerUnder(t, csp, `${code} `);
+  assert.equal(other.fn, null);
+  assert.deepEqual(other.said, ['csp-blocked script-src']);
+});
+
 test('an onpaint attribute that does not compile is reported as that, not as a CSP', () => {
   // (a stand-in for the platform's compiler, which logs the error of the page as an uncaught one: the runner would count it)
   const probe = { code: '', setAttribute(/** @type {string} */ _n, /** @type {string} */ v) { this.code = v; }, get onclick() { return this.code === '0' ? () => {} : null; } };
