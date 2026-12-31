@@ -75,3 +75,18 @@ test('a password written in the HTML is masked where the field is only a stand-i
   assert.ok(!stub.outerHTML.includes('S3cretWord'), stub.outerHTML);
   assert.equal(stub.matches(':invalid'), field.matches(':invalid'), 'a sibling selector gets the same answer');
 });
+
+test('a stand-in of a password field holds the typed value nowhere, not even in its own `value` (importNode() copies it)', () => {
+  for (const [attr, valid] of [['', true], ['value="S3cretWord"', true], ['pattern="[a-z]+"', false], ['value="S3cretWord" pattern="[A-Z].*"', true]]) {
+    const field = /** @type {HTMLInputElement} */ (fixture(`<input type="password" ${attr}>`).querySelector('input'));
+    field.value = 'Oth3rWord';
+    const inert = document.implementation.createHTMLDocument('');
+    assert.equal(/** @type {HTMLInputElement} */ (inert.importNode(field, false)).value, 'Oth3rWord', 'control: a plain copy has it');
+    const stub = /** @type {HTMLInputElement} */ (siblingStub(inert, field));
+    assert.equal(stub.value, '\u2022'.repeat(9), String(attr));
+    assert.ok(!/S3cretWord|Oth3rWord/.test(stub.outerHTML + stub.defaultValue), stub.outerHTML);
+    assert.equal(stub.hasAttribute('value'), field.hasAttribute('value'), 'a `[value]` selector gets the same answer');
+    assert.deepEqual([stub.matches(':valid'), field.matches(':valid')], [valid, valid]);
+    assert.equal(field.value, 'Oth3rWord', 'the page keeps its own');
+  }
+});

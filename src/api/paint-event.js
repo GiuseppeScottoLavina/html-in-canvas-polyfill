@@ -91,15 +91,34 @@ function slotOf(target, type) {
 }
 
 /**
- * The function of an event handler content attribute. The platform compiles it, as the inline handler it is: a CSP that allows 'unsafe-eval' but no inline script refuses it, as
- * it refuses an `onclick` (`new Function` ran it). Its names resolve on the canvas first, as in any handler. A syntax error is logged by the platform.
+ * The members of the canvas for the code of a handler that the platform compiled for `probe`: read, written and called on the canvas.
+ * @param {any} target @param {HTMLElement} probe @returns {object}
+ */
+const membersOf = (target, probe) => new Proxy({}, {
+  has: (_, key) => key in target,
+  get(_, key) {
+    const value = target[key];
+    // a method called by its bare name (`getContext('2d')`) gets as `this` the element the code was compiled for
+    return typeof value === 'function' ? new Proxy(value, { apply: (fn, self, args) => Reflect.apply(fn, self === probe ? target : self, args) }) : value;
+  },
+  set: (_, key, value) => Reflect.set(target, key, value),
+});
+
+/**
+ * The function of an event handler content attribute. The platform compiles it, as the inline handler it is and with the very text of the attribute, so a CSP decides as it
+ * does for an `onclick`: 'unsafe-inline', or 'unsafe-hashes' with the hash of that text; 'unsafe-eval' has no part in it. A syntax error is logged by the platform.
+ * The platform looks up the names of the code on the element that has the attribute, here a stand-in: it gets the canvas's members for a prototype.
  * @param {HicEnv} env @param {HTMLElement} target @param {string} name @param {string} code @returns {Function|null}
  */
 function compileHandler(env, target, name, code) {
   const probe = target.ownerDocument.createElement('span');
   try {
-    probe.setAttribute('onclick', `with(this){${code}\n}`);
-    if (probe.onclick) return probe.onclick;
+    probe.setAttribute('onclick', code);
+    const fn = probe.onclick;
+    if (fn) {
+      Object.setPrototypeOf(probe, membersOf(target, probe));
+      return fn;
+    }
     probe.setAttribute('onclick', '0');
     if (probe.onclick) throw new SyntaxError(`the ${name} attribute does not compile`);
     env.reporter.unsupported({

@@ -215,7 +215,7 @@ Calling it inside a `paint` handler schedules the NEXT frame, never a re-entrant
   `bubbles:false`, `cancelable:false`, `composed:false`. Constructor `new CanvasPaintEvent(type, {changedElements})` works.
 - `onpaint` is a real event-handler IDL attribute (`null` by default; non-callable values coerce to `null`) and the `onpaint="..."`
   content attribute is compiled lazily, by the platform, as an inline event handler: its names resolve on the canvas first, and it needs what an `onclick="..."`
-  needs from a CSP (`'unsafe-inline'`, not a hash with `'unsafe-hashes'`; `'unsafe-eval'` has no part in it since 1.1.23). A CSP that forbids it produces a reported error, not a silent no-op.
+  needs from a CSP (`'unsafe-inline'`, or since 1.1.25 `'unsafe-hashes'` with the hash of its text; `'unsafe-eval'` has no part in it since 1.1.23). A CSP that forbids it produces a reported error, not a silent no-op.
 - `changedElements` = the drawables whose committed snapshot version advanced since the previous paint, in tree order, nested
   drawables included as their own entries. Chromium lists every drawable it REPAINTED in the frame, also with unchanged pixels
   (`LocalFrameView::DidPaintCanvasDrawable`), and two of its invalidations are reproduced: after a `width` / `height` write (property
