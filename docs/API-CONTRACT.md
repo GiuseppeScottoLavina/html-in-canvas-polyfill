@@ -104,7 +104,7 @@ Bundle contract (docs/BUNDLES.md has the file list, sizes and load order): the c
 featureById, HicUnsupportedError}` and auto-installs synchronously when it executes, unless its `<script>` has `data-hic-manual`. It must be
 loaded before app scripts that read the API. AUTO-install policy: a refusal (`HicUnsupportedError`: an unsupported or too old browser, a missing required platform feature, a native implementation without its core) is ONE `console.warn` and `window.__HIC__ = {error}`, never a throw (a site that includes the script
 unconditionally keeps working for every visitor; a usable native implementation is never a refusal at all, with or without the optional native-bridge bundle); any other error is a polyfill bug: `console.error`, `window.__HIC__ = {error}`, rethrown. An explicit `install()` call throws on refusal. Pages whose CSP forbids `img-src data:` get a `csp-blocked` report with a hint
-(every snapshot is a data: SVG image); `onpaint="..."` attributes need `new Function`, a CSP/Trusted Types block of it is reported.
+(every snapshot is a data: SVG image); `onpaint="..."` attributes are inline event handlers, a CSP/Trusted Types block of them is reported.
 
 ### 2.2 Specification changes between the WPT pins of 2026-10-07 and 2026-10-18 and what the polyfill does
 From 2026-10-18 to 2026-10-28 the conformance gate ran the WPT at `850b36a5` (2026-10-18), then the newest commit that touched these tests; the earlier pin was `d9b949e5` (2026-10-07). The current pin is in section 2.3.
@@ -214,7 +214,8 @@ Calling it inside a `paint` handler schedules the NEXT frame, never a re-entrant
 - Interface `CanvasPaintEvent extends Event`, `changedElements: FrozenArray<Element>` (`[SameObject]`: the same frozen array each read).
   `bubbles:false`, `cancelable:false`, `composed:false`. Constructor `new CanvasPaintEvent(type, {changedElements})` works.
 - `onpaint` is a real event-handler IDL attribute (`null` by default; non-callable values coerce to `null`) and the `onpaint="..."`
-  content attribute is compiled lazily with `new Function('event', code)` (a CSP that forbids it produces a reported error, not a silent no-op).
+  content attribute is compiled lazily, by the platform, as an inline event handler: its names resolve on the canvas first, and it needs what an `onclick="..."`
+  needs from a CSP (`'unsafe-inline'`, not a hash with `'unsafe-hashes'`; `'unsafe-eval'` has no part in it since 1.1.23). A CSP that forbids it produces a reported error, not a silent no-op.
 - `changedElements` = the drawables whose committed snapshot version advanced since the previous paint, in tree order, nested
   drawables included as their own entries. Chromium lists every drawable it REPAINTED in the frame, also with unchanged pixels
   (`LocalFrameView::DidPaintCanvasDrawable`), and two of its invalidations are reproduced: after a `width` / `height` write (property
@@ -644,7 +645,7 @@ Every refusal is a `HicUnsupportedError` (class extends `DOMException`, `name ==
    the per-drawable depth of one build and the main-thread budget (ARCHITECTURE ADR-D). The decode of one tile is bounded as well: `decodeDataUrl` rejects
    after 4000 ms, the tile is dropped, its rect is re-damaged and the next build waits 100, 200, ... 5000 ms (consecutive failures), so the pump never waits
    forever on `img.decode()`. When the generated SVG is not well-formed XML, the `snapshot-store:decode` entry of `report().errors` names the parser's first
-   error and quotes the generated markup around it (about 120 characters, which can include text of the drawable).
+   error and quotes the generated markup around it (about 120 characters: the names of the tags stay, every other letter is replaced by `x`).
 
 ### 9.2 Refusal table
 | id | trigger | behaviour |

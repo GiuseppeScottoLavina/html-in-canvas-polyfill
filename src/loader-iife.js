@@ -5,10 +5,10 @@
  * Module: api-core (entry).
  */
 import { createLoad, scriptFetcher } from './api/loader.js';
+import { currentScript } from './util/current-script.js';
 import { VERSION } from './version.js';
 
-const script = /** @type {HTMLScriptElement|null} */ (typeof document !== 'undefined' ? document.currentScript : null);
-const src = script?.src ?? '';
+const src = currentScript()?.src ?? '';
 const min = /\.min\.js(?:[?#]|$)/.test(src);
 /** @param {string} name @returns {string|null} */
 const beside = (name) => (src ? new URL(`${name}.iife${min ? '.min' : ''}.js`, src).href : null);

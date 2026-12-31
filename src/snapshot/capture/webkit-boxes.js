@@ -94,7 +94,7 @@ const px = (/** @type {number} */ v) => `${Math.round(v * 1e4) / 1e4}px`;
 export const gridOf = (dpr, raster) => (raster > dpr - 1e-3 ? dpr : Math.max(1, Math.floor(raster + 1e-3)));
 
 /** PURE. The lengths of a computed value in px of the layer. @param {string} v @param {number} grid  px of the layer per css px @returns {string} */
-export const scaled = (v, grid) => v.replace(/(-?\d*\.?\d+(?:e[-+]?\d+)?)px/g, (_, /** @type {string} */ d) => `${Math.round(Number(d) * grid * 1e3) / 1e3}px`);
+export const scaled = (v, grid) => v.replace(/(?<![\d.])(-?(?:\d+(?:\.\d+)?|\.\d+)(?:e[-+]?\d+)?)px/g, (_, /** @type {string} */ d) => `${Math.round(Number(d) * grid * 1e3) / 1e3}px`);
 
 /** PURE. The inset shadows of a computed `box-shadow`, or the others. @param {string} v @param {boolean} inset @returns {string} */
 const shadows = (v, inset) => v.split(/,\s*(?![^(]*\))/).filter((s) => /\binset\b/.test(s) === inset).join(', ') || 'none';

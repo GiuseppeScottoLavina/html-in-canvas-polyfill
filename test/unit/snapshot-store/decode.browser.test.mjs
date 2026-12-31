@@ -1,5 +1,5 @@
 import { test, assert } from '/test/unit/lib/t.js';
-import { decodeDataUrl, drawTileAtomic, releaseImage } from '/src/snapshot/store/decode.js';
+import { decodeDataUrl, drawTileAtomic, releaseImage, xmlChecked } from '/src/snapshot/store/decode.js';
 import { allocateSurface } from '/src/snapshot/store/surfaces.js';
 import { allPixels, fill, pixel, RGBA, samePixels, solidUrl, svgUrl } from './helpers.mjs';
 
@@ -29,8 +29,18 @@ test('decodeDataUrl: a malformed SVG rejects with the parser error and the gener
   assert.equal(err.cause?.name, 'EncodingError', 'the engine error is the cause');
 });
 
+test('decodeDataUrl: the markup in the error holds no text of the page and no value of a field', async () => {
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><foreignObject width="10" height="10"><div xmlns="http://www.w3.org/1999/xhtml"><!-- note by Byron --><p title="Mr Lovelace">IBAN 42</p><input type="text" value="Ada L."/><b>secret</i></div></foreignObject></svg>';
+  let err = null;
+  try { await loaded('data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg)); } catch (e) { err = e; }
+  assert.ok(err.message.includes('<input xxxx=\\"xxxx\\" xxxxx=\\"xxx xx\\"/><b>xxxxxx</i>'), err.message);
+  assert.ok(!/IBAN|Ada|secret|Lovelace|Byron/.test(err.message), err.message);
+});
+
 test('decodeDataUrl: a well-formed SVG whose decode fails keeps the engine error as it is (control)', async () => {
   const engineError = new DOMException('Loading error.', 'EncodingError');
+  const named = '<svg xmlns="http://www.w3.org/2000/svg"><foreignObject><div xmlns="http://www.w3.org/1999/xhtml"><parsererror>IBAN 42</parsererror></div></foreignObject></svg>';
+  assert.equal(xmlChecked(`data:image/svg+xml,${encodeURIComponent(named)}`, engineError), engineError, 'an element of the page with the name of the parser error is not one');
   const fake = /** @type {any} */ ({ src: '', decoding: '', complete: false, naturalWidth: 0, decode: () => Promise.reject(engineError) });
   let err = null;
   try { await decodeDataUrl(solidUrl(4, 4, 'red'), { create: () => fake }); } catch (e) { err = e; }

@@ -212,7 +212,7 @@ function mapUnprotected(text, fn, opts = {}) {
 
 // ---------------------------------------------------------------------------------------------- exported rewrites
 
-const VIEWPORT_UNIT = /(?<![\w.#-])(-?(?:\d+\.?\d*|\.\d+))([sld]?)v(w|h|i|b|min|max)(?![\w-])/g;
+const VIEWPORT_UNIT = /(?<![\w.#-])(-?(?:\d+(?:\.\d*)?|\.\d+))([sld]?)v(w|h|i|b|min|max)(?![\w-])/g;
 const HAS_VIEWPORT_UNIT = /\d[sld]?v(?:w|h|i|b|min|max)(?![\w-])/;
 
 /** @typedef {{width: number, height: number}} Box */

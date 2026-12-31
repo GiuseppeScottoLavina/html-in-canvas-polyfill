@@ -50,6 +50,9 @@ import { EXT } from '../contracts/events.js';
 const SLOT = Symbol.for('hic.loader');
 const KEYS = ['install', 'core', 'engines', 'bridge', 'timeout', 'nonce'];
 
+/** The caller's own options: what a polluted Object.prototype adds decides nothing and names no bundle. @template T @param {T} o @returns {T} anything but an object as it is, for the checks */
+const own = (o) => (o && typeof o === 'object' && !Array.isArray(o) ? { __proto__: null, ...o } : o);
+
 /**
  * The options, checked as install() checks its own: the loader's, the fetcher's, then install()'s (resolveOptions, and the document as install() reads it).
  * @param {LoadOptions|undefined} o @param {Fetcher} fetcher @throws TypeError
@@ -74,7 +77,9 @@ function checkOptions(o, fetcher) {
  * @returns {(options?: LoadOptions) => Promise<LoadResult>}
  */
 export function createLoad(fetcher) {
-  return (options) => {
+  return (given) => {
+    const options = own(given);
+    if (options?.install) options.install = own(options.install);
     const win = /** @type {any} */ (options?.install?.window ?? (typeof window === 'undefined' ? undefined : window));
     if (!win?.document) return Promise.resolve(Object.freeze({ status: 'error', mode: null, installed: null, native: null, reason: 'load() needs a browser window', error: new TypeError('load() needs a browser window') }));
     try { checkOptions(options, fetcher); } catch (e) { return Promise.reject(e); } // as install() throws: the window's load is neither taken nor shared
@@ -119,7 +124,7 @@ function run(win, options, fetcher) {
       const engines = mode === 'polyfill' && (d.gate.engine === 'gecko' || d.gate.engine === 'webkit') && options?.engines !== false;
       const ms = options?.timeout ?? 10000;
       timer = win.setTimeout(() => fail(new win.DOMException(`the polyfill did not load within ${ms} ms`, 'TimeoutError')), ms);
-      fetcher.fetch(win, { bridge, engines }, options ?? {}).then((api) => {
+      fetcher.fetch(win, { bridge, engines }, options ?? Object.create(null)).then((api) => {
         if (done) return; // settled (a timeout): a bundle that arrives late never installs
         const installed = api.install(options?.install);
         finish(installed.mode, installed);

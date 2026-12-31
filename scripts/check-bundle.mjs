@@ -287,7 +287,8 @@ const LIMITS = {
   // 416 -> 417 KB, gzip 143.25 -> 143.75 KB (2026-12-26, measured 416,638 / 143,464, a fix, by the maintainer's rule): attributes of the canvas itself, the exact specificity of `canvas .x`
   // 417 -> 417.25 KB (2026-12-26, measured 417,178, a fix, by the maintainer's rule): the texts of a Safari clone handed to the engines bundle
   // 417.25 -> 417.5 KB (2026-12-26, measured 417,270, a fix, by the maintainer's rule): the elements of a Safari clone handed to the engines bundle with their texts
-  'hic-live-polyfill.iife.min.js': { target: 150 * KB, ceiling: 417.5 * KB, gzip: 143.75 * KB },
+  // 417.5 -> 418.25 KB, gzip 143.75 -> 144.25 KB (2026-12-31, measured 418,031 / 144,063, a security fix, by the maintainer's rule): onpaint compiled by the platform, masked password fields, no typed text in a log
+  'hic-live-polyfill.iife.min.js': { target: 150 * KB, ceiling: 418.25 * KB, gzip: 144.25 * KB },
   // 27 -> 27.5 KB (+432 bytes, 2026-10-14): NO_TARGET of the effects ABI (mapper chain and interposer); 27.5 -> 27.25 KB (-347 bytes): plugin ABI 1 removed (measured 27,037 / 10,540)
   // 27.25 -> 30.25 KB, gzip 10.75 -> 11.75 KB (+3,054 / +985 bytes, 2026-10-16, measured 30,091 / 11,525): plugin actions (the declared `actions` of ABI v2, handle.trigger and
   //   handle.settled with their validation messages, superseding, and the pending promises across removal, disable, failure and device loss)
@@ -340,7 +341,8 @@ const LIMITS = {
   // 13.5 -> 14.25 KB, gzip 5 -> 5.25 KB (+554 / +173 bytes, 2026-11-06, measured 14,011 / 5,082): the WebGPU and WebGL rows on the measured Chrome 154 and 155
   //   builds (a standard drawElementImageToTexture mapped where the native one of a legacy build takes the earlier destination dictionary, the unsized mapping,
   //   the three-argument upload)
-  'hic-live-native-bridge.iife.min.js': { target: 14.25 * KB, ceiling: 14.25 * KB, gzip: 5.25 * KB },
+  // 14.25 -> 14.75 KB, gzip 5.25 -> 5.5 KB (2026-12-31, measured 14,569 / 5,321, a security fix, by the maintainer's rule): onpaint compiled by the platform
+  'hic-live-native-bridge.iife.min.js': { target: 14.75 * KB, ceiling: 14.75 * KB, gzip: 5.5 * KB },
   // the Gecko / WebKit painters, outside the core; 40 -> 38.5 KB (2026-10-15, measured 38,295 / 14,794, with the control rules that left the core)
   // 38.5 -> 42 KB, gzip 15 -> 16.25 KB (+3,509 / +1,244 bytes, 2026-10-16, measured 41,804 / 16,038): the iOS control look (system tint, pill buttons and pop-ups from the computed
   //   style, the colour-well hue ring, medium-style date pills, no spin button, popup labels pinned) and the iOS classification of the engine
@@ -366,7 +368,8 @@ const LIMITS = {
   // 54.5 -> 69.75 KB, gzip 21 -> 26.5 KB (2026-12-26, measured 69,560 / 26,398, a fix, by the maintainer's rule): the boxes, borders, clips and icons of a Safari picture on the page's
   //   device px (webkit-boxes.js); at DPR 2 one edge in two was half a css px off
   // 69.75 -> 71.5 KB, gzip 26.5 -> 27 KB (2026-12-27, measured 71,204 / 26,954, a fix, by the maintainer's rule): the kinds of box a Safari picture drew wrong in 1.1.21
-  'hic-live-engines.iife.min.js': { target: 71.5 * KB, ceiling: 71.5 * KB, gzip: 27 * KB },
+  // gzip 27 -> 27.25 KB (2026-12-31, measured 27,010, a security fix, by the maintainer's rule): an expression that no text makes slow
+  'hic-live-engines.iife.min.js': { target: 71.5 * KB, ceiling: 71.5 * KB, gzip: 27.25 * KB },
   // WebGL / WebGPU element textures, outside the core; 16 -> 10.75 KB (2026-10-15, measured 10,469 / 4,015)
   // the worker side of an ElementImage posted to a dedicated worker (2026-10-22, measured 9,687 / 3,922); 10 -> 9.25 KB (2026-10-22, measured 9,215 / 3,790):
   //   OffscreenCanvas.getElementTransform removed
@@ -382,7 +385,8 @@ const LIMITS = {
   //   the probe, the browser gate and the decision table with its refusal texts, about 3,310; options.js, the same option validation as install(), about 1,030), the script loading
   //   and the result about 1,935. The goal of 5 KB gzipped is not met: meeting it needs a smaller detector or option check, which would decide differently from install()
   // 17.5 -> 17.75 KB (2026-12-18, measured 17,510 / 6,354, +56 / +34): the names of `livefirst` in the shared contracts (src/contracts/events.js)
-  'hic-live-loader.iife.min.js': { target: 17.75 * KB, ceiling: 17.75 * KB, gzip: 6.5 * KB },
+  // 17.75 -> 18 KB (2026-12-31, measured 17,784 / 6,443, a security fix, by the maintainer's rule): the options read from the caller's objects only
+  'hic-live-loader.iife.min.js': { target: 18 * KB, ceiling: 18 * KB, gzip: 6.5 * KB },
 };
 /** A new plugin bundle (dist/plugins/<name>.iife.min.js) has this ceiling until PLUGIN_LIMITS records its own: plugins are small add-ons. */
 const PLUGIN_CEILING = 16 * KB;
@@ -591,7 +595,8 @@ if (moduleParses || !dynamicImport("const m = import('./x.js');") || dynamicImpo
   // chromium 156.25 -> 156.75 KB, geckoWebkit 173.25 -> 177 KB (2026-12-26, measured 156,635 / 176,835): the core, and the baselines of a Safari picture in the engines bundle
   // geckoWebkit 177 -> 182.75 KB (2026-12-26, measured 182,588): the boxes and icons of a Safari picture in the engines bundle
   // -> 183.25 KB (2026-12-27, measured 183,147): see the engines bundle
-  const LOADER_APP = { start: 8.1 * KB, chromium: 156.75 * KB, geckoWebkit: 183.25 * KB };
+  // start -> 8.25 KB, chromium -> 157.25 KB, geckoWebkit -> 183.75 KB (2026-12-31, measured 8,151 / 157,101 / 183,600): the security fixes of the loader and the core
+  const LOADER_APP = { start: 8.25 * KB, chromium: 157.25 * KB, geckoWebkit: 183.75 * KB };
   const bundlesDoc = readFileSync(join(root, 'docs/BUNDLES.md'), 'utf8');
   for (const d of budgetDrift(bundlesDoc, LIMITS, PLUGIN_LIMITS, LOADER_APP)) problems.push(`G-bundle: docs/BUNDLES.md does not state the enforced ceiling ${d}`);
   if (!budgetDrift(bundlesDoc.replace(/gzip level 9: core [0-9.]+ KB/, 'gzip level 9: core 1 KB'), LIMITS, PLUGIN_LIMITS, LOADER_APP).length) problems.push('G-bundle: the ceiling check of docs/BUNDLES.md failed its control (a changed gzip ceiling of the core passed)');
@@ -801,6 +806,12 @@ if (!process.argv.includes('--skip-browser')) {
         if (r.status !== 'polyfill') bad.push('status ' + r.status + ': ' + r.reason);
         else await r.installed.whenPainted(document.getElementById('c'), 4000).catch((e) => bad.push('no first paint: ' + e.message));
         return bad;`, [LOADER, CORE], /$^/, 'csp.html');
+      await check('loader on a page with an <img name="currentScript">: the core still comes from beside the loader', [LOADER], `
+        const bad = [];
+        if (document.currentScript?.localName !== 'img') bad.push('control: the element does not take the place of document.currentScript');
+        const r = await HicLiveLoader.load();
+        if (r.status !== 'polyfill') bad.push('status ' + r.status + ': ' + r.reason);
+        return bad;`, [LOADER, CORE], /$^/, 'clobber.html');
       // positive control: a script requested twice is reported (the one-request check of the loader)
       if (!min) await check('CONTROL duplicate request', [LOADER, LOADER], 'return [];');
       await check('native bridge + core', [BRIDGE, CORE], `

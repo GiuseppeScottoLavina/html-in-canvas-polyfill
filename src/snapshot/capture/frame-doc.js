@@ -10,6 +10,7 @@
 import { MARK } from '../../contracts/events.js';
 import { inlineCssUrls, resolveResource } from './inline-resources.js';
 import { decodeInPaint, encodeSvgDataUrl } from './svg-builder.js';
+import { copyValue } from './field-value.js';
 import { appendInlineStyle, copyAttributes } from './inline-style.js';
 import { dropUnclonableSelectors, rewriteLinkPseudos } from './css-rewrite.js';
 
@@ -103,7 +104,7 @@ function copyTree(src, doc, cache, state, depth) {
   } else if (ln === 'input') {
     const input = /** @type {HTMLInputElement} */ (src);
     if (input.type === 'checkbox' || input.type === 'radio') el.toggleAttribute('checked', input.checked);
-    else if (input.type !== 'file') el.setAttribute('value', input.value);
+    else if (input.type !== 'file') copyValue(input, el);
   } else if (ln === 'textarea') {
     el.textContent = /** @type {HTMLTextAreaElement} */ (src).value;
     return el;

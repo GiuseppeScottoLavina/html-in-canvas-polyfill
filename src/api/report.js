@@ -159,7 +159,7 @@ export function buildReport(env, info) {
 }
 
 /**
- * Report a CSP that blocks what every snapshot needs (`data:` images) or what `onpaint="..."` attributes need (eval), once, with a hint.
+ * Report a CSP that blocks what every snapshot needs (`data:` images), once, with a hint. (paint-event.js reports a blocked `onpaint="..."` attribute.)
  * @param {HicEnv} env
  * @returns {() => void} remover
  */
@@ -171,11 +171,6 @@ export function watchCsp(env) {
       env.reporter.unsupported({
         feature: 'csp-blocked', path: 'img-src', message: `the page CSP blocks data: images (${e.violatedDirective}); every snapshot is a data: SVG image, so no drawable can be decoded`,
         hint: "add data: to img-src, e.g. img-src 'self' data:",
-      });
-    } else if (/^script-src/.test(directive) && e.blockedURI === 'eval') {
-      env.reporter.unsupported({
-        feature: 'csp-blocked', path: 'script-src', message: `the page CSP blocks eval (${e.violatedDirective}); onpaint="..." attributes cannot be compiled`,
-        hint: 'assign canvas.onpaint or use addEventListener("paint", ...) instead of the attribute, or allow script-src \'unsafe-eval\'',
       });
     }
   };

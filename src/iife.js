@@ -12,13 +12,13 @@ import { install, getInstalled } from './api/install.js';
 import { HicUnsupportedError } from './contracts/errors.js';
 import { FEATURES, featureById } from './contracts/features.js';
 import { EXT } from './contracts/events.js';
+import { currentScript } from './util/current-script.js';
 import { VERSION } from './version.js';
 
 const api = Object.freeze({ install, getInstalled, version: VERSION, FEATURES, featureById, HicUnsupportedError });
 Object.defineProperty(globalThis, 'HicLivePolyfill', { value: api, configurable: true, writable: false });
 
-const script = /** @type {HTMLScriptElement|null} */ (typeof document !== 'undefined' ? document.currentScript : null);
-if (!script || !script.hasAttribute('data-hic-manual')) {
+if (!currentScript()?.hasAttribute('data-hic-manual')) {
   try {
     const first = install();
     // `installed` follows the live instance, so it stays right after uninstall() + install(); report() reads it too

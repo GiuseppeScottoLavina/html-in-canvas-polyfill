@@ -14,6 +14,7 @@ import { usedColorScheme } from './color-scheme.js';
 import { engineSkins, skinsFor } from './engine-skins.js';
 import { pinBarBox } from './scroll-emulation.js';
 import { frameImage, ownBox } from './frame-doc.js';
+import { copyValue, maskCopy } from './field-value.js';
 
 /** @typedef {import('../../contracts/types.js').CaptureRequest} CaptureRequest */
 /** @typedef {import('../../contracts/types.js').HicEnv} HicEnv */
@@ -55,6 +56,7 @@ export function cleanAttributes(el) {
     if (a.namespaceURI) continue;
     if (dropped(name)) el.removeAttribute(name);
   }
+  maskCopy(el);
 }
 
 /** @param {string} name @returns {boolean} an attribute of this name (without a namespace) is not copied into the clone */
@@ -393,7 +395,7 @@ function syncInput(src, clone, scale, cs) {
   } else if (type === 'range') {
     clone.setAttribute('value', src.value);
   } else if (type !== 'file' && type !== 'image' && (src.hasAttribute('value') || !BUTTON_LABEL_TYPES.has(type))) {
-    clone.setAttribute('value', src.value);
+    copyValue(src, clone);
     if (type === 'number') plainNumber(src, clone, cs);
     if (src.scrollLeft > 0 && TEXT_SCROLL_TYPES.has(type)) scrollInputText(src, clone, cs);
   }

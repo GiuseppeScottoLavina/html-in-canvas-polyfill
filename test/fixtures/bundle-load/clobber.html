@@ -1,0 +1,10 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>bundle load check on a page with a named element</title>
+<!-- G-bundle (scripts/check-bundle.mjs): ?scripts=/dist/a.js,/dist/b.js loads the classic scripts in that order, exactly like a page author would. -->
+<!-- the element takes the place of document.currentScript (DOM clobbering): the loader must not read the URLs of its bundles from it -->
+<img name="currentScript" src="data:text/plain,evil/" alt="">
+<script>
+  new URLSearchParams(location.search).get('scripts').split(',').forEach(function (src) { document.write('<script src="' + src + '"><\/script>'); });
+</script>
+<canvas id="c" content="drawable" width="200" height="100"><div drawable id="d" style="width:100px;height:40px">bundle check</div></canvas>

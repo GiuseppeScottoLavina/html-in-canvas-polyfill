@@ -57,6 +57,9 @@ export async function decodeDataUrl(url, opts = {}) {
   return img;
 }
 
+/** Where the engines put the parser's error; an element of the page with that name is deeper. */
+const PARSER_ERROR = 'parsererror:root, :root > parsererror, :root > body > parsererror';
+
 /**
  * A rejected decode, with whether the SVG text was well-formed XML. WebKit rejects an SVG image that is not with the same `EncodingError: Loading error.` as a
  * failed load (measured on iPadOS 27.2: an unclosed or mismatched tag, an undefined entity, a root that is not <svg>; a 20 MB SVG and 300 concurrent decodes loaded,
@@ -66,11 +69,13 @@ export async function decodeDataUrl(url, opts = {}) {
 export function xmlChecked(url, err) {
   if (!err || typeof err.message !== 'string' || typeof DOMParser !== 'function') return err;
   const svg = decodeURIComponent(url.slice(url.indexOf(',') + 1));
-  const text = new DOMParser().parseFromString(svg, 'image/svg+xml').querySelector('parsererror')?.textContent ?? '';
+  const text = new DOMParser().parseFromString(svg, 'image/svg+xml').querySelector(PARSER_ERROR)?.textContent ?? '';
   if (!text) return err;
   const m = /line (\d+) at column (\d+): ([^\n]*?)(?:Below is a rendering|\n|$)/.exec(text);
   const at = m ? svg.split('\n').slice(0, +m[1] - 1).reduce((n, l) => n + l.length + 1, 0) + +m[2] - 1 : -1;
-  const out = new Error(`${err.message} The SVG is not well-formed XML (${svg.length} chars): ${m ? `${m[3].trim()} at ${at}: ${JSON.stringify(svg.slice(Math.max(0, at - 80), at + 40))}` : text.trim().split('\n')[0]}`, { cause: err });
+  // what the user typed or reads there does not go to a log: of the markup the tag names stay, everything else becomes x
+  const shown = at < 0 ? '' : svg.replace(/(<\/?[a-z][\w:-]*)|[^\s<>/="&;]/gi, (_, tag) => tag ?? 'x').slice(Math.max(0, at - 80), at + 40);
+  const out = new Error(`${err.message} The SVG is not well-formed XML (${svg.length} chars): ${m ? `${m[3].trim()} at ${at}: ${JSON.stringify(shown)}` : text.trim().split('\n')[0]}`, { cause: err });
   out.name = err.name;
   return out;
 }
