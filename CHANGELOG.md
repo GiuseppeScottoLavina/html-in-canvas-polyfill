@@ -4,6 +4,10 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [1.1.23] - 2026-12-31
+
+Text areas whose lines do not wrap, a quiet console under a strict Content-Security-Policy, and the text of GPU errors. No API change.
+
 ### Fixed
 
 - Text areas whose lines do not wrap (`wrap="off"`, or `white-space: pre` or `nowrap` in the CSS) are drawn with their long lines, at their sideways scroll offset. The picture broke them at the width of the field, in every browser. A field that scrolls also follows its `overflow-wrap`, `word-break`, `line-break`, `hyphens`, `text-wrap-style` and `lang`, so its lines break where the page breaks them.
