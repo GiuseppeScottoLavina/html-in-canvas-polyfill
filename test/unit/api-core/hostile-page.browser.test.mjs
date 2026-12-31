@@ -62,11 +62,12 @@ test('an onpaint attribute runs where inline script does, without eval; its name
   assert.equal(JSON.stringify(win.saw), JSON.stringify([true, 'the canvas', 'c', 'paint', 'function']));
 });
 
-test('an onpaint attribute that does not compile is reported as that, not as a CSP', async (t) => {
-  const stop = (/** @type {Event} */ e) => e.preventDefault();
-  const { fn, said } = await handlerUnder(t, "script-src 'unsafe-inline'", '(');
-  window.addEventListener('error', stop);
-  t.cleanup(() => window.removeEventListener('error', stop));
-  assert.equal(fn, null);
+test('an onpaint attribute that does not compile is reported as that, not as a CSP', () => {
+  // (a stand-in for the platform's compiler, which logs the error of the page as an uncaught one: the runner would count it)
+  const probe = { code: '', setAttribute(/** @type {string} */ _n, /** @type {string} */ v) { this.code = v; }, get onclick() { return this.code === '0' ? () => {} : null; } };
+  const target = { getAttribute: () => '(', ownerDocument: { createElement: () => probe } };
+  /** @type {string[]} */ const said = [];
+  const reporter = { unsupported: (/** @type {any} */ e) => said.push(e.feature), caught: (/** @type {any} */ e, /** @type {string} */ where) => said.push(`${where}: ${e.name}`) };
+  assert.equal(getEventHandler(/** @type {any} */ ({ window, reporter }), /** @type {any} */ (target), 'paint'), null);
   assert.deepEqual(said, ['onpaint-attribute: SyntaxError']);
 });
