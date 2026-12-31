@@ -1,5 +1,6 @@
 // Pixel tests: the tile of a drawable against a hand-written reference of the state it must show (3 % / channel delta > 16 gate), each with a positive control.
 import { test, assert, frames } from '/test/unit/lib/t.js';
+import { currentEngine } from '/src/util/engine.js';
 import { mount, rasterize, reference, diffFraction, inkFraction } from './_support.mjs';
 
 // hand written references use the same rasteriser as the tile, so they must agree almost exactly (the 3 % gate is for the screenshot oracle, oracle.driver.mjs)
@@ -296,6 +297,43 @@ test('a scrolled textarea shows its live scroll offset (div stand-in with the sa
   const refText = text.split('\n').slice(10).join('\n');
   const ref = await reference(`<div class="d"><textarea>${refText}</textarea></div>`, css, 200, 100);
   ok(got, ref, 'scrolled textarea');
+});
+
+test('a textarea whose lines do not wrap is drawn with its long lines, at its scroll offset too', async () => {
+  const lines = ['first line, a good deal longer than the field', 'second', 'third'];
+  const css = '.d{width:200px;height:100px}textarea,.t{display:block;box-sizing:border-box;width:200px;height:100px;font:14px/20px sans-serif;padding:4px;border:1px solid #888;resize:none;overflow:auto;scrollbar-width:none;background:#fff;color:#000}.t{overflow:hidden;white-space:pre}.w{white-space:pre-wrap}';
+  const twin = (/** @type {number} */ x, c = 't') => reference(`<div class="d"><div class="${c}">${lines.map((l) => `<div style="transform:translateX(${-x}px)">${l}</div>`).join('')}</div></div>`, css, 200, 100);
+  // (WebKit joins the lines of a value under nowrap; the test below has that case)
+  for (const how of ['wrap="off"', 'style="white-space:pre"', ...(currentEngine().engine === 'webkit' ? [] : ['style="white-space:nowrap"'])]) {
+    const m = mount(`<div class="d" drawable><textarea ${how}></textarea></div>`, { css });
+    const ta = m.layerEl.querySelector('textarea');
+    ta.value = lines.join('\n');
+    const got = await rasterize(m.capture(m.request(m.layerEl.firstElementChild)));
+    ok(got, await twin(0), how);
+    differs(got, await twin(0, 't w'), `${how}: wrapped lines`);
+    ta.scrollLeft = 60;
+    ok(await rasterize(m.capture(m.request(m.layerEl.firstElementChild))), await twin(60), `${how}, scrolled`);
+    m.host.remove();
+  }
+});
+
+test('the stand-in of a textarea breaks its lines where the field does', () => {
+  const css = '.s{width:300px;height:300px}textarea{display:block;box-sizing:border-box;width:120px;height:44px;font:14px/20px sans-serif;resize:none;scrollbar-width:none;padding:0}';
+  const texts = ['one long line   of words that does\nnot fit in the field averyveryverylongwordthatdoesnotfitinit\n\nend of-the-text \u6f22\u5b57\u6f22\u5b57\u6f22\u5b57\u6f22\u5b57\u6f22\u5b57\u3002\u6f22\u5b57\u6f22\u5b57', `a${' '.repeat(80)}b\n  c`, 'internationalization of the characteristically'];
+  const styles = ['', 'white-space:normal', 'white-space:nowrap', 'white-space:pre-line', 'white-space:break-spaces', 'text-wrap:nowrap', 'text-wrap:balance', 'overflow-wrap:normal', 'word-break:break-all', 'word-break:keep-all', 'line-break:anywhere', 'hyphens:auto'];
+  for (const text of texts) for (const wrap of ['soft', 'off']) for (const style of styles) {
+    const m = mount(`<div class="s" drawable><textarea class="t" lang="en" wrap="${wrap}"></textarea></div>`, { css: `${css}textarea{${style}}` });
+    const ta = m.layerEl.querySelector('textarea');
+    ta.value = text;
+    if (ta.scrollHeight <= ta.clientHeight && ta.scrollWidth <= ta.clientWidth) { m.host.remove(); continue; } // it stays a textarea (WebKit, where the spaces collapse)
+    const { url } = m.capture(m.request(m.layerEl.firstElementChild));
+    const div = new DOMParser().parseFromString(decodeURIComponent(url.slice(url.indexOf(',') + 1)), 'image/svg+xml').querySelector('div.t');
+    assert.ok(div, `${wrap} ${style}: no stand-in`);
+    const twin = m.host.appendChild(document.importNode(div, true));
+    const what = `${wrap} ${style} "${text.slice(0, 5)}": ${twin.scrollWidth}x${twin.scrollHeight} for ${ta.scrollWidth}x${ta.scrollHeight}`;
+    assert.ok(Math.abs(twin.scrollWidth - ta.scrollWidth) <= 1 && twin.scrollHeight === ta.scrollHeight, what);
+    m.host.remove();
+  }
 });
 
 test('a crop at DPR 2 is the same pixels as that part of the full tile', async () => {

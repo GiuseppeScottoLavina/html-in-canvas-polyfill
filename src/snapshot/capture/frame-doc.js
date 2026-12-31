@@ -10,7 +10,7 @@
 import { MARK } from '../../contracts/events.js';
 import { inlineCssUrls, resolveResource } from './inline-resources.js';
 import { decodeInPaint, encodeSvgDataUrl } from './svg-builder.js';
-import { appendInlineStyle } from './inline-style.js';
+import { appendInlineStyle, copyAttributes } from './inline-style.js';
 import { dropUnclonableSelectors, rewriteLinkPseudos } from './css-rewrite.js';
 
 /** @typedef {import('../../contracts/types.js').ResourceCache} ResourceCache */
@@ -97,7 +97,7 @@ function copyTree(src, doc, cache, state, depth) {
   } else if (ln === 'canvas') {
     const c = /** @type {HTMLCanvasElement} */ (src);
     const img = doc.createElement('img');
-    for (const a of ['id', 'class', 'style', 'width', 'height']) if (src.hasAttribute(a)) img.setAttribute(a, src.getAttribute(a) ?? '');
+    copyAttributes(src, img, ['id', 'class', 'style', 'width', 'height']);
     try { if (c.width && c.height) img.setAttribute('src', c.toDataURL()); } catch { /* tainted: drawn as an empty box */ }
     return img;
   } else if (ln === 'input') {
@@ -127,7 +127,7 @@ function copyTree(src, doc, cache, state, depth) {
 export function ownBox(src, clone, tag = 'div') {
   const cs = (src.ownerDocument.defaultView ?? window).getComputedStyle(src);
   const box = clone.ownerDocument.createElement(tag);
-  for (const a of ['id', 'class', 'title']) if (src.hasAttribute(a)) box.setAttribute(a, src.getAttribute(a) ?? '');
+  copyAttributes(src, box, ['id', 'class', 'title']);
   let text = '';
   for (let i = 0; i < cs.length; i++) {
     const name = cs[i];

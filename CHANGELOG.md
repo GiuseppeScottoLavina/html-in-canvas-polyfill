@@ -4,6 +4,12 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Fixed
+
+- Text areas whose lines do not wrap (`wrap="off"`, or `white-space: pre` or `nowrap` in the CSS) are drawn with their long lines, at their sideways scroll offset. The picture broke them at the width of the field, in every browser. A field that scrolls also follows its `overflow-wrap`, `word-break`, `line-break`, `hyphens`, `text-wrap-style` and `lang`, so its lines break where the page breaks them.
+- A `<canvas>` or a `<video>` with a `style` attribute in a drawable no longer raises a `style-src-attr` violation under a Content-Security-Policy without `'unsafe-inline'` (one console line per picture in Chrome and Safari; the picture was right).
+- A WebGPU error of an effect canvas keeps its text, in the console and in `report().errors`. Both said only `[object GPUValidationError]`, and a second, different error on the same page was not logged at all. The console line of every internal error now holds the class and the text of the error in its string, before the error object.
+
 ## [1.1.22] - 2026-12-27
 
 Boxes that 1.1.21 drew wrong in Safari, first of all those in a closed `<details>`. No API change.

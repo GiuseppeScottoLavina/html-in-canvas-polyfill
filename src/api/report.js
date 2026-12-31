@@ -37,6 +37,12 @@ function formatEntry(e) {
 }
 
 /**
+ * The class and the text of an error. A GPUError (`uncapturederror`) is no Error, and as a string it is "[object GPUValidationError]"; an error of another window fails `instanceof`.
+ * @param {any} err @returns {string}
+ */
+const textOf = (err) => (typeof err?.message === 'string' ? `${err.name || err.constructor?.name || 'Error'}: ${err.message}` : `Error: ${String(err)}`);
+
+/**
  * console.error ONCE per (feature,path) via util/once-log, CustomEvent hicunsupported on the canvas (once per feature/path/canvas; later hits only raise the count), report entries, deviation and caught-error recording.
  * @param {Window} win
  * @param {ResolvedOptions} _options
@@ -90,9 +96,10 @@ export function createReporter(win, _options) {
       else deviations.set(id, { id, detail, count: 1 });
     },
     caught(err, where) {
-      const e = err instanceof Error ? err : new Error(String(err));
-      if (errors.length < MAX_ERRORS) errors.push({ name: where, message: `${e.name}: ${e.message}`, t: now() });
-      log.once(`caught:${where}:${e.message}`, 'error', `[hic-live-polyfill] internal error in ${where}:`, err);
+      const message = textOf(err);
+      if (errors.length < MAX_ERRORS) errors.push({ name: where, message, t: now() });
+      // the text is in the string too: test runners keep only the class of an object that is logged
+      log.once(`caught:${where}:${message}`, 'error', `[hic-live-polyfill] internal error in ${where}: ${message}`, err);
     },
     entries: () => [...entries.values()].map((e) => ({ ...e })),
   };

@@ -41,7 +41,7 @@ export function canvasAncestors(canvas, live) {
  */
 function standInForCanvas(doc, source) {
   const stand = doc.createElement('hic-canvas');
-  for (const a of Array.from(source.attributes)) stand.setAttribute(a.name, a.value);
+  for (const a of Array.from(source.attributes)) if (a.name !== 'style') stand.setAttribute(a.name, a.value); // (the shell drops the style; set here, it is a CSP violation)
   return stand;
 }
 

@@ -8,7 +8,7 @@ import { currentEngine } from '../../util/engine.js';
 import { inTopLayer } from '../../util/top-layer.js';
 import { offscreenDataUrl } from '../../util/offscreen-sources.js';
 import { inlineCssUrls, resolveResource } from './inline-resources.js';
-import { appendInlineStyle, setInlineStyle } from './inline-style.js';
+import { appendInlineStyle, copyAttributes, setInlineStyle } from './inline-style.js';
 import { scaleMode } from './svg-builder.js';
 import { usedColorScheme } from './color-scheme.js';
 import { engineSkins, skinsFor } from './engine-skins.js';
@@ -266,7 +266,7 @@ function syncCanvas(env, src, clone, unsupported) {
     return refuse(unsupported, src, 'canvas-child', 'tainted canvas cannot be read', 'Load the images drawn into it with CORS (crossorigin="anonymous").');
   }
   const img = doc.createElement('img');
-  for (const a of ['class', 'id', 'style', 'title', 'hidden']) if (src.hasAttribute(a)) img.setAttribute(a, src.getAttribute(a) ?? '');
+  copyAttributes(src, img, ['class', 'id', 'style', 'title', 'hidden']);
   const cs = (src.ownerDocument.defaultView ?? window).getComputedStyle(src);
   appendInlineStyle(img, usedSize(cs));
   if (url) img.setAttribute('src', url);
@@ -280,7 +280,7 @@ function syncVideo(src, clone, unsupported, req) {
   if (v.controls) addUnsupported(unsupported, src, 'video-controls', 'the control bar of <video controls> is native UI and is not drawn into the snapshot', 'Draw your own controls inside the drawable, or put the video outside it.');
   const cs = (src.ownerDocument.defaultView ?? window).getComputedStyle(src);
   const img = doc.createElement('img');
-  for (const a of ['class', 'id', 'style', 'title', 'hidden']) if (src.hasAttribute(a)) img.setAttribute(a, src.getAttribute(a) ?? '');
+  copyAttributes(src, img, ['class', 'id', 'style', 'title', 'hidden']);
   appendInlineStyle(img, `${usedSize(cs)}object-fit:${cs.objectFit};object-position:${cs.objectPosition};`);
   let url = '';
   // an invisible box (WHATWG HTML PR 12554): it keeps its place in the layout and paints nothing, not even its background or border; reported
@@ -324,7 +324,7 @@ function syncVideo(src, clone, unsupported, req) {
 }
 
 const TEXTAREA_LOOK = ['box-sizing', 'width', 'height', 'padding', 'border', 'border-radius', 'font', 'letter-spacing', 'word-spacing', 'line-height', 'color', 'background', 'text-align', 'tab-size',
-  'text-transform', 'text-indent', 'text-shadow', 'direction'];
+  'text-transform', 'text-indent', 'text-shadow', 'direction', 'white-space', 'text-wrap-style', 'overflow-wrap', 'word-break', 'line-break', 'hyphens'];
 
 /**
  * A textarea that scrolls (or has a bar gutter) becomes a div with the same box and look: a textarea cannot be scrolled from markup, a div can (scroll-emulation).
@@ -334,9 +334,11 @@ const TEXTAREA_LOOK = ['box-sizing', 'width', 'height', 'padding', 'border', 'bo
 function textareaAsDiv(src, clone) {
   const cs = (src.ownerDocument.defaultView ?? window).getComputedStyle(src);
   const div = clone.ownerDocument.createElement('div');
-  for (const a of ['class', 'id', 'title']) if (src.hasAttribute(a)) div.setAttribute(a, src.getAttribute(a) ?? '');
-  let look = `${clone.getAttribute('style') ?? ''};display:block!important;overflow:hidden!important;white-space:pre-wrap!important;overflow-wrap:break-word!important;`;
+  copyAttributes(src, div, ['class', 'id', 'title', 'lang']);
+  let look = `${clone.getAttribute('style') ?? ''};display:block!important;overflow:hidden!important;`;
   for (const p of TEXTAREA_LOOK) look += `${p}:${cs.getPropertyValue(p)}!important;`;
+  // Chromium and Gecko keep the spaces and the lines of the value whatever `white-space` says (measured: Chrome 159, Firefox 162); WebKit 27.2 collapses them
+  if (currentEngine().engine !== 'webkit' && cs.getPropertyValue('white-space-collapse') !== 'break-spaces') look += 'white-space-collapse:preserve!important;';
   appendInlineStyle(div, look);
   div.textContent = src.value;
   return div;
