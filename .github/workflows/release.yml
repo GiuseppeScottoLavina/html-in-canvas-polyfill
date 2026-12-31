@@ -1,7 +1,13 @@
 # Publishes the package to npm with provenance and creates the GitHub release, when the maintainer pushes a version tag (vX.Y.Z or
-# vX.Y.Z-pre.N) that equals package.json "version". Nothing else triggers it. The dist-tag comes from package.json "publishConfig".
+# vX.Y.Z-pre.N) that equals package.json "version". Nothing else triggers it. Every release goes to the dist-tag "next", as package.json "publishConfig" says.
 # npm authentication (CONTRIBUTING.md, "Releases"): trusted publishing (OIDC, no secret) once the package is configured on npmjs.com for
 # this repository, this workflow file and the environment "npm"; before that, an npm automation token in the secret NPM_TOKEN.
+#
+# The right to publish is in one job, which runs no code of this repository and none of its dependencies:
+#   checks   the CI job on the tagged commit, and a package of its own build
+#   pack     the package to publish, built on a machine that runs no test
+#   publish  the archive of `pack`, if `checks` built the very same bytes
+#   notes    the GitHub release
 name: Release
 
 on:
@@ -16,30 +22,20 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  publish:
+  checks:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
-    environment: npm
-    permissions:
-      contents: write # the GitHub release
-      id-token: write # npm provenance and trusted publishing
+    outputs:
+      sha256: ${{ steps.package.outputs.sha256 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
           cache: npm
-          registry-url: https://registry.npmjs.org
-
-      - name: The tag names the package version
-        run: |
-          version="$(node -p "require('./package.json').version")"
-          if [ "${GITHUB_REF_NAME}" != "v${version}" ]; then
-            echo "::error::tag ${GITHUB_REF_NAME} does not match package.json version ${version}"
-            exit 1
-          fi
-          grep -q "^## \[${version}\] - [0-9]\{4\}-[0-9]\{2\}-[0-9]\{2\}$" CHANGELOG.md || { echo "::error::CHANGELOG.md has no dated section for ${version}"; exit 1; }
 
       - name: Install Chrome (stable)
         id: chrome
@@ -66,13 +62,105 @@ jobs:
           npm run build
           node scripts/check-bundle.mjs --no-build --allow-size
 
-      - name: npm 11.5.1 or newer (trusted publishing)
-        run: npm install -g npm@^11.5.1 && npm --version
+      - name: The package of the build that was checked
+        id: package
+        run: |
+          mkdir "${RUNNER_TEMP}/package"
+          npm pack --ignore-scripts --pack-destination "${RUNNER_TEMP}/package"
+          echo "sha256=$(cat "${RUNNER_TEMP}"/package/*.tgz | sha256sum | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+
+  pack:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      sha256: ${{ steps.package.outputs.sha256 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: The tag names the package version
+        run: |
+          version="$(node -p "require('./package.json').version")"
+          if [ "${GITHUB_REF_NAME}" != "v${version}" ]; then
+            echo "::error::tag ${GITHUB_REF_NAME} does not match package.json version ${version}"
+            exit 1
+          fi
+          grep -q "^## \[${version}\] - [0-9]\{4\}-[0-9]\{2\}-[0-9]\{2\}$" CHANGELOG.md || { echo "::error::CHANGELOG.md has no dated section for ${version}"; exit 1; }
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false # nothing another workflow run has written
+
+      - run: npm ci --ignore-scripts
+
+      - name: Build and pack
+        id: package
+        run: |
+          mkdir "${RUNNER_TEMP}/package"
+          npm pack --pack-destination "${RUNNER_TEMP}/package"
+          mv "${RUNNER_TEMP}"/package/*.tgz "${RUNNER_TEMP}/package/package.tgz"
+          echo "sha256=$(sha256sum < "${RUNNER_TEMP}/package/package.tgz" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: package
+          path: ${{ runner.temp }}/package/package.tgz
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    needs: [checks, pack]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: npm
+    permissions:
+      id-token: write # npm provenance and trusted publishing
+    steps:
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+          package-manager-cache: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: package
+          path: package
+
+      - name: The archive is the one that was built twice and checked
+        env:
+          CHECKED: ${{ needs.checks.outputs.sha256 }}
+          PACKED: ${{ needs.pack.outputs.sha256 }}
+        run: |
+          got="$(sha256sum < package/package.tgz | cut -d' ' -f1)"
+          echo "archive ${got}, packed ${PACKED}, checked ${CHECKED}"
+          if [ "${got}" != "${PACKED}" ] || [ "${got}" != "${CHECKED}" ]; then
+            echo "::error::the archive to publish is not the one the checks built"
+            exit 1
+          fi
+
+      - name: npm 11.5.1 or newer (trusted publishing), the one of Node
+        run: |
+          npm --version
+          node -e "const [a, b, c] = process.argv[1].split('.').map(Number); process.exit(a > 11 || (a === 11 && (b > 5 || (b === 5 && c >= 1))) ? 0 : 1)" "$(npm --version)"
 
       - name: Publish to npm with provenance
-        run: npm publish --provenance
+        run: npm publish ./package/package.tgz --provenance --access public --tag next --ignore-scripts
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+
+  notes:
+    needs: publish
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write # the GitHub release
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: GitHub release with the CHANGELOG section
         env:
