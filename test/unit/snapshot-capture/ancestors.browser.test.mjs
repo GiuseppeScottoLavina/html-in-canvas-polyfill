@@ -94,9 +94,11 @@ test('m2: an indeterminate checkbox is drawn filled with a white dash; a plain o
 
 test('m4: under style-src without unsafe-inline a capture raises no CSP violation (inline styles go through the CSSOM) and still paints', async (t) => {
   const html = '<div class="s" drawable style="background:#eee"><span hidden>h</span><textarea rows="2" style="overflow:auto">a\nb\nc\nd\ne</textarea><input type="checkbox" id="i"><a href="#">l</a>'
-    + '<div class="sc" style="height:30px;overflow:auto"><p>1</p><p>2</p><p>3</p><p>4</p></div><iframe></iframe></div>';
+    + '<div class="sc" style="height:30px;overflow:auto"><p>1</p><p>2</p><p>3</p><p>4</p></div><iframe></iframe>'
+    + '<canvas width="9" height="9" style="border:1px solid"></canvas><video width="9" height="9" style="border:1px solid"></video><input type="date" value="2026-01-02" style="color:red"></div>';
   const m = mount(html, { css: '.s{width:200px;height:200px}.sc{height:30px;overflow:auto}' });
   m.layerEl.querySelector('#i').indeterminate = true;
+  m.layerEl.querySelector('iframe').contentDocument.body.innerHTML = '<canvas width="9" height="9" style="border:1px solid"></canvas>';
   m.layerEl.querySelector('.sc').scrollTop = 20;
   const meta = document.createElement('meta');
   meta.httpEquiv = 'Content-Security-Policy';

@@ -16,6 +16,21 @@ export function setInlineStyle(el, cssText) {
 }
 
 /**
+ * Copy the attributes `names` that `src` has to `to`, its `style` through the CSSOM.
+ * @param {Element} src
+ * @param {Element} to
+ * @param {string[]} names
+ */
+export function copyAttributes(src, to, names) {
+  for (const name of names) {
+    const value = src.getAttribute(name);
+    if (value === null) continue;
+    if (name === 'style') setInlineStyle(to, value);
+    else to.setAttribute(name, value);
+  }
+}
+
+/**
  * Append declarations to the inline style of `el` (later declarations win like in the attribute form).
  * @param {Element} el
  * @param {string} cssText

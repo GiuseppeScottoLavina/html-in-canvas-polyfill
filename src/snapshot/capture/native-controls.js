@@ -8,7 +8,7 @@
  * Controls the author restyled (border or background differing from the UA look) are left alone: WebKit paints those with CSS in both documents.
  */
 
-import { appendInlineStyle } from './inline-style.js';
+import { appendInlineStyle, copyAttributes } from './inline-style.js';
 import { currentEngine } from '../../util/engine.js';
 import { noteSteady, pressOnThumb } from '../../util/native-states.js';
 import { accentPalette, geckoArrow, geckoBoxSkin, geckoDisabledBorder, geckoListboxBar, geckoListboxThumb, geckoProgressSkin, geckoRangeSkin, geckoToggleSkin } from './gecko-skins.js';
@@ -365,7 +365,7 @@ function dateStandIn(src, clone, cs, decl) {
   const gecko = currentEngine().engine === 'gecko';
   const ios = currentEngine().os === 'ios';
   const box = doc.createElement('span');
-  for (const a of ['class', 'id', 'title', 'hidden']) if (src.hasAttribute(a)) box.setAttribute(a, src.getAttribute(a) ?? '');
+  copyAttributes(src, box, ['class', 'id', 'title', 'hidden']);
   const edit = doc.createElement('span');
   appendInlineStyle(edit, gecko ? 'overflow:hidden;flex-grow:1;white-space:nowrap;' : 'display:inline-block;padding:1px;white-space:pre;overflow:hidden;');
   for (const part of dateParts(src, ios)) {
@@ -381,7 +381,7 @@ function dateStandIn(src, clone, cs, decl) {
     appendInlineStyle(btn, 'flex:none;margin-inline:0.075em 0.15em;padding:0 0.15em;line-height:1;display:inline-flex;color:color-mix(in srgb, currentColor 65%, transparent);');
     const svg = doc.createElementNS('http://www.w3.org/2000/svg', 'svg');
     for (const [k, v] of [['viewBox', '0 0 16 16'], ['width', '16'], ['height', '16'], ['fill', 'currentColor']]) svg.setAttribute(k, v);
-    svg.setAttribute('style', 'max-width:1em;max-height:1em;');
+    appendInlineStyle(svg, 'max-width:1em;max-height:1em;');
     const path = doc.createElementNS('http://www.w3.org/2000/svg', 'path');
     path.setAttribute('d', CALENDAR);
     svg.appendChild(path);
