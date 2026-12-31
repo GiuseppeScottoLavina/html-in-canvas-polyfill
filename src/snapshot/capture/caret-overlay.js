@@ -6,6 +6,7 @@
 import { setInlineStyle } from './inline-style.js';
 import { engineSkins } from './engine-skins.js';
 import { fallbackCaretIndex, selectionApiMissing } from '../../util/caret-index.js';
+import { currentEngine } from '../../util/engine.js';
 import { rangeRectsIn } from '../../util/selection-rects.js';
 import { layoutSize } from '../../util/box-scale.js';
 
@@ -65,21 +66,39 @@ export const inputContentSize = (el, cs) => ({ width: el.offsetWidth - px(cs.bor
   height: el.offsetHeight - px(cs.borderTopWidth) - px(cs.borderBottomWidth) - px(cs.paddingTop) - px(cs.paddingBottom) });
 
 /**
- * Horizontal geometry of a single-line input: where text starts and how wide a prefix is.
+ * The dots a masked field shows for `value`: one per character in Chromium, one per UTF-16 unit elsewhere. Measured dot by dot in a real field (iPadOS 27.3, WebKit 27.2,
+ * Chrome 159, Firefox 162): iOS and iPadOS draw U+25CF, the others U+2022, and WebKit in the system font a dot of that font, U+F79A, which its italic does not have.
+ * @param {string} value @param {CSSStyleDeclaration} cs @param {CanvasRenderingContext2D} ctx  with the font of the field @returns {string}
+ */
+function maskedText(value, cs, ctx) {
+  const { engine, os } = currentEngine();
+  let dot = os === 'ios' ? '\u25CF' : '\u2022';
+  if (engine === 'webkit' && cs.fontStyle === 'normal') {
+    const { font } = ctx, own = ctx.measureText('\uF79A').width;
+    ctx.font = `${cs.fontWeight} ${cs.fontSize} system-ui`;
+    if (ctx.measureText('\uF79A').width === own) dot = '\uF79A'; // (no other font has it that wide)
+    ctx.font = font;
+  }
+  return dot.repeat(engine === 'chromium' ? [...new Intl.Segmenter().segment(value)].length : value.length);
+}
+
+/**
+ * Horizontal geometry of a single-line input: the text it shows, where it starts and how wide a prefix is.
  * @param {HTMLInputElement} el
  * @param {CSSStyleDeclaration} cs
  * @param {CanvasRenderingContext2D} ctx
  * @param {Rect} frame
- * @returns {{x: (chars: number) => number, top: number, height: number}}
+ * @returns {{text: string, x: (chars: number) => number, top: number, height: number}}
  */
 export function inputMetrics(el, cs, ctx, frame) {
   applyFont(ctx, cs);
-  const raw = el.type === 'password' ? '•'.repeat(el.value.length) : transformText(el.value, cs);
+  const masked = el.type === 'password' || /** @type {any} */ (cs).webkitTextSecurity === 'disc';
+  const shown = (/** @type {string} */ v) => (masked ? maskedText(v, cs, ctx) : v), text = shown(transformText(el.value, cs));
   const m = ctx.measureText('Mg');
   const height = m.fontBoundingBoxAscent + m.fontBoundingBoxDescent;
   const left = frame.x + px(cs.borderLeftWidth) + px(cs.paddingLeft);
   const content = inputContentSize(el, cs), inner = content.width;
-  const total = ctx.measureText(raw).width;
+  const total = ctx.measureText(text).width;
   const rtl = cs.direction === 'rtl';
   const align = cs.textAlign;
   let shift = 0;
@@ -88,7 +107,7 @@ export function inputMetrics(el, cs, ctx, frame) {
     else if (align === 'right' || (align === 'end' && !rtl) || (align === 'start' && rtl)) shift = inner - total;
   }
   const top = frame.y + px(cs.borderTopWidth) + px(cs.paddingTop) + (content.height - height) / 2;
-  return { x: (chars) => left + shift + ctx.measureText(raw.slice(0, chars)).width - el.scrollLeft, top, height };
+  return { text, x: (chars) => left + shift + ctx.measureText(masked ? shown(el.value.slice(0, chars)) : text.slice(0, chars)).width - el.scrollLeft, top, height };
 }
 
 /** @param {string} text @param {CanvasRenderingContext2D} ctx @param {number} maxWidth @returns {string[]} greedy word wrap of one paragraph (pre-wrap semantics) */
