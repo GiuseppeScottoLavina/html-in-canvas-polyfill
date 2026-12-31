@@ -186,7 +186,8 @@ export function resolveResource(cache, absUrl, kind = kindOfUrl(absUrl)) {
   return { state: 'pending' };
 }
 
-const URL_TOKEN = /url\(\s*(?:"((?:[^"\\]|\\.)*)"|'((?:[^'\\]|\\.)*)'|([^)"'\s][^)]*?))\s*\)/gi;
+// no part of it can match the same characters twice: a style attribute of a few KB, made for it, froze the page (an unquoted URL has no space, quote or `(`)
+const URL_TOKEN = /url\(\s*(?:"((?:[^"\\]|\\.)*)"|'((?:[^'\\]|\\.)*)'|((?:[^()"'\s\\]|\\.)+))\s*\)/gi;
 
 /** A declaration of a mask layer image: `mask`, `mask-image` and their -webkit- forms (not -webkit-mask-box-image, not -webkit-box-reflect). */
 const MASK_DECL = /(?:^|[;{\s])((?:-webkit-)?mask(?:-image)?)\s*:/gi;

@@ -1,0 +1,72 @@
+// Content of a page that tries to turn the polyfill against it: names that take the place of the platform's (DOM clobbering), a polluted Object.prototype, handlers under a CSP.
+import { test, assert, fixture } from '/test/unit/lib/t.js';
+import { scriptFetcher } from '/src/api/loader.js';
+import { getEventHandler } from '/src/api/paint-event.js';
+import { currentScript } from '/src/util/current-script.js';
+
+test('currentScript: an element named "currentScript" does not take the place of the running script', async (t) => {
+  fixture('<img name="currentScript" alt="">');
+  assert.equal(/** @type {any} */ (document.currentScript)?.localName, 'img', 'control: the page can take the property over');
+  assert.equal(currentScript(), null, 'no classic script runs here');
+  const w = /** @type {any} */ (window);
+  w.__read = currentScript;
+  t.cleanup(() => { delete w.__read; delete w.__got; });
+  const script = document.createElement('script');
+  script.textContent = 'window.__got = window.__read()';
+  document.body.append(script);
+  assert.equal(w.__got, script);
+  script.remove();
+});
+
+test('the loader takes the URL of a bundle from its own defaults and the caller, never from Object.prototype', async (t) => {
+  /** @type {string[]} */ const asked = [];
+  const doc = { createElement: () => ({ setAttribute() {}, set src(/** @type {string} */ v) { asked.push(v); /** @type {any} */ (this).onload(); } }), head: { append() {} } };
+  const win = /** @type {any} */ ({ document: doc, DOMException, HicLivePolyfill: undefined });
+  const P = /** @type {any} */ (Object.prototype);
+  t.cleanup(() => { delete P.core; delete P.engines; delete P.nonce; });
+  P.core = P.engines = 'https://evil.test/x.js';
+  P.nonce = 'n';
+  const get = (/** @type {object} */ o) => scriptFetcher({ core: '/core.js', engines: '/engines.js', bridge: null }).fetch(win, { bridge: false, engines: true }, o).catch(() => {});
+  await get({});
+  await get({ core: '/own.js' });
+  assert.deepEqual(asked, ['/engines.js', '/core.js', '/engines.js', '/own.js']);
+});
+
+/** A canvas with an `onpaint` attribute in a document with a CSP of its own, and what its handler gives. @param {any} t @param {string} csp @param {string} code */
+async function handlerUnder(t, csp, code) {
+  const frame = document.createElement('iframe');
+  frame.srcdoc = `<meta http-equiv="Content-Security-Policy" content="${csp}"><canvas title="the canvas" id="c"></canvas>`;
+  await new Promise((ok) => { frame.onload = ok; document.body.append(frame); });
+  t.cleanup(() => frame.remove());
+  const win = /** @type {any} */ (frame.contentWindow);
+  const canvas = win.document.getElementById('c');
+  canvas.setAttribute('onpaint', code);
+  /** @type {string[]} */ const said = [];
+  const reporter = { unsupported: (/** @type {any} */ e) => said.push(`${e.feature} ${e.path}`), caught: (/** @type {any} */ e, /** @type {string} */ where) => said.push(`${where}: ${e.name}`) };
+  const fn = getEventHandler(/** @type {any} */ ({ window: win, reporter }), canvas, 'paint');
+  return { fn, said, canvas, win };
+}
+
+test('an onpaint attribute needs what any inline handler needs: a CSP without inline script refuses it, whatever it says about eval, and it is reported', async (t) => {
+  for (const csp of ["script-src 'unsafe-eval'", "script-src 'none'"]) {
+    const { fn, said } = await handlerUnder(t, csp, 'window.ran = true');
+    assert.equal(fn, null, csp);
+    assert.deepEqual(said, ['csp-blocked script-src'], csp);
+  }
+});
+
+test('an onpaint attribute runs where inline script does, without eval; its names are the canvas\'s, then the page\'s', async (t) => {
+  const { fn, said, canvas, win } = await handlerUnder(t, "script-src 'unsafe-inline'", 'window.saw = [this === document.getElementById("c"), title, id, event.type, typeof getContext]; return false // end');
+  assert.deepEqual(said, []);
+  assert.equal(fn?.call(canvas, new Event('paint')), false);
+  assert.equal(JSON.stringify(win.saw), JSON.stringify([true, 'the canvas', 'c', 'paint', 'function']));
+});
+
+test('an onpaint attribute that does not compile is reported as that, not as a CSP', async (t) => {
+  const stop = (/** @type {Event} */ e) => e.preventDefault();
+  const { fn, said } = await handlerUnder(t, "script-src 'unsafe-inline'", '(');
+  window.addEventListener('error', stop);
+  t.cleanup(() => window.removeEventListener('error', stop));
+  assert.equal(fn, null);
+  assert.deepEqual(said, ['onpaint-attribute: SyntaxError']);
+});

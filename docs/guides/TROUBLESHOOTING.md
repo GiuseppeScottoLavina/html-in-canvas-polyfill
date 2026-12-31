@@ -77,7 +77,7 @@ Not captured at all, by design (no entry, listed in `docs/SUPPORT-MATRIX.md`): s
 | `top-layer-canvas` | `popover` attribute on a managed canvas (refused at mount), or the canvas became the fullscreen element: it draws as usual, but its drawn controls take no input until fullscreen ends | put `popover` on an ancestor container; request fullscreen on an ancestor container |
 | `legacy-native-bridge` | a legacy native can only draw DIRECT children; a deeper draw failed natively | make the drawn element a direct child, or use a native build with the current API |
 | `csp-blocked` (`img-src`) | the page CSP blocks `data:` images, and every snapshot is a `data:` SVG image | add `data:` to `img-src`, e.g. `img-src 'self' data:` |
-| `csp-blocked` (`script-src`) | the page CSP blocks eval, so `onpaint="..."` cannot be compiled | assign `canvas.onpaint` or use `addEventListener('paint', ...)` |
+| `csp-blocked` (`script-src`) | the page CSP blocks inline event handlers, so `onpaint="..."` does not run | assign `canvas.onpaint` or use `addEventListener('paint', ...)` |
 | `layoutsubtree-legacy` (console.warn once per install) | the pre-2026-09 name was used, as a markup attribute at install time or from script | add `drawable` to the drawn elements and use `content="drawable"` |
 
 ## 5. Effects (`HTMLInCanvasEffects`)

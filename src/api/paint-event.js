@@ -91,8 +91,30 @@ function slotOf(target, type) {
 }
 
 /**
+ * The function of an event handler content attribute. The platform compiles it, as the inline handler it is: a CSP that allows 'unsafe-eval' but no inline script refuses it, as
+ * it refuses an `onclick` (`new Function` ran it). Its names resolve on the canvas first, as in any handler. A syntax error is logged by the platform.
+ * @param {HicEnv} env @param {HTMLElement} target @param {string} name @param {string} code @returns {Function|null}
+ */
+function compileHandler(env, target, name, code) {
+  const probe = target.ownerDocument.createElement('span');
+  try {
+    probe.setAttribute('onclick', `with(this){${code}\n}`);
+    if (probe.onclick) return probe.onclick;
+    probe.setAttribute('onclick', '0');
+    if (probe.onclick) throw new SyntaxError(`the ${name} attribute does not compile`);
+    env.reporter.unsupported({
+      feature: 'csp-blocked', path: 'script-src', message: `the page CSP blocks inline event handlers; ${name}="..." attributes do not run`,
+      hint: `assign canvas.${name} or use addEventListener() instead of the attribute`,
+    }, /** @type {HTMLCanvasElement} */ (target));
+  } catch (err) {
+    env.reporter.caught(err, `${name}-attribute`);
+  }
+  return null;
+}
+
+/**
  * Current value of the `on<type>` handler: the property if it was assigned and the content attribute did not change since, else the lazily
- * compiled content attribute (a CSP or Trusted Types block of `new Function` is reported, never silent), else null.
+ * compiled content attribute (a CSP or Trusted Types block of it is reported, never silent), else null.
  * @param {HicEnv} env
  * @param {HTMLElement} target
  * @param {string} type
@@ -105,14 +127,7 @@ export function getEventHandler(env, target, type) {
   if (slot.explicit && slot.attrAtSet === attr) return slot.fn;
   if (attr === null) return null;
   if (!slot.compiled || slot.compiled.code !== attr) {
-    /** @type {Function|null} */
-    let fn = null;
-    try {
-      fn = new (/** @type {typeof globalThis} */ (/** @type {unknown} */ (env.window)).Function)('event', attr);
-    } catch (err) {
-      env.reporter.caught(err, `${name}-attribute`);
-    }
-    slot.compiled = { code: attr, fn };
+    slot.compiled = { code: attr, fn: compileHandler(env, target, name, attr) };
   }
   return slot.compiled.fn;
 }

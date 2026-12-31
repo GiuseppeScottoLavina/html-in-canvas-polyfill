@@ -4,6 +4,8 @@ import { evaluateBudget } from '../../../src/snapshot/capture/budget.js';
 import { shellNeedsBox } from '../../../src/snapshot/capture/shells.js';
 import { buildSvgMarkup, cropPixels, encodeSvgDataUrl, rootTransform, scaleMode } from '../../../src/snapshot/capture/svg-builder.js';
 import { inlineCssUrls, maskDeclarationRanges, resolveResource, createResourceCache, kindOfUrl } from '../../../src/snapshot/capture/inline-resources.js';
+import { rewriteViewportUnits } from '../../../src/snapshot/capture/css-rewrite.js';
+import { scaled } from '../../../src/snapshot/capture/webkit-boxes.js';
 import { HicUnsupportedError } from '../../../src/contracts/errors.js';
 
 const budget = { soft: 350, hard: 3000, absolute: 20000 };
@@ -200,4 +202,34 @@ test('resource cache: fetches as data url, LRU budget evicts oldest, failures ar
   assert.equal(cache.peek('data:x'), 'data:x');
   cache.clear();
   assert.equal(cache.peek('http://p.test/ok.png'), null);
+});
+
+test('texts made to be slow take no time: style attributes come from the content of a page, and may come from its users', () => {
+  const n = 40000;
+  const none = /** @type {any} */ ({ peek: () => null, load: () => Promise.reject(new Error('x')) });
+  /** @type {Array<[string, () => unknown]>} */
+  const cases = [
+    ['url( without an end', () => inlineCssUrls('url(R'.repeat(n / 10) + '\u2028'.repeat(n / 2), 'https://x.test/', none)],
+    ['url( and spaces', () => inlineCssUrls(`url(a${' '.repeat(n)}`.repeat(2), 'https://x.test/', none)],
+    ['url(" without an end', () => inlineCssUrls('url("'.repeat(n / 5), 'https://x.test/', none)],
+    ['url(\\', () => inlineCssUrls('url(\\'.repeat(n / 5), 'https://x.test/', none)],
+    ['digits before a viewport unit', () => rewriteViewportUnits(`1vw ${'0'.repeat(n)}`, { width: 100, height: 100 })],
+    ['digits before px', () => scaled('0'.repeat(n), 2)],
+  ];
+  for (const [what, run] of cases) {
+    const t0 = performance.now();
+    run();
+    const ms = performance.now() - t0;
+    assert.ok(ms < 500, `${what}: ${ms.toFixed(0)} ms for ${n} characters`);
+  }
+});
+
+test('inlineCssUrls: escapes in a URL without quotes, and a space in one, which is no URL', () => {
+  const cache = /** @type {any} */ ({ peek: (/** @type {string} */ u) => `data:,${u.slice(-7)}`, load: () => Promise.reject(new Error('x')) });
+  assert.equal(inlineCssUrls('a{background:url( a\\)b.png )}', 'https://x.test/', cache).css, 'a{background:url("data:,a)b.png")}');
+  assert.equal(inlineCssUrls('a{background:url(a b.png)}', 'https://x.test/', cache).css, 'a{background:url(a b.png)}');
+});
+
+test('scaled: the lengths of a computed value in px of the layer', () => {
+  assert.equal(scaled('1px -2.5px .5px 0px 1e2px rgb(1, 2, 3) 10%', 2), '2px -5px 1px 0px 200px rgb(1, 2, 3) 10%');
 });

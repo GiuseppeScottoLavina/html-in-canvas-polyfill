@@ -97,7 +97,7 @@ function wrapParagraph(text, ctx, maxWidth) {
   const lines = [];
   let line = '';
   for (const word of text.split(/(?<=\s)/)) {
-    if (line && ctx.measureText((line + word).replace(/\s+$/, '')).width > maxWidth) { lines.push(line); line = word; } else line += word;
+    if (line && ctx.measureText((line + word).trimEnd()).width > maxWidth) { lines.push(line); line = word; } else line += word;
   }
   lines.push(line);
   return lines;

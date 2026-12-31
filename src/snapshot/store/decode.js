@@ -70,7 +70,9 @@ export function xmlChecked(url, err) {
   if (!text) return err;
   const m = /line (\d+) at column (\d+): ([^\n]*?)(?:Below is a rendering|\n|$)/.exec(text);
   const at = m ? svg.split('\n').slice(0, +m[1] - 1).reduce((n, l) => n + l.length + 1, 0) + +m[2] - 1 : -1;
-  const out = new Error(`${err.message} The SVG is not well-formed XML (${svg.length} chars): ${m ? `${m[3].trim()} at ${at}: ${JSON.stringify(svg.slice(Math.max(0, at - 80), at + 40))}` : text.trim().split('\n')[0]}`, { cause: err });
+  // what the user typed or reads there does not go to a log: letters of the text and of the field values become x
+  const shown = at < 0 ? '' : svg.replace(/(?<=>)[^<]+|(?<=\bvalue=")[^"]+/g, (t) => t.replace(/[^\s&;]/g, 'x')).slice(Math.max(0, at - 80), at + 40);
+  const out = new Error(`${err.message} The SVG is not well-formed XML (${svg.length} chars): ${m ? `${m[3].trim()} at ${at}: ${JSON.stringify(shown)}` : text.trim().split('\n')[0]}`, { cause: err });
   out.name = err.name;
   return out;
 }

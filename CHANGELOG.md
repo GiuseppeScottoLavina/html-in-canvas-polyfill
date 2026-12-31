@@ -6,7 +6,15 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [1.1.23] - 2026-12-31
 
-Text areas whose lines do not wrap, a quiet console under a strict Content-Security-Policy, and the text of GPU errors. No API change.
+Security fixes from an audit of the library, text areas whose lines do not wrap, a quiet console under a strict Content-Security-Policy, and the text of GPU errors. No API change.
+
+### Security
+
+- The classic loader (`hic-live-loader.iife.js`) could be made to load its bundles from another site. It read the folder of its bundles from `document.currentScript`, which an element of the page named `currentScript` replaces (DOM clobbering): on a page that lets its users write an `<img>` with a `name`, before the loader's `<script>`, that image's address named the folder, and Firefox, Safari and any browser without the native API ran the scripts found there. It now reads the running script with the platform's getter, and so does the core for its `data-hic-manual`. The loader's options are read from the object the caller passes, never from a polluted `Object.prototype`. The package entry (`import`) was not affected.
+- An `onpaint="..."` attribute is compiled by the browser as the inline event handler it is, no longer with `new Function`. Under a Content-Security-Policy with `'unsafe-eval'` but no `'unsafe-inline'` the polyfill ran it where the browser would have refused it. It now needs `'unsafe-inline'`, as any `on...` attribute, and no longer `'unsafe-eval'`; its names resolve on the canvas first, as natively. `canvas.onpaint = ...` and `addEventListener('paint', ...)` need neither.
+- A password field is copied into the picture as dots. Its value was in the text of the SVG image that draws it (in memory only; the picture showed dots).
+- The error for a picture that is not well-formed XML quotes about 120 characters of its markup in the console and in `report().errors`. The letters of the text and of the field values in it are now replaced by `x`.
+- Style attributes and image addresses made for it could freeze the page for seconds or minutes, with a few KB of text, where the content of a drawable comes from the users of a page. The expressions that read them take no longer time on any text.
 
 ### Fixed
 

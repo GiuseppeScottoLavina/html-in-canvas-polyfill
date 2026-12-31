@@ -32,7 +32,7 @@ import { scratchSheet } from '../../util/owned-sheets.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 /** `url(#id)` anywhere: in CSS text, in a style attribute, in a presentation attribute */
-const URL_REF = /url\(\s*(["']?)#([^"')\s]+)\1\s*\)/g;
+const URL_REF = /url\(\s*(["']?)#([^"'()\s]+)\1\s*\)/g;
 /** SVG elements a reference by fragment can name as a resource */
 const RESOURCES = new Set(['filter', 'clipPath', 'mask', 'linearGradient', 'radialGradient', 'pattern', 'marker']);
 /** Paint servers and markers: ignored outside every drawable canvas (WPT privacy/svg/*). */

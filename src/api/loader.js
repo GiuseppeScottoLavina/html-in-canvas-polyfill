@@ -136,7 +136,8 @@ function run(win, options, fetcher) {
 export function scriptFetcher(defaults) {
   return {
     check() {},
-    fetch(window, need, o) {
+    fetch(window, need, options) {
+      const o = /** @type {LoadOptions} */ ({ __proto__: null, ...options }); // the caller's own: a polluted Object.prototype names no bundle
       const win = /** @type {any} */ (window);
       const doc = win.document;
       /** @type {Array<[string|null|undefined, string, boolean]>} [url, what, manual] of the bundles the window lacks */
