@@ -213,6 +213,7 @@ test('texts made to be slow take no time: style attributes come from the content
     ['url( and spaces', () => inlineCssUrls(`url(a${' '.repeat(n)}`.repeat(2), 'https://x.test/', none)],
     ['url(" without an end', () => inlineCssUrls('url("'.repeat(n / 5), 'https://x.test/', none)],
     ['url(\\', () => inlineCssUrls('url(\\'.repeat(n / 5), 'https://x.test/', none)],
+    ['url( and no-break spaces', () => inlineCssUrls(`url(a${'\u00a0'.repeat(n)}`.repeat(2), 'https://x.test/', none)],
     ['digits before a viewport unit', () => rewriteViewportUnits(`1vw ${'0'.repeat(n)}`, { width: 100, height: 100 })],
     ['digits before px', () => scaled('0'.repeat(n), 2)],
   ];
@@ -228,6 +229,7 @@ test('inlineCssUrls: escapes in a URL without quotes, and a space in one, which 
   const cache = /** @type {any} */ ({ peek: (/** @type {string} */ u) => `data:,${u.slice(-7)}`, load: () => Promise.reject(new Error('x')) });
   assert.equal(inlineCssUrls('a{background:url( a\\)b.png )}', 'https://x.test/', cache).css, 'a{background:url("data:,a)b.png")}');
   assert.equal(inlineCssUrls('a{background:url(a b.png)}', 'https://x.test/', cache).css, 'a{background:url(a b.png)}');
+  assert.ok(inlineCssUrls('a{background:url(foo\u00a0b.png)}', 'https://x.test/', cache).css.includes('data:,'), 'a no-break space is a character of the URL');
 });
 
 test('scaled: the lengths of a computed value in px of the layer', () => {

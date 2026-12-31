@@ -1,6 +1,6 @@
 // Content of a page that tries to turn the polyfill against it: names that take the place of the platform's (DOM clobbering), a polluted Object.prototype, handlers under a CSP.
 import { test, assert, fixture } from '/test/unit/lib/t.js';
-import { scriptFetcher } from '/src/api/loader.js';
+import { createLoad } from '/src/api/loader.js';
 import { getEventHandler } from '/src/api/paint-event.js';
 import { currentScript } from '/src/util/current-script.js';
 
@@ -18,18 +18,26 @@ test('currentScript: an element named "currentScript" does not take the place of
   script.remove();
 });
 
-test('the loader takes the URL of a bundle from its own defaults and the caller, never from Object.prototype', async (t) => {
-  /** @type {string[]} */ const asked = [];
-  const doc = { createElement: () => ({ setAttribute() {}, set src(/** @type {string} */ v) { asked.push(v); /** @type {any} */ (this).onload(); } }), head: { append() {} } };
-  const win = /** @type {any} */ ({ document: doc, DOMException, HicLivePolyfill: undefined });
+test('the loader takes its options from the caller, never from Object.prototype', async (t) => {
   const P = /** @type {any} */ (Object.prototype);
-  t.cleanup(() => { delete P.core; delete P.engines; delete P.nonce; });
-  P.core = P.engines = 'https://evil.test/x.js';
-  P.nonce = 'n';
-  const get = (/** @type {object} */ o) => scriptFetcher({ core: '/core.js', engines: '/engines.js', bridge: null }).fetch(win, { bridge: false, engines: true }, o).catch(() => {});
-  await get({});
-  await get({ core: '/own.js' });
-  assert.deepEqual(asked, ['/engines.js', '/core.js', '/engines.js', '/own.js']);
+  const evil = { core: 'https://evil.test/x.js', engines: false, bridge: false, nonce: 'n', timeout: 0, install: { mode: 'no such mode' }, mode: 'no such mode' };
+  t.cleanup(() => { for (const k of Object.keys(evil)) delete P[k]; });
+  /** @type {any[]} */ const got = [];
+  const load = (/** @type {object} */ more, /** @type {object} */ install = {}) => {
+    const frame = document.createElement('iframe');
+    document.body.append(frame);
+    t.cleanup(() => frame.remove());
+    const fetcher = { check() {}, fetch: async (/** @type {any} */ _w, /** @type {any} */ need, /** @type {any} */ o) => { got.push([need.engines, o.core, o.nonce, o.timeout]); return /** @type {any} */ ({ install: (/** @type {any} */ i) => ({ mode: 'polyfill', asked: i.mode }) }); } };
+    return createLoad(fetcher)({ install: { window: /** @type {any} */ (frame.contentWindow), forcePolyfill: true, ...install }, ...more });
+  };
+  const engines = !/Chrome/.test(navigator.userAgent);
+  Object.assign(P, evil);
+  const plain = await load({});
+  const own = await load({ core: '/own.js', nonce: 'mine', timeout: 5000 }, { mode: 'auto' });
+  for (const k of Object.keys(evil)) delete P[k];
+  assert.deepEqual([plain.status, /** @type {any} */ (plain.installed).asked], ['polyfill', undefined], String(plain.reason));
+  assert.deepEqual([own.status, /** @type {any} */ (own.installed).asked], ['polyfill', 'auto'], String(own.reason));
+  assert.deepEqual(got, [[engines, undefined, undefined, undefined], [engines, '/own.js', 'mine', 5000]]);
 });
 
 /** A canvas with an `onpaint` attribute in a document with a CSP of its own, and what its handler gives. @param {any} t @param {string} csp @param {string} code */

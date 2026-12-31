@@ -287,8 +287,8 @@ const LIMITS = {
   // 416 -> 417 KB, gzip 143.25 -> 143.75 KB (2026-12-26, measured 416,638 / 143,464, a fix, by the maintainer's rule): attributes of the canvas itself, the exact specificity of `canvas .x`
   // 417 -> 417.25 KB (2026-12-26, measured 417,178, a fix, by the maintainer's rule): the texts of a Safari clone handed to the engines bundle
   // 417.25 -> 417.5 KB (2026-12-26, measured 417,270, a fix, by the maintainer's rule): the elements of a Safari clone handed to the engines bundle with their texts
-  // 417.5 -> 418 KB, gzip 143.75 -> 144.25 KB (2026-12-31, measured 417,744 / 143,973, a security fix, by the maintainer's rule): onpaint compiled by the platform, masked password fields, no typed text in a log
-  'hic-live-polyfill.iife.min.js': { target: 150 * KB, ceiling: 418 * KB, gzip: 144.25 * KB },
+  // 417.5 -> 418.25 KB, gzip 143.75 -> 144.25 KB (2026-12-31, measured 418,031 / 144,063, a security fix, by the maintainer's rule): onpaint compiled by the platform, masked password fields, no typed text in a log
+  'hic-live-polyfill.iife.min.js': { target: 150 * KB, ceiling: 418.25 * KB, gzip: 144.25 * KB },
   // 27 -> 27.5 KB (+432 bytes, 2026-10-14): NO_TARGET of the effects ABI (mapper chain and interposer); 27.5 -> 27.25 KB (-347 bytes): plugin ABI 1 removed (measured 27,037 / 10,540)
   // 27.25 -> 30.25 KB, gzip 10.75 -> 11.75 KB (+3,054 / +985 bytes, 2026-10-16, measured 30,091 / 11,525): plugin actions (the declared `actions` of ABI v2, handle.trigger and
   //   handle.settled with their validation messages, superseding, and the pending promises across removal, disable, failure and device loss)
@@ -385,7 +385,8 @@ const LIMITS = {
   //   the probe, the browser gate and the decision table with its refusal texts, about 3,310; options.js, the same option validation as install(), about 1,030), the script loading
   //   and the result about 1,935. The goal of 5 KB gzipped is not met: meeting it needs a smaller detector or option check, which would decide differently from install()
   // 17.5 -> 17.75 KB (2026-12-18, measured 17,510 / 6,354, +56 / +34): the names of `livefirst` in the shared contracts (src/contracts/events.js)
-  'hic-live-loader.iife.min.js': { target: 17.75 * KB, ceiling: 17.75 * KB, gzip: 6.5 * KB },
+  // 17.75 -> 18 KB (2026-12-31, measured 17,784 / 6,443, a security fix, by the maintainer's rule): the options read from the caller's objects only
+  'hic-live-loader.iife.min.js': { target: 18 * KB, ceiling: 18 * KB, gzip: 6.5 * KB },
 };
 /** A new plugin bundle (dist/plugins/<name>.iife.min.js) has this ceiling until PLUGIN_LIMITS records its own: plugins are small add-ons. */
 const PLUGIN_CEILING = 16 * KB;
@@ -594,8 +595,8 @@ if (moduleParses || !dynamicImport("const m = import('./x.js');") || dynamicImpo
   // chromium 156.25 -> 156.75 KB, geckoWebkit 173.25 -> 177 KB (2026-12-26, measured 156,635 / 176,835): the core, and the baselines of a Safari picture in the engines bundle
   // geckoWebkit 177 -> 182.75 KB (2026-12-26, measured 182,588): the boxes and icons of a Safari picture in the engines bundle
   // -> 183.25 KB (2026-12-27, measured 183,147): see the engines bundle
-  // chromium -> 157 KB, geckoWebkit -> 183.5 KB (2026-12-31, measured 156,949 / 183,448): the security fixes of the core
-  const LOADER_APP = { start: 8.1 * KB, chromium: 157 * KB, geckoWebkit: 183.5 * KB };
+  // start -> 8.25 KB, chromium -> 157.25 KB, geckoWebkit -> 183.75 KB (2026-12-31, measured 8,151 / 157,101 / 183,600): the security fixes of the loader and the core
+  const LOADER_APP = { start: 8.25 * KB, chromium: 157.25 * KB, geckoWebkit: 183.75 * KB };
   const bundlesDoc = readFileSync(join(root, 'docs/BUNDLES.md'), 'utf8');
   for (const d of budgetDrift(bundlesDoc, LIMITS, PLUGIN_LIMITS, LOADER_APP)) problems.push(`G-bundle: docs/BUNDLES.md does not state the enforced ceiling ${d}`);
   if (!budgetDrift(bundlesDoc.replace(/gzip level 9: core [0-9.]+ KB/, 'gzip level 9: core 1 KB'), LIMITS, PLUGIN_LIMITS, LOADER_APP).length) problems.push('G-bundle: the ceiling check of docs/BUNDLES.md failed its control (a changed gzip ceiling of the core passed)');

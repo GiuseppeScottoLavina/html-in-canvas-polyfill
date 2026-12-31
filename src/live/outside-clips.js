@@ -13,7 +13,7 @@ import { MARK } from '../contracts/events.js';
 import { inDrawableCanvas } from '../util/canvas-scope.js';
 
 /** a reference by fragment in a clip-path attribute or a style attribute's clip-path */
-const CLIP_REF = /clip-path\s*:\s*url\(\s*(["']?)#([^"'()\s]+)\1\s*\)|^\s*url\(\s*(["']?)#([^"'()\s]+)\3\s*\)/;
+const CLIP_REF = /clip-path\s*:\s*url\(\s*(["']?)#((?<=["']#)[^"')\s]+|[^"'()\s]+)\1\s*\)|^\s*url\(\s*(["']?)#((?<=["']#)[^"')\s]+|[^"'()\s]+)\3\s*\)/;
 const CANDIDATES = '[clip-path*="#"], [style*="clip-path"]';
 
 /** @param {Element} el @returns {string|null} the id the element's own clip-path refers to */

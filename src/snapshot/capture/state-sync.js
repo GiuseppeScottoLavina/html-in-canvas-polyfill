@@ -14,7 +14,7 @@ import { usedColorScheme } from './color-scheme.js';
 import { engineSkins, skinsFor } from './engine-skins.js';
 import { pinBarBox } from './scroll-emulation.js';
 import { frameImage, ownBox } from './frame-doc.js';
-import { copyValue } from './field-value.js';
+import { copyValue, maskCopy } from './field-value.js';
 
 /** @typedef {import('../../contracts/types.js').CaptureRequest} CaptureRequest */
 /** @typedef {import('../../contracts/types.js').HicEnv} HicEnv */
@@ -56,6 +56,7 @@ export function cleanAttributes(el) {
     if (a.namespaceURI) continue;
     if (dropped(name)) el.removeAttribute(name);
   }
+  maskCopy(el);
 }
 
 /** @param {string} name @returns {boolean} an attribute of this name (without a namespace) is not copied into the clone */

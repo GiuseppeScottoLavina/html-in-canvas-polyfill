@@ -215,7 +215,7 @@ Calling it inside a `paint` handler schedules the NEXT frame, never a re-entrant
   `bubbles:false`, `cancelable:false`, `composed:false`. Constructor `new CanvasPaintEvent(type, {changedElements})` works.
 - `onpaint` is a real event-handler IDL attribute (`null` by default; non-callable values coerce to `null`) and the `onpaint="..."`
   content attribute is compiled lazily, by the platform, as an inline event handler: its names resolve on the canvas first, and it needs what an `onclick="..."`
-  needs from a CSP (`'unsafe-inline'`; `'unsafe-eval'` has no part in it since 1.1.23). A CSP that forbids it produces a reported error, not a silent no-op.
+  needs from a CSP (`'unsafe-inline'`, not a hash with `'unsafe-hashes'`; `'unsafe-eval'` has no part in it since 1.1.23). A CSP that forbids it produces a reported error, not a silent no-op.
 - `changedElements` = the drawables whose committed snapshot version advanced since the previous paint, in tree order, nested
   drawables included as their own entries. Chromium lists every drawable it REPAINTED in the frame, also with unchanged pixels
   (`LocalFrameView::DidPaintCanvasDrawable`), and two of its invalidations are reproduced: after a `width` / `height` write (property
@@ -645,7 +645,7 @@ Every refusal is a `HicUnsupportedError` (class extends `DOMException`, `name ==
    the per-drawable depth of one build and the main-thread budget (ARCHITECTURE ADR-D). The decode of one tile is bounded as well: `decodeDataUrl` rejects
    after 4000 ms, the tile is dropped, its rect is re-damaged and the next build waits 100, 200, ... 5000 ms (consecutive failures), so the pump never waits
    forever on `img.decode()`. When the generated SVG is not well-formed XML, the `snapshot-store:decode` entry of `report().errors` names the parser's first
-   error and quotes the generated markup around it (about 120 characters, with the letters of the text and of the field values replaced by `x`).
+   error and quotes the generated markup around it (about 120 characters: the names of the tags stay, every other letter is replaced by `x`).
 
 ### 9.2 Refusal table
 | id | trigger | behaviour |
