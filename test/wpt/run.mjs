@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Run the vendored official WPT HTML-in-Canvas tests in ONE configuration and write the raw per-run results.
-//   node test/wpt/run.mjs --config=A|B|C [--reps=3] [--filter=text] [--only=id,id] [--no-privacy] [--out=file.json]
+//   node test/wpt/run.mjs --config=A|B|C [--reps=3] [--filter=text] [--only=id,id] [--no-privacy] [--headless]
 // A = oracle (Canary native), B = subject (Chrome stable + dist/hic-live-polyfill.iife.js), C = control (stable alone).
 import { writeFileSync, mkdirSync, readFileSync, existsSync } from 'node:fs';
 import { createHash } from 'node:crypto';
@@ -9,7 +9,7 @@ import { resolve } from 'node:path';
 import { PROJECT_ROOT, sleep } from '../harness/lib/util.mjs';
 import { startWptServer } from './server.mjs';
 import { listTests } from './lib/inventory.mjs';
-import { Session, CONFIGS } from './lib/session.mjs';
+import { Session, CONFIGS, HEADLESS } from './lib/session.mjs';
 import { runOne, filePasses } from './lib/run-one.mjs';
 
 export const RESULTS_DIR = resolve(PROJECT_ROOT, '.scratch/results');
@@ -63,7 +63,7 @@ export async function runConfig(configId, tests, { reps = 3, log = console.log, 
   const injected = new Set();
   const open = () => new Session(config, { ...(polyfillFile ? { polyfillFile } : {}), ...(workerFile ? { workerFile } : {}), scrollbars: mode, injected }).start();
   let session = await open();
-  const doc = { runnerVersion: RUNNER_VERSION, config: session.info(), selection: selectionOf(tests), inventory: listTests().length, startedAt: new Date().toISOString(), loadAtStart: load, reps, tests: {}, polyfillSha256s: /** @type {string[]} */ ([]) };
+  const doc = { runnerVersion: RUNNER_VERSION, config: { ...session.info(), headless: HEADLESS }, selection: selectionOf(tests), inventory: listTests().length, startedAt: new Date().toISOString(), loadAtStart: load, reps, tests: {}, polyfillSha256s: /** @type {string[]} */ ([]) };
   const restart = async () => { await session.stop(); session = await open(); };
   try {
     let i = 0;

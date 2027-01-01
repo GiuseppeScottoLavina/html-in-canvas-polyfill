@@ -2,23 +2,25 @@
 
 Measured by this project, so read it as one party's measurements: every number comes with the method that produced it, and where another package is ahead it says so.
 
-## Now (2026-12-21)
+## Now (2027-01-01)
 
-The official WPT HTML-in-Canvas tests of WPT master of 2026-12-20 (289 files, [CONFORMANCE.md](CONFORMANCE.md)), run by this repository's runner in configuration B (Chrome 159.0.8154.108 with no native feature, the package's script injected in every document and frame and its worker build, where it has one, in every dedicated worker), three repetitions, a file passing only if it passes in all three, the same rules as for this polyfill. Each package is its published classic build: `@underglass/html-in-canvas-polyfill` as published ([test/bench/compare/underglass/](../test/bench/compare/underglass/)), `three-html-render` wrapped so that it installs once `<html>` exists ([test/bench/compare/three-html-render/](../test/bench/compare/three-html-render/)), `html-in-canvas-polyfill` with the same wrapper and an attribute adapter, since it knows only `layoutsubtree` ([test/bench/compare/competitor/](../test/bench/compare/competitor/)).
+The official WPT HTML-in-Canvas tests of WPT master of 2027-01-01 (289 files, unchanged since 2026-12-20, [CONFORMANCE.md](CONFORMANCE.md)), run by this repository's runner in configuration B (Chrome 159.0.8154.113 with no native feature, the package's script injected in every document and frame and its worker build, where it has one, in every dedicated worker), three repetitions, a file passing only if it passes in all three, the same rules as for this polyfill. Each package is its newest version on npm and its published classic build: `@underglass/html-in-canvas-polyfill` as published ([test/bench/compare/underglass/](../test/bench/compare/underglass/)), `three-html-render` wrapped so that it installs once `<html>` exists ([test/bench/compare/three-html-render/](../test/bench/compare/three-html-render/)), `html-in-canvas-polyfill` with the same wrapper and an attribute adapter, since it knows only `layoutsubtree` ([test/bench/compare/competitor/](../test/bench/compare/competitor/)).
 
-| subject | version (npm date) | files passing (of 289) | of them, not passing without any polyfill | files whose result changed between repetitions |
-|---|---|---|---|---|
-| native: Chrome Canary + `CanvasDrawElement` | 162.0.8228.0 | 274 | | 0 |
-| this polyfill | 1.1.3 | 256 | 240 | 0 |
-| `@underglass/html-in-canvas-polyfill` | 1.1.0 (2026-12-15) | 115 | 100 | 3 |
-| `three-html-render` | 0.2.1 (2026-12-02) | 82 | 67 | 7 |
-| `html-in-canvas-polyfill`, adapted | 1.0.1 (2026-05-09; installs `three-html-render` 0.1.x) | 80 | 65 | 11 |
-| no polyfill (control) | | 18, all vacuous | 0 | 0 |
+| subject | version (npm date) | browser window | files passing (of 289) | of them, not passing without any polyfill | files whose result changed between repetitions |
+|---|---|---|---|---|---|
+| native: Chrome Canary + `CanvasDrawElement` | 162.0.8251.0 | yes | 274 | | 0 |
+| this polyfill | 1.1.27 | yes | 256 | 240 | 1 |
+| `@underglass/html-in-canvas-polyfill` | 1.2.0 (2026-12-21) | headless | 115 | 100 | 3 |
+| `three-html-render` | 0.2.1 (2026-12-02) | headless | 84 | 69 | 9 |
+| `html-in-canvas-polyfill`, adapted | 1.0.1 (2026-05-09; installs `three-html-render` 0.1.x) | headless | 81 | 66 | 9 |
+| no polyfill (control) | | headless | 18, all vacuous | 0 | 0 |
 
+- The other packages ran headless (`--headless`), native and this polyfill in a browser window. Headless is the more favourable of the two: there native passes 279 files and this polyfill 257 (five and one `onpaint` timing tests more, none fewer). In a window on 2026-12-21, `@underglass/html-in-canvas-polyfill` 1.1.0 passed the same 115 files, `three-html-render` 82 and `html-in-canvas-polyfill` 80; the last two are the same versions, and the files that differ are privacy tests that load images, a group whose results change from one repetition to the next for both.
 - No package passes a file that this polyfill fails.
-- Subtests are not compared across packages: a test that throws before its subtests are declared reports fewer of them, so the totals have different denominators (this polyfill 815 of 862, `@underglass/html-in-canvas-polyfill` 627 of 845, `three-html-render` 552 of 852, `html-in-canvas-polyfill` 460 of 819), and one file, the reflection of `canvas.content`, holds 425 of the 862.
-- The same run on 2026-12-09 (the tests of 2026-12-01, 270 files, Chrome 158): `html-in-canvas-polyfill` 1.0.1 83 files, `three-html-render` 0.2.1 75; on 2026-12-01, `@underglass/html-in-canvas-polyfill` 0.5.0 99. Its changelog for 1.0.0 to 1.1.0 (2026-12-13 to 2026-12-15) reports faster snapshots and fixes for SVG drawables, shadow roots and a `requestPaint()` race.
-- Speed, first paint, memory and bundle size of the four, measured on 2026-12-21: [PERFORMANCE-COMPARISON.md](PERFORMANCE-COMPARISON.md) and the README ("Compared with the alternatives").
+- Subtests are not compared across packages: a test that throws before its subtests are declared reports fewer of them, so the totals have different denominators (this polyfill 814 of 862, `@underglass/html-in-canvas-polyfill` 627 of 845, `three-html-render` 554 of 852, `html-in-canvas-polyfill` 461 of 819), and one file, the reflection of `canvas.content`, holds 425 of the 862.
+- `@underglass/html-in-canvas-polyfill` 1.2.0 adds, by its changelog, the `texElementImage2D` of Chromium 138 to 156 for engines such as three.js r187, `parentNode` of a moved child as the canvas, and an error from `getElementImageDefaultSize()` before the first paint, as natively. Neither of the two other packages has a new version since 2026-12-21.
+- Earlier runs: on 2026-12-09 (the tests of 2026-12-01, 270 files, Chrome 158) `html-in-canvas-polyfill` 1.0.1 passed 83 files and `three-html-render` 0.2.1 75; on 2026-12-01 `@underglass/html-in-canvas-polyfill` 0.5.0 passed 99.
+- Speed, first paint, memory and bundle size of the four, measured on 2027-01-01: [PERFORMANCE-COMPARISON.md](PERFORMANCE-COMPARISON.md) and the README ("Compared with the alternatives").
 
 ## The comparison of 2026-10-13
 

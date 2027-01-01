@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // G-wpt-subset: the OFFICIAL WPT HTML-in-Canvas tests (test/vendor/wpt, pinned commit in test/vendor/wpt/VERSION.json) in three configurations,
 // a triage of every difference and the three failure conditions of docs/TEST-PLAN.md.
-//   node test/wpt/gate.mjs [--reps=3] [--only=id,id] [--filter=text] [--reuse] [--skip-oracle] [--update-expectations] [--no-docs] [--table]
+//   node test/wpt/gate.mjs [--reps=3] [--only=id,id] [--filter=text] [--reuse] [--skip-oracle] [--update-expectations] [--no-docs] [--table] [--headless]
+//     --headless              no browser windows (the comparison packages' runners take it too); CONFORMANCE.md says which way each configuration ran
 //     --reuse                 triage the latest saved results of A, B and C without running a browser
 //     --skip-oracle           run B and C only (A from the latest saved result)
 //     --update-expectations   rewrite the `pass`, `partial` and `stable` lists from this subject run (reasons and categories are never written by a tool);
