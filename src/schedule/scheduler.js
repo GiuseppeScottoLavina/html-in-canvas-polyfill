@@ -113,6 +113,8 @@ export function createScheduler(env, store, hooks) {
   // delayed the frame itself (every long task of a wheel stream or a large-DOM update was BeginMainFrame). The commit and the paint dispatch stay in the tick.
   let pumpQueued = false;
   let pumpInteraction = false;
+  /** the rAF time of the tick that queued the pump, -1 when something else did (serveEarly) */
+  let pumpFrameAt = -1;
   let urgentQueued = false;
   let lastScrollAt = -Infinity;
   /** ticks started so far: the id of the current frame interval (a tick and the tasks that follow it until the next tick) */
@@ -479,12 +481,13 @@ export function createScheduler(env, store, hooks) {
    * @param {number} now
    * @param {boolean} interaction
    * @param {boolean} [urgent]
+   * @param {number} [frameMs]
    * @returns {PumpResult|null}
    */
-  function pump(now, interaction, urgent = false) {
+  function pump(now, interaction, urgent = false, frameMs = 0) {
     if (lastTickAt >= 0 && framePeriod < Infinity && now >= lastTickAt) now = lastTickAt + Math.floor((now - lastTickAt) / framePeriod) * framePeriod;
     try {
-      return store.pump(now, { mainThreadMs: PUMP_MAIN_THREAD_MS, mainThreadShare: PUMP_MAIN_THREAD_SHARE, maxInFlight: PUMP_MAX_IN_FLIGHT, interaction, urgent });
+      return store.pump(now, { mainThreadMs: PUMP_MAIN_THREAD_MS, mainThreadShare: PUMP_MAIN_THREAD_SHARE, maxInFlight: PUMP_MAX_IN_FLIGHT, interaction, urgent, frameMs });
     } catch (err) {
       env.reporter.caught(err, 'schedule.pump');
       return null;
@@ -531,7 +534,10 @@ export function createScheduler(env, store, hooks) {
     if (disposed) return;
     const interaction = pumpInteraction;
     pumpInteraction = false;
-    afterPump(pump(env.now(), interaction), interaction);
+    const now = env.now();
+    const frameMs = pumpFrameAt < 0 ? 0 : now - pumpFrameAt;
+    pumpFrameAt = -1;
+    afterPump(pump(now, interaction, false, frameMs), interaction);
   }
 
   /** @param {PumpResult|null} pumped @param {boolean} interaction */
@@ -723,7 +729,7 @@ export function createScheduler(env, store, hooks) {
     if (resized) for (const entry of work) entry.resized = false;
     // no pump without something to build: a pump task left queued behind a quiet frame would take the next DOM change BEFORE the rendering update that should observe it
     // (its tile then lands, and paints, ahead of that frame's IntersectionObserver steps)
-    else if (work.length && (store.needsPump?.() ?? true)) queuePump(interaction);
+    else if (work.length && (store.needsPump?.() ?? true)) { pumpFrameAt = now; queuePump(interaction); }
     for (const entry of work) runHooks(entry, now);
     counters.frames++;
     if (work.some((entry) => entry.committed)) queueStackingAudit();

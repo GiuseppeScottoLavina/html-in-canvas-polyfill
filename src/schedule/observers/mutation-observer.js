@@ -33,6 +33,15 @@ function originOf(via, m) {
 
 /** Attributes that decide which elements are drawables. */
 const DRAWABLE_ATTRIBUTES = new Set(['drawable', 'layoutsubtree']);
+/**
+ * With more changed elements than this in one batch, those with a new text in the cells of a table (RectMemory.cells), and those of a drawable that is damaged whole already, are not measured
+ * one by one then (70 us each in Safari on an iPad Pro, 7 ms for the cells of a table in the frame of a tap) but once no such batch came for LATER_MS, this many per task: a first
+ * sighting costs a whole picture, and the pages of the scrollers in it.
+ */
+const MANY_CHANGES = 16;
+const LATER_MS = 200;
+/** more elements than this waiting to be measured are forgotten (rows that are replaced and changed in every frame) */
+const MAX_LATER = 2000;
 /** SVG resources a drawable can use from OUTSIDE its own subtree when they lie in a drawable canvas (snapshot/capture/svg-refs.js) */
 const RESOURCES = 'filter, clipPath, mask, linearGradient, radialGradient, pattern, marker';
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -54,6 +63,17 @@ export function observeMutations(env, record) {
   const root = layer.element;
   const memory = getRectMemory(env);
   let known = new Set(layer.drawableElements());
+  /** @type {Set<Element>} changed in a large batch, not measured since (MANY_CHANGES) */
+  const later = new Set();
+  let laterTimer = 0;
+  function measureLater() {
+    let n = 0;
+    for (const el of later) {
+      if (n++ === MANY_CHANGES) { laterTimer = env.window.setTimeout(measureLater, 0); return; }
+      later.delete(el);
+      memory.look(layer, el);
+    }
+  }
 
   /** @param {Node} node */
   function isManaged(node) {
@@ -101,6 +121,8 @@ export function observeMutations(env, record) {
     };
     /** @type {Map<Element, MutationRecord>} */
     const attrOwners = new Map();
+    /** @type {Set<Element>} those of them with an attribute changed: a style may take an element out of what is around it, its text does not */
+    const styled = new Set();
     let structural = false;
     let moved = false;
     /** @type {MutationRecord|null} */
@@ -136,21 +158,50 @@ export function observeMutations(env, record) {
       } else if (m.type === 'childList') {
         structural = true;
         if (drawable) damage.add(drawable, null);
+        // what holds the change may have another size now: seen with the old one again later, it would count as never moved
+        for (let a = drawable && element; a; a = a === drawable ? null : a.parentElement) memory.skip(a);
       } else if (m.type === 'attributes' && m.attributeName === 'open') {
         // a dialog shown or closed: the drawables inside a modal one have no snapshot (util/top-layer.js), so they are all built again or dropped
         for (const d of layer.drawableElements()) if (element.contains(d)) damage.add(d, null);
         if (drawable && !attrOwners.has(element)) attrOwners.set(element, m);
+        styled.add(element);
       } else if (m.type === 'attributes' && DRAWABLE_ATTRIBUTES.has(m.attributeName ?? '')) {
         structural = true;
         const ancestor = layer.nearestDrawable(element.parentNode ?? element);
         if (ancestor) damage.add(ancestor, null);
-      } else if (drawable && !attrOwners.has(element)) attrOwners.set(element, m);
+      } else if (drawable) {
+        if (m.type === 'attributes') styled.add(element);
+        if (!attrOwners.has(element)) attrOwners.set(element, m);
+      }
     }
     if (structural) { announceDrawables(new Set(layer.drawableElements())); observeShadows(root); }
     if (structural || framesMoved) watchFrames();
+    const many = attrOwners.size > MANY_CHANGES;
+    /** @type {Map<Element, Element[]>} by drawable */
+    const texts = new Map();
+    if (many) {
+      for (const element of attrOwners.keys()) {
+        const drawable = styled.has(element) ? null : layer.nearestDrawable(element);
+        if (!drawable) continue;
+        const of = texts.get(drawable);
+        if (of) of.push(element); else texts.set(drawable, [element]);
+      }
+    }
+    for (const [drawable, els] of texts) {
+      const rect = els.length > MANY_CHANGES && !batched.whole(drawable) ? memory.cells(layer, els) : undefined;
+      if (rect === undefined) continue;
+      damage.add(drawable, rect, attrOwners.get(els[0]));
+      for (const el of els) { later.add(el); attrOwners.delete(el); }
+    }
     for (const [element, m] of attrOwners) {
       const drawable = layer.nearestDrawable(element);
-      if (drawable) damage.add(drawable, memory.reach(layer, element), m);
+      if (!drawable) continue;
+      if (many && batched.whole(drawable)) { memory.skip(element); later.add(element); } else damage.add(drawable, memory.reach(layer, element), m);
+    }
+    if (many && later.size) {
+      if (later.size > MAX_LATER) later.clear();
+      env.window.clearTimeout(laterTimer);
+      laterTimer = env.window.setTimeout(measureLater, LATER_MS);
     }
     if (resources) for (const drawable of layer.drawableElements()) damage.add(drawable, null, resources);
     batched.flush((drawable, rect) => env.scheduler.damage(record, 'mutation', drawable, rect, false, origins.get(drawable) ?? null));
@@ -358,6 +409,7 @@ export function observeMutations(env, record) {
   const stopAncestors = watchAncestors(env, record);
   return () => {
     stopped = true;
+    env.window.clearTimeout(laterTimer);
     mo.disconnect();
     offDrawables();
     offRoots();

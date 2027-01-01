@@ -293,7 +293,8 @@ const LIMITS = {
   // -> 419.75 KB, gzip 145 KB (2027-01-01, measured 419,572 / 144,768, a fix, by the maintainer's rule): the picture of an <img> that gets a new address
   // -> 420.5 KB, gzip 145.25 KB (2027-01-01, measured 420,355 / 145,035, a fix, by the maintainer's rule): the picture copied from an <img> whose address can no longer be read
   // -> 421.25 KB, gzip 145.5 KB (2027-01-01, measured 420,973 / 145,290, a fix, by the maintainer's rule): a canvas that goes writes in no stylesheet of the document
-  'hic-live-polyfill.iife.min.js': { target: 150 * KB, ceiling: 421.25 * KB, gzip: 145.5 * KB },
+  // -> 424.5 KB, gzip 146.75 KB (2027-01-01, measured 424,156 / 146,495, a fix, by the maintainer's rule): an element moved twice is cleared where the picture shows it (damage-rect.js), a pump that waits for a frame (pump.js)
+  'hic-live-polyfill.iife.min.js': { target: 150 * KB, ceiling: 424.5 * KB, gzip: 146.75 * KB },
   // 27 -> 27.5 KB (+432 bytes, 2026-10-14): NO_TARGET of the effects ABI (mapper chain and interposer); 27.5 -> 27.25 KB (-347 bytes): plugin ABI 1 removed (measured 27,037 / 10,540)
   // 27.25 -> 30.25 KB, gzip 10.75 -> 11.75 KB (+3,054 / +985 bytes, 2026-10-16, measured 30,091 / 11,525): plugin actions (the declared `actions` of ABI v2, handle.trigger and
   //   handle.settled with their validation messages, superseding, and the pending promises across removal, disable, failure and device loss)
@@ -606,7 +607,8 @@ if (moduleParses || !dynamicImport("const m = import('./x.js');") || dynamicImpo
   // -> 158 KB, 184.5 KB (2027-01-01, measured 157,882 / 184,382): the core
   // -> 158.25 KB, 184.75 KB (2027-01-01, measured 158,136 / 184,636): the core
   // -> 158.5 KB, 185 KB (2027-01-01, measured 158,407 / 184,907): the core
-  const LOADER_APP = { start: 8.25 * KB, chromium: 158.5 * KB, geckoWebkit: 185 * KB };
+  // -> 160 KB, 186.5 KB (2027-01-01, measured 159,805 / 186,305): the core
+  const LOADER_APP = { start: 8.25 * KB, chromium: 160 * KB, geckoWebkit: 186.5 * KB };
   const bundlesDoc = readFileSync(join(root, 'docs/BUNDLES.md'), 'utf8');
   for (const d of budgetDrift(bundlesDoc, LIMITS, PLUGIN_LIMITS, LOADER_APP)) problems.push(`G-bundle: docs/BUNDLES.md does not state the enforced ceiling ${d}`);
   if (!budgetDrift(bundlesDoc.replace(/gzip level 9: core [0-9.]+ KB/, 'gzip level 9: core 1 KB'), LIMITS, PLUGIN_LIMITS, LOADER_APP).length) problems.push('G-bundle: the ceiling check of docs/BUNDLES.md failed its control (a changed gzip ceiling of the core passed)');

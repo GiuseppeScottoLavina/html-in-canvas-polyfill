@@ -126,6 +126,8 @@ export function buildMirroredCss(sheets, canvas, replacement, matches = (el, sel
 
 // ---------------------------------------------------------------------------------------------- installed bridge
 const QUERY_GATE = /[\s>]/;
+/** `:scope .x`, `:scope > input[type=radio]`: one compound below the node that is asked. The :has() watch asks thousands of these (schedule/observers/has-watch.js). */
+const ONE_STEP = /^\s*:scope(?:\s*>\s*|\s+)[^\s>+~|,()"'\\]+$/i;
 const OWN_ATTRS = new Set(['data-hic-canvas', 'aria-owns']);
 /**
  * Attributes an app writes on a canvas all the time (a resize, an animation of its box) and that almost no selector reads: they rebuild the mirrored sheet only where an author's compound names them.
@@ -170,6 +172,8 @@ export function installSelectorBridge(env, ledger) {
    */
   function rewrites(selector, from) {
     if (bypass || !live || !QUERY_GATE.test(selector)) return [];
+    // the only compound that could be a canvas is `from` itself
+    if (ONE_STEP.test(selector) && !(from.nodeType === 1 && (/** @type {Element} */ (from).localName === 'canvas' || isLayerElement(/** @type {Element} */ (from))))) return [];
     const records = mounted();
     if (!records.length) return [];
     const scoped = hasScope(selector);

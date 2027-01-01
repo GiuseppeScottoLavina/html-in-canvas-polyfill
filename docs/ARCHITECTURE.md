@@ -272,6 +272,10 @@ Tick RUN(now), for each canvas record in reverse tree order:
    4 ms or more in the next frame. The snapshot itself stays whole: cut into bands, each band parses the page's CSS again and lays the content out again (iPad Pro 11", a section of 750
    nodes: 32 ms of main thread whole, 56 in 3 bands, 93 in 6).
    A canvas on hold (`scheduler.hold`, from `EffectHost.pause()`) takes part in none of these steps, and damage inside it stops at it.
+   A whole pump may wait for a frame too (`mayWait`). When the frame that queued it has taken more than 20 ms (`LATE_FRAME_MS`: an app's click handler and the layout after it) and the
+   rebuilds it would start took 8.3 ms or more together last time, all of them, and the side builds, start in the next frame instead of making this one longer. Once, and not with a first build, a
+   scroll step, focus, `:active` or a value changed in the control that has the focus among them. Drawables built in the last 200 ms do not count, so a stream of changes keeps its pace.
+   Postponing the heavy rebuild alone did not help: another one took its place in the same frame (BoilieLab on an iPad Pro: 40 ms, against 32 with the whole pump postponed).
    `now` is frame time: the timestamp of the last rendering update plus whole frame periods, so the snapshot-rate gate does not depend on when the post-frame task ran.
    That gate (`min(F, maxSnapshotFps)`) is a credit of builds that grows by one per interval and is capped at one and a half (less for a rate below 60 fps): the long-run rate is the cap, and after a pause two
    builds may start one 120 Hz frame apart, never three (it replaced a phase accumulator whose catch-up allowed that second build or not depending on the phase left by earlier builds).
@@ -363,6 +367,11 @@ Tick RUN(now), for each canvas record in reverse tree order:
    child of that ancestor was measured before (no bare text, no generated content, at most 32 children), the rect is the old and new reach of the children that moved; otherwise the ancestor's
    own reach, or the whole drawable when that ancestor is the drawable (`schedule/observers/damage-rect.js`). A change of an element's `position` or `z-index` at the same size is the whole
    drawable too, as is the first change of an element seen absolute, fixed or sticky: what it is placed against and what it paints over changed, and a scroll plan read them.
+   The old reach is where the PICTURE shows the element, which is not always where it was last measured: each measurement keeps its place in the scrolled content of the element around it
+   (`Seen.anchor`), so a row that was scrolled since is cleared where the scroll took it. Where the elements around it may have moved one by one without being measured (a whole-drawable
+   damage, a bounded reflow: `marks`), one that is found elsewhere counts as never seen. Until 1.1.28 such an element, moved by its own change, left its picture behind.
+   When more than 16 elements change in one batch (`MANY_CHANGES`), new texts in the cells of a table are bounded by the rows around them, measured once, and a drawable that is damaged
+   whole already has no other element measured; those skipped are measured 200 ms after the last such batch, 16 per task, so that their next change is local again.
    A form control's state written by script (`value`, `valueAsNumber`, `valueAsDate`, `checked`, `indeterminate`, `selectedIndex`, `option.selected`, `stepUp/stepDown/setRangeText`,
    `form.reset()`) reflects no attribute and fires no event: the wrapped setters and methods (`schedule/observers/control-state.js`, through the ledger) queue the control when its
    state changed, and one microtask later damage it with the rect memory's reach (an option repaints its select, a checked radio its group, a reset its form). Before them a slider set

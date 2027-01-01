@@ -109,15 +109,23 @@ function createHasWatch(env) {
     queued.clear();
     /** @type {Memo} */
     const memo = new Map();
+    /** @type {Map<SelectorPart, Map<Element, boolean[]>>} the same answers by selectors, element and argument: canvases with the same selectors share most elements, and `memo` is asked by text */
+    const known = new Map();
     for (const m of now) {
       const { due, part, asker } = m;
       m.due = new Set();
       if (!part || !current(m)) continue;
       let turned = false;
+      const args = [...due];
+      let rows = known.get(part);
+      if (!rows) known.set(part, (rows = new Map()));
+      const of = rows;
       asker.elements().forEach((el, n) => {
         const row = m.answers[n] ?? (m.answers[n] = []);
-        for (const i of due) {
-          const v = answer(memo, part, el, i);
+        let told = of.get(el);
+        if (!told) of.set(el, (told = []));
+        for (const i of args) {
+          const v = (told[i] ??= answer(memo, part, el, i));
           if (v !== (row[i] ?? false)) { row[i] = v; turned = true; }
         }
       });
