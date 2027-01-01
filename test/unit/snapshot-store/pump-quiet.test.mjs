@@ -112,3 +112,32 @@ test('PumpHost.heavy: the first build in an urgent pump is put off once; control
   assert.deepEqual(run({}, 2, true)[0], 1);
   assert.deepEqual(run(null, null, false)[0], 1);
 });
+
+test('a long frame (an app\'s click handler, the layout after it): builds that were long last time and stand alone all wait for the next frame, once', () => {
+  /** the builds started by three pumps, each `frameMs` into its frame; the same drawables are damaged again before the third. `entries`: what the test sets on each drawable */
+  const run = (frameMs, { entries = [{}], cause = 'mutation', urgent = false, focus = null, inside = true } = {}) => {
+    const t = setup({ drawables: entries.length });
+    t.entries.forEach((e, i) => {
+      Object.assign(e, { version: {}, lastNodes: 10, syncMs: 12, pacedAt: 500, lastTakeAt: 500, ...entries[i] });
+      e.el.contains = () => inside;
+      if (cause !== 'mutation') t.deps.damage.mark(e.el, null, cause, 1010);
+    });
+    t.deps.interaction = () => ({ focus });
+    const at = (now) => runPump({ options, window: { devicePixelRatio: 1 }, now: () => now }, t.deps, now, { ...BUDGET, maxInFlight: 9, urgent, frameMs });
+    const first = at(1010), second = at(1027);
+    for (const e of t.entries) { t.deps.damage.mark(e.el, null, 'mutation', 1030); e.decoding = 0; e.syncMs = 12; }
+    return { started: [first.started, second.started, at(1060).started], first };
+  };
+  const late = run(25, { entries: [{}, { syncMs: 1 }] });
+  assert.deepEqual(late.started, [0, 2, 2], 'none of them starts, the light one neither; the next pump builds both, in a long frame too; then they are a stream');
+  assert.deepEqual([late.first.moreWork, late.first.nextDueAt, late.first.quietUntil], [true, 1010, null], 'and is asked for at the next frame');
+  assert.deepEqual(run(25, { entries: [{ syncMs: 5 }, { syncMs: 5 }] }).started[0], 0, 'heavy together');
+  const field = { matches: (s) => s.includes('input'), isContentEditable: false }, button = { matches: () => false, isContentEditable: false };
+  for (const [why, more] of [['an input event sent by a script, the focus on a button', { cause: 'input', focus: button }], ['the same, no focus', { cause: 'input' }], ['the focus in a field elsewhere', { cause: 'input', focus: field, inside: false }],
+    ['a press built it a moment ago', { entries: [{ lastTakeAt: 990 }] }]]) assert.equal(run(25, more).started[0], 0, `waits: ${why}`);
+  for (const [why, frameMs, more] of [
+    ['a frame of ordinary length', 15, {}], ['light builds', 25, { entries: [{ syncMs: 3 }] }], ['one of a stream of changes', 25, { entries: [{ pacedAt: 900 }] }],
+    ['what is typed in a field', 25, { cause: 'input', focus: field }], ['focus', 25, { cause: 'focus' }], ['a press', 25, { cause: 'active' }], ['an urgent pump', 25, { urgent: true }],
+    ['a drawable never shown', 25, { entries: [{ version: null, surface: null, costEma: null, syncMs: undefined }] }],
+  ]) assert.ok(run(frameMs, more).started[0] >= 1, `not put off: ${why}`);
+});

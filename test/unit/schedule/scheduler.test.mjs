@@ -589,6 +589,21 @@ test('builds are paced in frame time: a post-frame or input pump gets the last r
   assert.ok(Math.abs(t.store.lastNow - (tick + 2 * frame)) < 1e-6, `input pump at ${t.store.lastNow}: two whole frames after the last one`);
 });
 
+test('the pump after a frame is told how long that frame has taken; one that no frame queued is told 0', async () => {
+  const t = setup();
+  const el = fakeElement();
+  const record = mounted(t, [el]);
+  const at = t.clock.t + 1000 / 120;
+  t.env.now = () => (t.clock.t === at ? at + 31 : t.clock.t);
+  t.scheduler.damage(record, 'mutation', el, null);
+  t.step(1000 / 120);
+  assert.equal(t.clock.t, at);
+  assert.ok(Math.abs(t.store.lastBudget.frameMs - 31) < 1e-6, `frameMs ${t.store.lastBudget.frameMs}`);
+  t.scheduler.damage(record, 'focus', el, null, true);
+  await Promise.resolve();
+  assert.deepEqual([t.store.lastBudget.urgent, t.store.lastBudget.frameMs], [true, 0]);
+});
+
 test('while the window is being resized every build runs inside the tick (a post-frame build lands a frame late); after a pause, after the frame again', () => {
   const t = setup();
   const el = fakeElement();

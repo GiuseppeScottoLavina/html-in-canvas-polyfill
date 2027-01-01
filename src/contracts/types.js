@@ -492,6 +492,7 @@ export {};
  * @property {number} mainThreadShare  fraction of the frame period that the EMA of (sync build + decode wall + commit draw) of all drawables may use; builds are not started above it (default 0.35)
  * @property {number} maxInFlight   per canvas (default 2)
  * @property {boolean} interaction  an input-driven damage is pending: the scheduler may apply options.interactionFloorFps (0 = ignore, strict cap)
+ * @property {number} [frameMs]  how long the frame that queued this pump has taken so far (0: not queued by a frame): in a long one a heavy build that stands alone waits for the next
  * @property {boolean} [urgent]  decodes start at once, never in a later task: pumped inside an input task (focus / active) or inside a resize frame (both would lose a frame to a later task)
  */
 /**

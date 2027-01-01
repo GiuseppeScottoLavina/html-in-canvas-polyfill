@@ -33,6 +33,76 @@ test('attribute change: first sight is whole-drawable, then a same-size element 
   assert.equal(rig.sink.damage[0].drawable.id, 'd1');
 });
 
+test('many changes in a drawable that is damaged whole already: the others are not measured in that batch and nothing remembered of them is believed; they are measured a little later', async t => {
+  const cells = Array.from({ length: 40 }, (_, i) => `<i class="c" style="position:absolute;left:${(i % 10) * 30}px;top:${Math.floor(i / 10) * 30}px;width:20px;height:20px"></i>`).join('');
+  const rig = createRig({ html: `<div drawable id="d1" style="position:relative;width:400px;height:300px">${cells}</div><div drawable id="d2"><b id="b" style="display:block;width:50px;height:20px"></b></div>` });
+  t.cleanup(observeMutations(rig.env, rig.record));
+  const all = [...rig.layerEl.querySelectorAll('.c')], b = rig.layerEl.querySelector('#b');
+  const change = async (els, f) => { rig.sink.clear(); els.forEach(f); await microtasks(); return rig.sink.damage; };
+  const measured = async (els, f) => {
+    const real = Element.prototype.getBoundingClientRect; const of = new Set();
+    Element.prototype.getBoundingClientRect = function () { of.add(this); return real.call(this); };
+    try { await change(els, f); } finally { Element.prototype.getBoundingClientRect = real; }
+    return all.filter((e) => of.has(e)).length;
+  };
+  await change(all.slice(0, 10), (e) => { e.dataset.x = '1'; });
+  assert.ok((await change([all[3]], (e) => { e.style.background = 'red'; }))[0].rect, 'the premise: a cell seen before has a rect of its own');
+  await change([b], (e) => { e.dataset.x = '1'; });
+
+  assert.equal(await measured(all.slice(20, 30), (e) => { e.dataset.x = '2'; }), 10, 'control: a few are measured');
+  assert.ok(await measured(all, (e) => { e.style.transform = 'translate(3px, 200px)'; }) < 15, 'many: until the drawable is damaged whole');
+  const [d] = rig.sink.damage;
+  assert.deepEqual([rig.sink.damage.length, d.drawable.id, d.rect], [1, 'd1', null]);
+
+  // cell 23 moved unseen: a rect made of the place it had before would leave its picture where it is now
+  assert.equal((await change([all[23]], (e) => { e.style.transform = ''; }))[0].rect, null, 'a first sighting again');
+  assert.ok((await change([b], (e) => { e.style.background = 'blue'; }))[0].rect, 'the other drawable lost nothing');
+
+  // and one that is measured later has its rect at its next change
+  await measured(all, (e) => { e.style.transform = 'translate(6px, 100px)'; });
+  await new Promise((ok) => setTimeout(ok, 500));
+  const [after] = await change([all[24]], (e) => { e.style.background = 'blue'; });
+  assert.ok(after.rect && after.rect.width <= 20 + 2 * 24 + 1, `a rect of its own: ${JSON.stringify(after.rect)}`);
+});
+
+const TABLE = (cells = 'td') => `<div drawable id="d1" style="width:500px;height:600px"><p id="above">above</p><div style="height:400px"><table id="tb" style="table-layout:fixed;width:400px"><tbody id="body">${
+  Array.from({ length: 12 }, () => `<tr style="height:24px">${`<${cells} style="overflow:hidden"><b class="c">1</b></${cells}>`.repeat(5)}</tr>`).join('')}</tbody></table></div><p id="p">below</p></div>`;
+
+test('a new text in most cells of a table damages the table, which alone is measured; a few cells, or texts that are not in cells, are measured one by one', async t => {
+  const rig = createRig({ html: TABLE() });
+  t.cleanup(observeMutations(rig.env, rig.record));
+  const cells = [...rig.layerEl.querySelectorAll('.c')], body = rig.layerEl.querySelector('#body');
+  const real = Element.prototype.getBoundingClientRect;
+  const change = async (els, f) => {
+    const of = new Set();
+    rig.sink.clear();
+    els.forEach(f);
+    Element.prototype.getBoundingClientRect = function () { of.add(this); return real.call(this); };
+    try { await microtasks(); } finally { Element.prototype.getBoundingClientRect = real; }
+    return { rects: rig.sink.damage.map((d) => d.rect), measured: cells.filter((c) => of.has(c)).length };
+  };
+  assert.deepEqual(await change(cells, (c, i) => { c.textContent = i; }), { rects: [null], measured: 0 }, 'the table was never seen: whole drawable');
+  const { rects, measured } = await change(cells, (c, i) => { c.textContent = i * 7; });
+  const box = rig.layer.frameRect(body);
+  assert.equal(measured, 0);
+  assert.ok(rects.length === 1 && rects[0].x <= box.x && rects[0].y <= box.y && rects[0].y + rects[0].height >= box.y + box.height && rects[0].height <= box.height + 2 * 24 + 1, `the rows: ${JSON.stringify(rects)} ${JSON.stringify(box)}`);
+  assert.equal((await change(cells.slice(0, 8), (c, i) => { c.textContent = i * 3; })).measured, 8, 'control: a few');
+  assert.equal((await change(cells, (c) => { c.style.transform = 'translateX(-9px)'; })).measured > 0, true, 'control: a style, which may take them out of the table');
+
+  await new Promise((ok) => setTimeout(ok, 500));
+  const [near] = (await change([cells[7]], (c) => { c.textContent = '5'; })).rects;
+  assert.ok(near && near.height < 120, `one cell later: it was measured meanwhile (${JSON.stringify(near)})`);
+});
+
+test('a new text in many elements that are no cells: each has its own rect (a label may lie out of what is around it)', async t => {
+  const rig = createRig({ html: `<div drawable id="d1" style="position:relative;width:500px;height:500px"><div id="axis" style="position:absolute;left:200px;top:300px;height:0">${Array.from({ length: 30 }, (_, i) => `<b class="c" style="position:absolute;left:${-180 + i}px;top:${-i * 9}px">1</b>`).join('')}</div></div>` });
+  t.cleanup(observeMutations(rig.env, rig.record));
+  const all = [...rig.layerEl.querySelectorAll('.c')];
+  for (const v of ['2', '3', '4']) { rig.sink.clear(); for (const c of all) c.textContent = v; await microtasks(); }
+  const [{ rect }] = rig.sink.damage;
+  assert.ok(rect === null || rect.x <= 20 && rect.y <= 300 - 29 * 9, `covers the labels: ${JSON.stringify(rect)}`);
+});
+
 test('a box that changes size is whole-drawable again (siblings may have moved)', async t => {
   const rig = createRig({ html: PAGE });
   t.cleanup(observeMutations(rig.env, rig.record));
@@ -366,7 +436,7 @@ test('text change under a text-shadow: the damage rect covers the shadow of the 
 });
 
 test('own(): a box-shadow that a state change removes is still covered (the previous ink is part of the rect)', async () => {
-  const rig = createRig({ html: '<div drawable id="d1" style="width:400px;height:200px"><button id="b" style="margin:60px;box-shadow:0 0 0 50px blue">ok</button></div>' });
+  const rig = createRig({ html: '<div drawable id="d1" style="width:400px;height:200px"><button id="b" style="margin:60px;background:white;box-shadow:0 0 0 50px blue">ok</button></div>' });
   rig.layer.paintInk = paintInkOf;
   const { getRectMemory } = await import('/src/schedule/observers/damage-rect.js');
   const memory = getRectMemory(rig.env);

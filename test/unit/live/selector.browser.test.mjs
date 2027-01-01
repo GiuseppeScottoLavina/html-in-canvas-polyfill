@@ -312,6 +312,15 @@ test(':scope in a query is the node it is called on, not the canvas: the answers
   assert.equal(document.querySelector(':is(:scope .cv) > #child'), $('child'));
 });
 
+test('one compound below :scope is never rewritten for a node that is not a canvas, and always for a canvas: the answers stay those of the tree without one', async (t) => {
+  const { $ } = scopeScene(t);
+  const ids = (/** @type {Iterable<Element>} */ found) => [...found].map((e) => e.id.replace('2', ''));
+  const lists = [':scope .cv', ':scope > .cv', ':scope b', ':scope > b', ':scope>.x', ' :scope  >  .x', ':Scope .x.x', ':scope [id]', ':scope > .x:not(.y)'];
+  for (const from of ['box', 'cv', 'child', 'deep']) {
+    for (const list of lists) assert.deepEqual(ids($(from).querySelectorAll(list)), ids($(`${from}2`).querySelectorAll(list)), `#${from}.querySelectorAll('${list}')`);
+  }
+});
+
 test('the same selector asked from two places gets two answers: none is kept for the other', async (t) => {
   const { $ } = scopeScene(t);
   const list = ':is(:scope > .cv) > .x';

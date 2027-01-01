@@ -57,6 +57,13 @@ const SPLIT_DECODE_MS = 3.5;
  * whole tile in one task over the frame (measured: 20 of 30 updates of a 200-element drawable, 10-11 of 1,000). A small tile (a key, a caret, a click) predicts far below it.
  */
 const LONG_TASK_MS = 1000 / 120;
+/**
+ * A frame that has taken LATE_FRAME_MS when its builds start (an app's click handler, the layout after it) is late already: rebuilds that took LONG_TASK_MS together last time would
+ * make it longer still, so the whole pump waits for the next frame, once (mayWait). One of them alone would only make room for the others in the same frame. Counted are those of
+ * drawables that were not built in the last ALONE_MS (but for a press): a stream of changes keeps its pace.
+ */
+const LATE_FRAME_MS = 20;
+const ALONE_MS = 200;
 /** Mean deviations added to the mean landing cost per char: tasks vary around the mean, and a prediction at the mean would leave half the long ones in place. */
 const LAND_DEVS = 2;
 
@@ -77,6 +84,8 @@ const LAND_DEVS = 2;
  * @property {CanvasRecord} record
  * @property {number} incarnation  bumped by drop(): results of an older incarnation are discarded
  * @property {boolean} [putOff]  its first build was put off by a frame (PumpHost.heavy)
+ * @property {number} [syncMs]  synchronous time of its last build
+ * @property {number} [pacedAt]  when its last build started in a pump that was not urgent
  * @property {boolean} [topLayer]  in the top layer below its canvas when the pump last saw it: no snapshot, and the first paint does not wait for one
  * @property {Surface|null} surface
  * @property {Geometry|null} geo   geometry of `surface`
@@ -270,6 +279,7 @@ export class PhaseGate {
  * @property {CostBudget} bucket
  * @property {Map<number, PhaseGate>} gates
  * @property {number} batchSeq
+ * @property {boolean} [waited]  the last pump left its builds to the next frame (LATE_FRAME_MS)
  */
 
 /** @returns {PumpState} */
@@ -418,6 +428,10 @@ export function runPump(env, deps, now, budget) {
     const list = byRecord.get(entry.record);
     if (list) list.push(entry); else byRecord.set(entry.record, [entry]);
   }
+  if (!budget.urgent) {
+    deps.state.waited = !deps.state.waited && (budget.frameMs ?? 0) > LATE_FRAME_MS && mayWait(deps, now, byRecord);
+    if (deps.state.waited) { later(out, now); return out; }
+  }
   const since = (/** @type {Entry} */ e) => deps.damage.pendingSince(e.el) ?? 0;
   for (const list of byRecord.values()) list.sort((a, b) => since(a) - since(b));
   // the canvas with the oldest damage goes first (its builds still start together, one batch): in insertion order a canvas whose build used up the round
@@ -430,6 +444,26 @@ export function runPump(env, deps, now, budget) {
   const order = byRecord.size < 2 ? byRecord : [...byRecord].map(([record, list]) => /** @type {[CanvasRecord, Entry[], number]} */ ([record, list, key(list)])).sort((x, y) => x[2] - y[2] || 0);
   for (const [record, list] of order) pumpRecord(env, deps, record, list, now, budget, out);
   return quiet(deps, out, now);
+}
+
+/**
+ * Are the builds of this pump heavy, and may all of them start a frame later? Not a first build (its canvas cannot paint before), a scroll step, nor what the user does in a control: focus, a
+ * press, a value changed in the control that has the focus (a script that sets a value and sends an `input` event, as the + of a number field does, is a change like any other).
+ * @param {PumpDeps} deps @param {number} now @param {Map<CanvasRecord, Entry[]>} byRecord @returns {boolean}
+ */
+function mayWait(deps, now, byRecord) {
+  let heavy = 0;
+  for (const [record, list] of byRecord) {
+    for (const e of list) {
+      if (record.state !== 'active' || e.refused || e.lost || e.topLayer || e.unboxed) continue;
+      const due = (/** @type {string} */ cause) => deps.damage.hasPendingCause(e.el, cause);
+      if (e.costEma === null || due('scroll') || due('focus') || due('active')) return false;
+      const focus = due('input') ? deps.interaction(record).focus : null;
+      if (focus && e.el.contains(focus) && (focus.matches('input, select, textarea') || /** @type {HTMLElement} */ (focus).isContentEditable)) return false;
+      if (now - (e.pacedAt ?? 0) > ALONE_MS) heavy += e.syncMs ?? 0;
+    }
+  }
+  return heavy >= LONG_TASK_MS;
 }
 
 /**
@@ -533,6 +567,7 @@ function startBuild(env, deps, entry, now, batch, borrowed = false) {
   const sameLayout = !!entry.surface && sameGeometry(geo, entry.geo);
   const taken = deps.damage.take(el, (rect) => (sameLayout ? tileRect(rect, geo, env.options.inkMargin) : null));
   if (!taken) return null;
+  if (!budgetUrgent) entry.pacedAt = now;
   entry.firstTakeAt ??= now;
   entry.lastTakeAt = now;
   const est = entry.costEma ?? DEFAULT_TILE_COST_MS;
@@ -553,7 +588,7 @@ function startBuild(env, deps, entry, now, batch, borrowed = false) {
     host.fail(job, err, 'capture');
     return job.syncMs;
   }
-  job.syncMs = env.now() - t0;
+  entry.syncMs = job.syncMs = env.now() - t0;
   // scroll damage decodes at once: while the browser animates a wheel scroll it runs rendering updates back to back and a posted task waits for the animation to end
   // (measured: the first wheel tick of a stream drawn 150-180 ms late)
   const landMs = entry.landRate === null ? 0 : (entry.landRate + LAND_DEVS * entry.landDev) * (result.url?.length ?? 0);

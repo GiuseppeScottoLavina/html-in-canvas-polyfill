@@ -4,6 +4,20 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [1.1.29] - 2027-01-01
+
+An element that moves after something else moved it no longer leaves its picture behind. A change of many elements costs less. No API change.
+
+### Fixed
+
+- An element that had changed once, was then moved by something else (its list scrolled, what is above it grew, a sibling opened) and then moved by its own style left its picture in the place where the canvas had last shown it, until the next full redraw. All engines. The place is now cleared.
+
+### Changed
+
+- A click that changes many elements holds the page for less time. In an app with a table of 213 elements the longest frame after a tap went from 41.5 to 31 ms on an iPad Pro, and the table is drawn no later than before.
+- To that end, when a click has already made a frame long and heavy canvases have to be drawn again, they wait for the next frame. Typing, focus, presses, scrolling, continuous changes and the first picture of a canvas do not wait.
+- The cells of a table that change together are measured as one block. On a Pixel 7 Pro, a table that changes all the time runs at 28 frames per second instead of 20, and the canvas follows with 12 pictures per second instead of 10.
+
 ## [1.1.28] - 2027-01-01
 
 The canvases of a page that was left are cleaned up without stopping the new page. No API change.

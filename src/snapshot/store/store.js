@@ -1217,8 +1217,8 @@ export function createSnapshotStore(env, capture, extras = {}) {
     pump: (now, budget) => {
       verifyGeometries();
       const out = runPump(env, pumpDeps, now, budget);
-      // side builds (scroll pages, plans, overlay backdrops) never run in a pump inside the rendering update: they would delay that frame
-      if (!budget.urgent) runSide(out, budget); else if (side.length) { out.moreWork = true; out.nextDueAt = out.nextDueAt ?? env.now(); }
+      // side builds (scroll pages, plans, overlay backdrops) never run in a pump inside the rendering update, nor in one that left its builds to the next frame: they would delay that frame
+      if (!budget.urgent && !pumpDeps.state.waited) runSide(out, budget); else if (side.length) { out.moreWork = true; out.nextDueAt = out.nextDueAt ?? env.now(); }
       pumpEndAt = env.now();
       return out;
     },
