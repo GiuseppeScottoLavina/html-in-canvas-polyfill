@@ -416,6 +416,56 @@ test('an <img> that finishes loading damages its drawable (a <picture> source ch
   assert.equal(rig.sink.damage.length, 0, 'not in a drawable');
 });
 
+test('an <img> whose picture on screen is still the right one (env.pictureWaits) damages nothing: not with its new src, nor when it has loaded; a failed load and any other change do', async t => {
+  const rig = createRig({ html: '<div drawable id="d1"><img id="p" width="40" height="20"></div>' });
+  const img = rig.layerEl.querySelector('#p');
+  /** @type {Array<[string, boolean]>} */
+  const asked = [];
+  let waits = true;
+  rig.env.pictureWaits = (/** @type {Element} */ el, /** @type {boolean} */ loaded) => { asked.push([el.id, loaded]); return waits; };
+  t.cleanup(observeMutations(rig.env, rig.record));
+  /** @param {string} src @param {string} type */
+  const load = async (src, type) => { const done = new Promise((ok) => img.addEventListener(type, ok, { once: true })); img.src = src; await done; await microtasks(); };
+  await load('/test/unit/snapshot-capture/assets/red.svg?a', 'load');
+  assert.deepEqual(asked, [['p', false], ['p', true]]);
+  assert.equal(rig.sink.damage.length, 0, 'the picture on screen is still the right one');
+  await load('/test/unit/no-such-image.png', 'error');
+  assert.deepEqual(rig.sink.damage.map((d) => [d.cause, d.drawable.id]), [['mutation', 'd1']], 'the broken image is drawn');
+  rig.sink.clear();
+  img.alt = 'x';
+  await microtasks();
+  assert.equal(rig.sink.damage.length, 1, 'another attribute');
+  rig.sink.clear();
+  waits = false;
+  await load('/test/unit/snapshot-capture/assets/red.svg?b', 'load');
+  assert.equal(rig.sink.damage.length, 2, 'the new address and the load');
+  rig.sink.clear();
+  await load('/test/unit/no-such-image.png?2', 'error');
+  assert.equal(rig.sink.damage.length, 1, 'the new address alone: the failure was announced by it');
+});
+
+test('an <img> in the document of a frame damages the drawable of the frame when it has loaded (Firefox names the new address only then), unless its picture is still the right one', async t => {
+  const rig = createRig({ html: '<div drawable id="d1"><iframe srcdoc="<img width=40 height=20>"></iframe></div>' });
+  const frame = rig.layerEl.querySelector('iframe');
+  await new Promise((ok) => { frame.onload = ok; });
+  let waits = false;
+  rig.env.pictureWaits = () => waits;
+  t.cleanup(observeMutations(rig.env, rig.record));
+  const img = frame.contentDocument.querySelector('img');
+  const load = async (/** @type {string} */ src) => {
+    img.src = src;
+    await frames(1); // the change of the attribute, announced by the mutation of the frame's document
+    rig.sink.clear();
+    if (!img.complete) await new Promise((ok) => img.addEventListener('load', ok, { once: true }));
+    await microtasks();
+  };
+  await load('/test/unit/snapshot-capture/assets/red.svg?delay=150');
+  assert.deepEqual(rig.sink.damage.map((d) => [d.cause, d.drawable.id]), [['mutation', 'd1']]);
+  waits = true;
+  await load('/test/unit/snapshot-capture/assets/red.svg?delay=150&2');
+  assert.equal(rig.sink.damage.length, 0);
+});
+
 test('a popover shown and hidden (no attribute changes) damages the drawable that contains it on each toggle (WPT privacy/popover-show-hide-background-image-ignored); control: a <details> toggle is announced by its open attribute alone, and a popover outside every drawable damages nothing', async t => {
   const rig = createRig({ html: '<div drawable id="d1" style="width:60px;height:40px"><div id="pop" popover="manual" style="display:block!important;position:static!important">x</div><details id="det"><summary>s</summary>t</details></div><div id="out" popover="manual">o</div>' });
   t.cleanup(observeMutations(rig.env, rig.record));

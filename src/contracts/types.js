@@ -231,6 +231,7 @@ export {};
  * @property {Scheduler} scheduler      same rule as `store`
  * @property {RootScope} roots          assigned by api/compose.js; the tree scopes (document + observed shadow roots) in which layers and geometry rules live
  * @property {(canvas: HTMLCanvasElement) => void} adopt  hand a canvas to the registry (used by autoDiscover:false and by tests)
+ * @property {(img: HTMLImageElement, loaded: boolean) => boolean} [pictureWaits]  assigned by api/compose.js (snapshot/capture/image-source.js): an <img> that got a new address, or has loaded, needs no build yet
  * @property {AnimatedImages} [animatedImages]  assigned by api/compose.js (schedule/observers/animated-images.js); absent in the native modes
  */
 
@@ -611,7 +612,7 @@ export {};
  */
 
 /**
- * @typedef {CaptureFn & {resources: ResourceCache, invalidateStyles: () => void, cssBundle: (record: CanvasRecord, resources: ResourceCache) => CssBundle, textOverlay?: (control: Element, drawable: Element, frame: Rect, epoch: number) => TextOverlayPlan|null, scrollPlan?: (scroller: Element, drawable: Element, layer: LiveLayer) => Iterator<void, ScrollPlan|null, void>, scrollRefusal?: (scroller: Element) => 'sticky'|null, outgrown?: (drawable: Element) => boolean, caretOf?: (control: Element, frame: Rect) => {rect: Rect, color: string}|null}} Capture
+ * @typedef {CaptureFn & {resources: ResourceCache, invalidateStyles: () => void, cssBundle: (record: CanvasRecord, resources: ResourceCache) => CssBundle, textOverlay?: (control: Element, drawable: Element, frame: Rect, epoch: number) => TextOverlayPlan|null, scrollPlan?: (scroller: Element, drawable: Element, layer: LiveLayer) => Iterator<void, ScrollPlan|null, void>, scrollRefusal?: (scroller: Element) => 'sticky'|null, outgrown?: (drawable: Element) => boolean, caretOf?: (control: Element, frame: Rect) => {rect: Rect, color: string}|null, pictureWaits?: (img: HTMLImageElement, loaded: boolean) => boolean}} Capture
  *   What createCapture returns: the CaptureFn plus its resource cache (hand it to the store), a stylesheet-epoch invalidator and the cached CssBundle (the tracker reads `.pseudo`).
  */
 

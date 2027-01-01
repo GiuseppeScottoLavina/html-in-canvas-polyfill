@@ -8,7 +8,8 @@
  */
 
 import { MARK } from '../../contracts/events.js';
-import { inlineCssUrls, resolveResource } from './inline-resources.js';
+import { inlineCssUrls } from './inline-resources.js';
+import { syncPicture } from './image-source.js';
 import { decodeInPaint, encodeSvgDataUrl } from './svg-builder.js';
 import { copyValue } from './field-value.js';
 import { appendInlineStyle, copyAttributes } from './inline-style.js';
@@ -86,15 +87,8 @@ function copyTree(src, doc, cache, state, depth) {
     /** @type {HTMLElement} */ (el).style.cssText = r.css;
   }
   if (ln === 'img') {
-    const img = /** @type {HTMLImageElement} */ (src);
-    const abs = img.currentSrc || img.src;
-    el.removeAttribute('srcset');
     el.removeAttribute('src');
-    if (abs) {
-      const r = resolveResource(cache, abs, 'image');
-      if (r.state === 'ready') el.setAttribute('src', r.url);
-      else if (r.state === 'pending') state.pending = true;
-    }
+    if (syncPicture(cache, /** @type {HTMLImageElement} */ (src), el)?.state === 'pending') state.pending = true;
   } else if (ln === 'canvas') {
     const c = /** @type {HTMLCanvasElement} */ (src);
     const img = doc.createElement('img');

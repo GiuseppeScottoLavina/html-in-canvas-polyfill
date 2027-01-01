@@ -4,6 +4,21 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [1.1.26] - 2027-01-01
+
+An image that gets a new address no longer shows its `alt` text in the canvas while the new picture is on its way. No API change.
+
+### Fixed
+
+- An `<img>` whose address changes keeps the picture it has until the new one can be drawn, as it does natively. For some frames the canvas showed an empty box with the `alt` text in it, while the page already showed the new picture: about 200 ms with a photo of 1.8 MB on a Pixel 7 Pro. Images in a same-origin `<iframe>` and SVG `<image>` elements lost their picture in the same way.
+- An image with a `blob:` address that the page revokes in its `load` handler is drawn. The polyfill read the address after the handler, when it was no longer valid, and the box stayed without its picture.
+- Firefox: an `<img>` in a same-origin `<iframe>` shows its new picture, and an `<img>` whose new address fails to load is drawn broken. Both kept the previous picture.
+- An image that has no picture yet, or one from another origin without CORS, is drawn as its empty box. The `alt` text was written in it; natively only a broken image shows it.
+
+### Changed
+
+- A new address for an `<img>` draws the canvas once, with the new picture, where it took up to three draws. A new box size, or any other change in the drawable, is still drawn at once, with the previous picture in the image.
+
 ## [1.1.25] - 2026-12-31
 
 Two points left open by the security audits of 1.1.23. No API change.

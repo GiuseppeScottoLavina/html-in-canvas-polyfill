@@ -13,6 +13,7 @@ import { scaleMode } from './svg-builder.js';
 import { usedColorScheme } from './color-scheme.js';
 import { engineSkins, skinsFor } from './engine-skins.js';
 import { pinBarBox } from './scroll-emulation.js';
+import { resolvePicture, syncPicture, usedSize } from './image-source.js';
 import { frameImage, ownBox } from './frame-doc.js';
 import { copyValue, maskCopy } from './field-value.js';
 
@@ -218,38 +219,13 @@ export function markPending(sink) { pendingSinks.add(sink); }
 /** @param {UnsupportedEntry[]} sink @returns {boolean} */
 export function isPending(sink) { return pendingSinks.has(sink); }
 
-/** A data: URL that cannot be decoded: an <img> showing it is drawn as a broken image. */
-const BROKEN_IMAGE = 'data:image/png;base64,AAAA';
-
-/** @param {CSSStyleDeclaration} cs @returns {string} the used size as an inline declaration */
-const usedSize = (cs) => `width:${cs.width}!important;height:${cs.height}!important;`;
-
 /**
- * @param {HicEnv} env @param {HTMLImageElement} src @param {Element} clone @param {CaptureRequest} req @param {UnsupportedEntry[]} unsupported
- * @returns {boolean}
+ * Report what became of the picture of an image element.
+ * @param {import('./image-source.js').Picture|null} r @param {Element} src @param {UnsupportedEntry[]} unsupported
  */
-function syncImage(env, src, clone, req, unsupported) {
-  const abs = src.currentSrc || src.src;
-  clone.removeAttribute('srcset');
-  clone.removeAttribute('sizes');
-  clone.removeAttribute('loading');
-  if (!abs) return true;
-  const cs = (src.ownerDocument.defaultView ?? window).getComputedStyle(src);
-  const r = resolveResource(req.resources, abs, abs.endsWith('.svg') ? 'svg' : 'image');
-  if (r.state === 'failed' && r.error.feature === 'resource-fetch-failed') {
-    // The platform draws a broken <img> as the broken-image icon in its box (WPT broken-image): an undecodable data: URL gives the same picture, the failure is still reported.
-    addUnsupported(unsupported, src, r.error.feature, r.error.message, r.error.hint);
-    clone.setAttribute('src', BROKEN_IMAGE);
-    appendInlineStyle(clone, usedSize(cs));
-    return true;
-  }
-  // cross-origin without CORS: the platform draws the <img> box (border, background) without the picture (WPT privacy/html-images-ignored, picture-images-ignored); reported
-  if (r.state === 'failed') addUnsupported(unsupported, src, r.error.feature, r.error.message, r.error.hint);
-  clone.removeAttribute('src');
-  appendInlineStyle(clone, usedSize(cs));
-  if (r.state === 'pending') markPending(unsupported);
-  else if (r.state === 'ready') clone.setAttribute('src', env.animatedImages?.frameUrl(src, abs, r.url) ?? r.url); // the frame due of an animated image
-  return true;
+function reportPicture(r, src, unsupported) {
+  if (r?.state === 'pending') markPending(unsupported);
+  else if (r?.state === 'failed') addUnsupported(unsupported, src, r.error.feature, r.error.message, r.error.hint);
 }
 
 /**
@@ -515,19 +491,17 @@ export function syncNodeState(env, src, clone, req, unsupported, cs) {
     case 'dialog':
       clone.toggleAttribute('open', /** @type {HTMLDialogElement} */ (src).open);
       break;
-    case 'img': if (!syncImage(env, /** @type {HTMLImageElement} */ (src), clone, req, unsupported)) return false; break;
+    case 'img': reportPicture(syncPicture(req.resources, /** @type {HTMLImageElement} */ (src), clone, env.animatedImages), src, unsupported); break;
     case 'canvas': return syncCanvas(env, src, clone, unsupported);
     case 'video': return syncVideo(src, clone, unsupported, req);
     case 'image':
       if (src.namespaceURI === 'http://www.w3.org/2000/svg') {
         const href = src.getAttribute('href') ?? src.getAttribute('xlink:href') ?? '';
         if (href && !href.startsWith('data:')) {
-          const r = resolveResource(req.resources, new URL(href, env.document.baseURI).href, 'image');
-          // an image that cannot be read is not drawn, as the platform does (WPT privacy/svg/svg-images-ignored); reported
-          if (r.state === 'failed') addUnsupported(unsupported, src, r.error.feature, r.error.message, r.error.hint);
-          if (r.state === 'pending') markPending(unsupported);
+          const r = resolvePicture(req.resources, src, new URL(href, env.document.baseURI).href);
+          reportPicture(r, src, unsupported); // an image that cannot be read is not drawn, as the platform does (WPT privacy/svg/svg-images-ignored); reported
           // without an href the element draws nothing; `data:,` would draw the broken-image icon
-          if (r.state === 'ready') clone.setAttribute('href', r.url);
+          if (r.url) clone.setAttribute('href', r.url);
           else clone.removeAttribute('href');
           clone.removeAttribute('xlink:href');
         }

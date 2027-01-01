@@ -134,3 +134,41 @@ test('a change made between frames is painted before the task the app queued in 
   await oneFrame();
   assert.equal(paints, 1, 'and only once');
 });
+
+test('an <img> that gets a new blob: address goes from one picture to the other in one more paint, even when the page revokes the address as soon as the image has loaded', async (t) => {
+  inst(t, { forcePolyfill: true }); // (the native implementation paints the previous picture once more, then the new one)
+  const c = canvasWith(t, '<div drawable style="width:200px;height:200px;background:#fff;font:40px sans-serif;color:#000"><img alt="MMMM" style="display:block;width:180px;height:100px"></div>');
+  const img = /** @type {HTMLImageElement} */ (c.querySelector('img'));
+  const ctx = /** @type {any} */ (c.getContext('2d'));
+  /** @param {number} w @param {number} h @returns {CanvasRenderingContext2D} */
+  const surface = (w, h) => /** @type {CanvasRenderingContext2D} */ (Object.assign(document.createElement('canvas'), { width: w, height: h }).getContext('2d'));
+  /** A photo of about 1 MB (noise in one channel's upper range): reading it takes longer than loading it. @param {number} channel @returns {Promise<Blob>} */
+  const photo = (channel) => {
+    const x = surface(700, 500);
+    const d = x.createImageData(700, 500);
+    for (let i = 0; i < d.data.length; i++) d.data[i] = i % 4 === 3 ? 255 : i % 4 === channel ? 200 + Math.random() * 55 : Math.random() * 40;
+    x.putImageData(d, 0, 0);
+    return new Promise((ok) => x.canvas.toBlob((b) => ok(/** @type {Blob} */ (b))));
+  };
+  /** @type {string[]} */
+  const seen = [];
+  c.addEventListener('paint', () => {
+    ctx.reset();
+    ctx.drawElementImage(c.firstElementChild, 0, 0);
+    const x = surface(180, 100); // (read from a copy: a canvas that is read again and again came back empty, Chrome on a Pixel 7)
+    x.drawImage(c, 0, 0);
+    const { data } = x.getImageData(0, 0, 180, 100);
+    const all = (/** @type {number} */ k) => { for (let i = 0; i < data.length; i += 4) if (data[i + k] < 150 || data[i + 1 - k] > 90) return false; return true; };
+    seen.push(all(0) ? 'red' : all(1) ? 'green' : 'neither');
+  });
+  img.addEventListener('load', () => URL.revokeObjectURL(img.src));
+  for (const [i, colour] of ['red', 'green', 'red', 'green'].entries()) {
+    const blob = await photo(i % 2);
+    seen.length = 0;
+    img.src = URL.createObjectURL(blob);
+    for (let k = 0; k < 100 && seen.at(-1) !== colour; k++) await sleep(20);
+    await sleep(100);
+    if (i) assert.deepEqual(seen, [colour], `one paint, with the new picture: ${seen}`);
+    else assert.equal(seen.at(-1), colour, 'control: the first picture');
+  }
+});
