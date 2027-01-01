@@ -94,7 +94,7 @@ test('cross-origin image without CORS: first pending, then reported with cross-o
   assert.deepEqual(second.unsupported.map((e) => e.feature), ['cross-origin-resource']);
   assert.ok(second.unsupported[0].message.includes('127.0.0.1:9'));
   assert.ok(!svgOf(second).includes('data-hic-node'), 'no hatched box');
-  assert.ok(!/<img[^>]*\ssrc=/.test(svgOf(second)), 'the <img> has no source at all');
+  assert.ok(!/<img[^>]*\ssrc="(?!data:)/.test(svgOf(second)), 'the <img> has no address to load');
   assert.ok(!/(src|href)="http/.test(svgOf(second)) && !/url\(["']?http/.test(svgOf(second)), 'the SVG image never loads the external url');
   const px = (await rasterize(second)).getImageData(0, 0, 80, 40);
   const at = (x, y) => Array.from(px.data.slice((y * 80 + x) * 4, (y * 80 + x) * 4 + 4));

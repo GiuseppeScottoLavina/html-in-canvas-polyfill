@@ -13,6 +13,7 @@ import { simpleFontSheet } from './font-subsets.js';
 import { setInlineStyle } from './inline-style.js';
 import { placeholderElement } from './placeholder.js';
 import { collectVarNames, inheritCustomProperties, inlineViewportUnits } from './custom-props.js';
+import { pictureWaits } from './image-source.js';
 import { createResourceCache } from './inline-resources.js';
 import { addReferencedResources, settleFilterImages } from './svg-refs.js';
 import { buildSvgDataUrl, cropPixels, rootFontStyle } from './svg-builder.js';
@@ -222,6 +223,7 @@ export function createCapture(env) {
       return failure(req, err, t0);
     }
   }, { resources, invalidateStyles: () => collector.invalidate(), cssBundle: (/** @type {import('../../contracts/types.js').CanvasRecord} */ record, /** @type {ResourceCache} */ resources) => collector.bundle(record, resources),
+    pictureWaits: (/** @type {HTMLImageElement} */ img, /** @type {boolean} */ loaded) => pictureWaits(resources, img, loaded),
     textOverlay: (/** @type {Element} */ control, /** @type {Element} */ drawable, /** @type {Rect} */ frame, /** @type {number} */ epoch) => planTextOverlay(env.document, control, drawable, frame, epoch),
     scrollPlan: (/** @type {Element} */ scroller, /** @type {Element} */ drawable, /** @type {import('../../contracts/types.js').LiveLayer} */ layer) => planSteps(env.document, layer, scroller, drawable),
     scrollRefusal: (/** @type {Element} */ scroller) => scrollRefusal(scroller),

@@ -25,6 +25,7 @@
 
 import { maskCopy } from './field-value.js';
 import { resolveResource } from './inline-resources.js';
+import { resolvePicture } from './image-source.js';
 import { appendInlineStyle, setInlineStyle } from './inline-style.js';
 import { inDrawableCanvas } from '../../util/canvas-scope.js';
 import { scratchSheet } from '../../util/owned-sheets.js';
@@ -372,15 +373,17 @@ function present(root, holder, id) {
  */
 function copyOf(live, doc, target, cache, state, base = live.baseURI) {
   const copy = /** @type {Element} */ (doc.importNode(target, true));
-  for (const image of [copy, ...Array.from(copy.querySelectorAll('image'))]) {
+  const originals = [target, ...Array.from(target.querySelectorAll('image'))];
+  for (const [i, image] of [copy, ...Array.from(copy.querySelectorAll('image'))].entries()) {
     if (image.localName !== 'image') continue;
     const href = hrefOf(image);
     if (!href || href.startsWith('data:') || href.startsWith('#')) continue;
     const abs = absolute(href, base);
-    const r = abs ? resolveResource(cache, abs, 'image') : null;
+    const r = abs ? resolvePicture(cache, originals[i], abs) : null;
     image.removeAttribute('xlink:href');
-    if (r?.state === 'ready') image.setAttribute('href', r.url);
-    else { image.removeAttribute('href'); state.pending ||= r?.state === 'pending'; }
+    if (r?.url) image.setAttribute('href', r.url);
+    else image.removeAttribute('href');
+    state.pending ||= r?.state === 'pending';
   }
   copy.querySelectorAll('input').forEach(maskCopy);
   state.added++;

@@ -116,6 +116,7 @@ export function observeMutations(env, record) {
       }
       const target = m.target.nodeType === 1 ? /** @type {Element} */ (m.target) : m.target.parentElement ?? /** @type {ShadowRoot} */ (m.target).host ?? null;
       if (!target) continue;
+      if (m.type === 'attributes' && m.attributeName === 'src' && target.localName === 'img' && env.pictureWaits?.(/** @type {HTMLImageElement} */ (target), false)) continue;
       const element = lightHost(target);
       if (element !== target) {
         // Inside a shadow tree: the clone flattens it (capture/clone.js), so the nearest drawable repaints whole: a drawable inside that shadow tree when there is one
@@ -237,7 +238,7 @@ export function observeMutations(env, record) {
     shadows.add(sr);
     mo.observe(sr, OPTIONS);
     // `load` and `toggle` are not composed: they never leave the shadow tree they fire in
-    sr.addEventListener('load', onLoad, true);
+    for (const type of ['load', 'error']) sr.addEventListener(type, onLoad, true);
     sr.addEventListener('toggle', onToggle, true);
     observeShadows(sr);
   }
@@ -266,18 +267,29 @@ export function observeMutations(env, record) {
       if (!doc) continue;
       const frameMo = new /** @type {Window & typeof globalThis} */ (env.window).MutationObserver(() => frameChanged(frame));
       frameMo.observe(doc, OPTIONS);
+      for (const type of ['load', 'error']) doc.addEventListener(type, onFrameLoad, true);
       frames.set(frame, { doc, mo: frameMo });
     }
   }
+  /** @param {Event} e  the load or error of an <img> @returns {boolean} the picture on screen is no longer the right one (env.pictureWaits) */
+  const newPicture = (e) => !!env.pictureWaits?.(/** @type {HTMLImageElement} */ (e.target), e.type === 'load') === (e.type === 'error');
+  /** An image of a frame's document has loaded or failed. @param {Event} e */
+  const onFrameLoad = (e) => {
+    const t = /** @type {Element} */ (e.target);
+    if (stopped || t.localName !== 'img' || !newPicture(e)) return;
+    for (const [frame, { doc }] of frames) if (doc === t.ownerDocument) frameChanged(frame);
+  };
   /**
    * A frame that loads (another) document, and an image that finishes loading: an <img> whose source is chosen after the snapshot was taken (a <picture> source,
-   * srcset, lazy loading) had no URL to fetch then and nothing else announces it (WPT privacy/picture-images-ignored drew the snapshot from before the load).
+   * srcset, lazy loading) had no URL to fetch then and nothing else announces it (WPT privacy/picture-images-ignored drew the snapshot from before the load). An image that
+   * fails to load is drawn broken: a new `src` alone was not announced as a change (env.pictureWaits).
    * @param {Event} e
    */
   const onLoad = (e) => {
     const t = /** @type {Element} */ (e.target);
     if (stopped || t.nodeType !== 1) return;
-    if (t.localName === 'img') { frameChanged(lightHost(t)); return; }
+    if (t.localName === 'img') { if (newPicture(e)) frameChanged(lightHost(t)); return; }
+    if (e.type === 'error') return;
     if (!/^(iframe|frame|object)$/.test(t.localName)) return;
     watchFrames();
     frameChanged(lightHost(t));
@@ -339,7 +351,7 @@ export function observeMutations(env, record) {
     if (drawable) env.scheduler.damage(record, 'mutation', drawable, null);
   });
   watchFrames();
-  root.addEventListener('load', onLoad, true);
+  for (const type of ['load', 'error']) root.addEventListener(type, onLoad, true);
   root.addEventListener('toggle', onToggle, true);
   root.addEventListener('fullscreenchange', onFullscreen, true);
   root.addEventListener('slotchange', onSlotChange, true);
@@ -350,7 +362,7 @@ export function observeMutations(env, record) {
     offDrawables();
     offRoots();
     stopAncestors();
-    root.removeEventListener('load', onLoad, true);
+    for (const type of ['load', 'error']) root.removeEventListener(type, onLoad, true);
     root.removeEventListener('toggle', onToggle, true);
     root.removeEventListener('fullscreenchange', onFullscreen, true);
     root.removeEventListener('slotchange', onSlotChange, true);
