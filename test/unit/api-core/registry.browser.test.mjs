@@ -209,6 +209,18 @@ test('a canvas removed for longer than the grace period is disposed: record gone
   assert.deepEqual(registry.all(), []);
 });
 
+test('canvases that leave together are taken down one by one, each in a frame of its own', async t => {
+  const host = fixture('<section></section>');
+  const section = /** @type {Element} */ (host.firstElementChild);
+  const canvases = [0, 1, 2, 3].map(() => canvasIn(section, '<em></em>'));
+  const { registry, timers } = setup(t, {}, { fakeTimers: true });
+  registry.scan(host);
+  section.remove();
+  await settle();
+  assert.deepEqual(timers.map((x) => x.ms), [0, 1, 2, 3].map((i) => SUSPEND_GRACE_MS + 16 * i));
+  assert.deepEqual(canvases.map((c) => registry.get(c)?.state), Array(4).fill('suspended'));
+});
+
 test('nested canvases are managed independently; ownership resolves through the layers', async t => {
   const host = fixture('');
   const outer = canvasIn(host, '<div id="o"></div><canvas content="drawable" id="inner"><p id="i"></p></canvas>');

@@ -110,7 +110,9 @@ test('mirrored rules follow canvas attribute changes and stylesheet damage', asy
   s.bus.emit('canvas:unmounting', { record: r });
   await microtasks();
   await microtasks();
-  assert.equal(document.adoptedStyleSheets.length, 0, 'mirror sheet removed with the last canvas');
+  off();
+  s.env.roots.dispose();
+  assert.equal(document.adoptedStyleSheets.length, 0, 'no sheet is left after the uninstall');
 });
 
 /** Counts the writes of the mirrored sheet and the reads of the page's rules while `run` goes on. */
@@ -179,7 +181,7 @@ test('a resize or a style write on the canvas leaves the mirrored sheet alone, u
   }
 });
 
-test('a canvas that comes back gets its mirrored sheet again', async (t) => {
+test('a canvas that comes back has its mirrored rules', async (t) => {
   const s = setup({ t });
   const { canvas } = scene();
   const style = document.createElement('style');
@@ -187,7 +189,9 @@ test('a canvas that comes back gets its mirrored sheet again', async (t) => {
   document.head.append(style);
   t.cleanup(() => style.remove());
   const r = s.managed(canvas);
-  t.cleanup(installSelectorBridge(s.env, s.ledger));
+  const off = installSelectorBridge(s.env, s.ledger);
+  t.cleanup(off);
+  let sheets = -1;
   for (let i = 0; i < 2; i++) {
     if (i) r.layer.mount();
     s.bus.emit('canvas:mounted', { record: r });
@@ -197,8 +201,12 @@ test('a canvas that comes back gets its mirrored sheet again', async (t) => {
     s.bus.emit('canvas:unmounting', { record: r });
     await microtasks();
     await microtasks();
-    assert.equal(document.adoptedStyleSheets.length, 0);
+    if (i) assert.equal(document.adoptedStyleSheets.length, sheets, 'the same sheets, whatever the number of times');
+    sheets = document.adoptedStyleSheets.length;
   }
+  off();
+  s.env.roots.dispose();
+  assert.equal(document.adoptedStyleSheets.length, 0);
 });
 
 test('remover stops the wrappers; modes queries, css and off', async (t) => {

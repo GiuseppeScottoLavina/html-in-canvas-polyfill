@@ -4,6 +4,16 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [1.1.28] - 2027-01-01
+
+The canvases of a page that was left are cleaned up without stopping the new page. No API change.
+
+### Fixed
+
+- The cleanup of canvases that left the page no longer stops the page for a moment. Five seconds after a page change the canvases of the old page were all taken down in the same frame, and each of them wrote the polyfill's stylesheets again: 140 ms without a frame on an iPad Pro and 130 ms on a Pixel 7 Pro, for 13 canvases. They are now taken down one by one and the stylesheets are left alone; the longest gap is under 20 ms on the iPad and between 25 and 50 ms on the Pixel.
+
+The rules of a canvas that is gone match nothing. They stay in the polyfill's own stylesheets until the next canvas comes or, in Safari, until enough of them wait; `uninstall()` removes them all, as before.
+
 ### Documentation
 
 - The comparison tables were measured again on 2027-01-01, with this polyfill at 1.1.27, `@underglass/html-in-canvas-polyfill` 1.2.0 and the native implementation of Chrome 162. The web-platform-tests, the explainer and the draft in the HTML Standard were checked on the same day: nothing in the API changed. The polyfill passes 256 of the 289 files, as before.

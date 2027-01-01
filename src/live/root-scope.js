@@ -4,7 +4,7 @@
  */
 
 import { BUS } from '../contracts/events.js';
-import { installLayerStyle } from './layer-style.js';
+import { dropLayerStyle, installLayerStyle } from './layer-style.js';
 import { rememberShadowRoot } from '../util/shadow-roots.js';
 
 /** @typedef {import('../contracts/types.js').HicEnv} HicEnv */
@@ -92,6 +92,7 @@ export function createRootScope(env, ledger) {
       live = false;
       env.document.removeEventListener('DOMContentLoaded', parsed);
       for (const handle of [...handles]) handle.dispose();
+      dropLayerStyle(env.document);
       listeners.clear();
       known.clear();
     },

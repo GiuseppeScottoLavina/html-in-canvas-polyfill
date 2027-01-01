@@ -9,6 +9,7 @@ const { currentEngine } = await import('/src/util/engine.js');
 const { BUS } = await import('/src/contracts/events.js');
 const { page, rect, setup } = await import('./lib.mjs');
 const { installSelectorBridge } = await import('/src/live/selector-bridge.js');
+const { MAX_GONE } = await import('/src/live/layer-style.js');
 
 const at = (/** @type {any} */ r, /** @type {Element} */ el, /** @type {DOMMatrix} */ m) => {
   r.layer.setHitTestOrder([...new Set([...(r.order ?? []), el])]);
@@ -107,8 +108,21 @@ test('a modal child keeps its own place, and takes the geometry again when it cl
   near(rect(d).width, 80, 'in the canvas again');
 });
 
-test('canvases that come and go leave no sheet behind, the sheets of the page keep their place, and the DOM comes back', (t) => {
-  const { managed } = setup({ t });
+/** Counts the writes that make WebKit restyle the whole document: a list assigned to the document, a sheet in use written again, a rule inserted into or deleted from one. */
+function countWrites(/** @type {any} */ t) {
+  const S = CSSStyleSheet.prototype, own = { replaceSync: S.replaceSync, insertRule: S.insertRule, deleteRule: S.deleteRule };
+  const list = /** @type {PropertyDescriptor} */ (Object.getOwnPropertyDescriptor(Document.prototype, 'adoptedStyleSheets'));
+  const seen = { writes: 0 };
+  for (const name of /** @type {const} */ (['replaceSync', 'insertRule', 'deleteRule'])) {
+    S[name] = /** @type {any} */ (function (/** @type {any} */ ...a) { if (document.adoptedStyleSheets.includes(this)) seen.writes++; return /** @type {any} */ (own[name]).apply(this, a); });
+  }
+  Object.defineProperty(document, 'adoptedStyleSheets', { configurable: true, get: () => list.get?.call(document), set(v) { seen.writes++; list.set?.call(document, v); } });
+  t.cleanup(() => { Object.assign(S, own); delete (/** @type {any} */ (document).adoptedStyleSheets); });
+  return seen;
+}
+
+test('canvases that go write in no sheet of the document; what they leave is bounded, the sheets of the page keep their place, and the uninstall takes everything', (t) => {
+  const { env, managed } = setup({ t });
   const own = [new CSSStyleSheet(), new CSSStyleSheet()];
   const before = [...document.adoptedStyleSheets];
   document.adoptedStyleSheets.push(own[0]);
@@ -116,57 +130,150 @@ test('canvases that come and go leave no sheet behind, the sheets of the page ke
   const keep = managed(page('<p>a</p>').canvas);
   document.adoptedStyleSheets.push(own[1]);
   const steady = document.adoptedStyleSheets.length;
-  for (let i = 0; i < 20; i++) {
+  const seen = countWrites(t);
+  let most = 0, whole = 0;
+  for (let i = 0; i < 2 * MAX_GONE + 10; i++) {
     const { root, canvas } = page('<div id="d">x</div>');
     const html = root.innerHTML;
+    seen.writes = 0;
     const r = managed(canvas);
+    whole += seen.writes;
     assert.equal(getComputedStyle(canvas).isolation, 'isolate', 'the anchor rule of the canvas');
     at(r, /** @type {Element} */ (root.querySelector('#d')), move(10, 10));
+    seen.writes = 0;
     r.layer.unmount();
+    assert.equal(seen.writes, 0, `canvas ${i} went`);
+    assert.equal(getComputedStyle(canvas).isolation, 'auto', 'its rule matches nothing');
     assert.equal(root.innerHTML, html);
-    assert.equal(document.adoptedStyleSheets.length, steady);
+    most = Math.max(most, document.adoptedStyleSheets.length - steady);
   }
+  assert.equal(most, MAX_GONE);
+  assert.equal(whole, 2, 'one whole write each time MAX_GONE are waiting');
   assert.ok(document.adoptedStyleSheets.indexOf(own[0]) < document.adoptedStyleSheets.indexOf(own[1]));
+  seen.writes = 0;
   keep.layer.unmount();
+  assert.equal(seen.writes, 0, 'the last one');
+  env.roots.dispose();
   assert.deepEqual([...document.adoptedStyleSheets], [...before, ...own]);
 });
 
-test('the mirrored rules: a canvas that comes adds a sheet and rewrites none, one that goes leaves one sheet with the rules of the others, the last one none', async (t) => {
+test('a canvas that is unmounted and mounted again finds its anchor rule', (t) => {
+  const { managed } = setup({ t });
+  const { canvas } = page('<p>a</p>');
+  const r = managed(canvas), sheets = document.adoptedStyleSheets.length;
+  const seen = countWrites(t);
+  for (let i = 0; i < 3; i++) {
+    r.layer.unmount();
+    r.layer.mount();
+    assert.equal(getComputedStyle(canvas).isolation, 'isolate');
+  }
+  assert.equal(document.adoptedStyleSheets.length, sheets);
+  assert.equal(seen.writes, 0);
+});
+
+test('the mirrored rules: a canvas that comes adds a sheet, one that goes writes nothing, those that are gone leave with the next whole write', async (t) => {
   const s = setup({ t });
   const style = document.createElement('style');
   style.textContent = 'canvas .m{color:rgb(1,2,3)} canvas.k .m{color:rgb(4,5,6)}';
   document.head.append(style);
   t.cleanup(() => style.remove());
-  t.cleanup(installSelectorBridge(s.env, s.ledger));
-  const base = document.adoptedStyleSheets.length;
-  const { replaceSync } = CSSStyleSheet.prototype;
-  /** @type {CSSStyleSheet[]} */
-  const rewritten = [];
-  CSSStyleSheet.prototype.replaceSync = function (text) { if (document.adoptedStyleSheets.includes(this)) rewritten.push(this); return replaceSync.call(this, text); };
-  t.cleanup(() => { CSSStyleSheet.prototype.replaceSync = replaceSync; });
-  const canvases = [];
+  const off = installSelectorBridge(s.env, s.ledger);
+  t.cleanup(off);
+  const seen = countWrites(t);
+  const canvases = /** @type {any[]} */ ([]);
   const color = (/** @type {number} */ i) => getComputedStyle(/** @type {Element} */ (canvases[i].root.querySelector('.m'))).color;
   const mirrors = () => document.adoptedStyleSheets.filter((sheet) => [...sheet.cssRules].some((r) => /\.m\b/.test(r.cssText)));
-  for (let i = 0; i < 3; i++) {
+  const ids = () => new Set(mirrors().flatMap((sheet) => [...sheet.cssRules]).flatMap((r) => r.cssText.match(/data-hic-layer="(\d+)"/)?.[1] ?? []));
+  const come = async (/** @type {string} */ name) => {
     const p = page('<p class="m">x</p>');
-    if (i === 1) p.canvas.className = 'k';
-    canvases.push({ ...p, r: s.managed(p.canvas) });
-    s.bus.emit(BUS.CANVAS_MOUNTED, { record: canvases[i].r });
+    p.canvas.className = name;
+    const r = s.managed(p.canvas);
+    canvases.push({ ...p, r });
+    s.bus.emit(BUS.CANVAS_MOUNTED, { record: r });
     await tick();
-  }
-  assert.deepEqual([color(0), color(1), color(2)], ['rgb(1, 2, 3)', 'rgb(4, 5, 6)', 'rgb(1, 2, 3)']);
-  assert.equal(mirrors().length, 3);
-  assert.equal(rewritten.length, 0, 'no sheet in use was written again');
+  };
   const go = async (/** @type {number} */ i) => {
     s.bus.emit(BUS.CANVAS_UNMOUNTING, { record: canvases[i].r });
     canvases[i].r.layer.unmount();
     s.records.splice(s.records.indexOf(canvases[i].r), 1);
     await tick();
   };
+  await come('');
+  assert.equal(seen.writes, 1, 'the sheets of the document, with the first canvas');
+  seen.writes = 0;
+  for (const name of ['k', '']) await come(name);
+  assert.deepEqual([color(0), color(1), color(2)], ['rgb(1, 2, 3)', 'rgb(4, 5, 6)', 'rgb(1, 2, 3)']);
+  assert.equal(mirrors().length, 3);
   await go(0);
   assert.deepEqual([color(1), color(2)], ['rgb(4, 5, 6)', 'rgb(1, 2, 3)']);
+  await come('k');
+  assert.deepEqual([color(1), color(2), color(3)], ['rgb(4, 5, 6)', 'rgb(1, 2, 3)', 'rgb(4, 5, 6)']);
+  assert.equal(mirrors().length, 4);
+  assert.equal(seen.writes, 0, 'no sheet in use was written again, none was taken out');
+  canvases[2].canvas.className = 'k';
+  await tick();
+  assert.deepEqual([color(1), color(2), color(3)], ['rgb(4, 5, 6)', 'rgb(4, 5, 6)', 'rgb(4, 5, 6)'], 'a class that changes');
   assert.equal(mirrors().length, 1);
-  await go(1);
-  await go(2);
-  assert.equal(document.adoptedStyleSheets.length, base);
+  assert.deepEqual(ids(), new Set([1, 2, 3].map((i) => String(canvases[i].r.id))), 'the rules of the canvas that is gone went with that write');
+  for (const i of [1, 2, 3]) await go(i);
+  off();
+  s.env.roots.dispose();
+  assert.equal(mirrors().length, 0);
 });
+
+test('the mirrored rules of canvases that are gone do not pile up', async (t) => {
+  const s = setup({ t });
+  const style = document.createElement('style');
+  style.textContent = Array.from({ length: 300 }, (_, i) => `canvas .m${i}{color:rgb(1,2,${i % 255})}`).join('');
+  document.head.append(style);
+  t.cleanup(() => style.remove());
+  t.cleanup(installSelectorBridge(s.env, s.ledger));
+  let most = 0, last = 0, whole = 0;
+  for (let i = 0; i < 24; i++) {
+    const { canvas } = page('<p class="m7">x</p>');
+    const r = s.managed(canvas);
+    s.bus.emit(BUS.CANVAS_MOUNTED, { record: r });
+    await tick();
+    assert.equal(getComputedStyle(/** @type {Element} */ (canvas.querySelector('.m7'))).color, 'rgb(1, 2, 7)');
+    const rules = document.adoptedStyleSheets.flatMap((sheet) => [...sheet.cssRules]).filter((x) => /\.m\d/.test(x.cssText)).length;
+    if (rules < last) whole++;
+    most = Math.max(most, rules);
+    last = rules;
+    s.bus.emit(BUS.CANVAS_UNMOUNTING, { record: r });
+    r.layer.unmount();
+    s.records.splice(s.records.indexOf(r), 1);
+    await tick();
+  }
+  assert.ok(whole >= 2 && most >= 600 && most < 300 * 12, `${whole} whole writes, at most ${most} rules for the 300 of one canvas`);
+});
+
+for (const [what, back] of /** @type {const} */ ([['the same canvas mounted again', true], ['a new canvas', false]])) {
+  test(`the page assigns a list of its own while no canvas is mounted: ${what} has its layer, its anchor and its mirrored rules`, async (t) => {
+    const s = setup({ t });
+    const style = document.createElement('style');
+    style.textContent = 'canvas .m{color:rgb(1,2,3)}';
+    document.head.append(style);
+    t.cleanup(() => style.remove());
+    t.cleanup(installSelectorBridge(s.env, s.ledger));
+    const first = page('<p class="m" drawable>x</p>');
+    const r = s.managed(first.canvas);
+    s.bus.emit(BUS.CANVAS_MOUNTED, { record: r });
+    await tick();
+    s.bus.emit(BUS.CANVAS_UNMOUNTING, { record: r });
+    r.layer.unmount();
+    await tick();
+    const theme = new CSSStyleSheet();
+    document.adoptedStyleSheets = [theme];
+    const next = back ? first : page('<p class="m" drawable>x</p>');
+    const n = back ? r : s.managed(next.canvas);
+    if (back) r.layer.mount();
+    s.bus.emit(BUS.CANVAS_MOUNTED, { record: n });
+    await tick();
+    assert.equal(getComputedStyle(/** @type {Element} */ (next.root.querySelector('.m'))).isolation, 'isolate', 'the rules of the layer');
+    assert.equal(getComputedStyle(next.canvas).isolation, 'isolate', 'the anchor');
+    assert.equal(getComputedStyle(/** @type {Element} */ (next.root.querySelector('.m'))).color, 'rgb(1, 2, 3)', 'the mirrored rules');
+    const list = [...document.adoptedStyleSheets];
+    assert.equal(list[0], theme);
+    assert.equal(new Set(list).size, list.length, 'no sheet twice');
+  });
+}
