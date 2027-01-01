@@ -20,8 +20,12 @@ const BLANK_IMAGE = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAAL
 /** @type {WeakMap<Element, {abs: string, box: string}>} the last address drawn for an element, and the size of its box then */
 const drawn = new WeakMap();
 
-/** @param {ResourceCache} cache @param {string} abs */
-const read = (cache, abs) => resolveResource(cache, abs, abs.endsWith('.svg') ? 'svg' : 'image');
+/** An address that cannot be read is pending as long as the <img> is loading it: its picture can be copied then. @param {ResourceCache} cache @param {string} abs @param {Element} el */
+function read(cache, abs, el) {
+  const img = el.localName === 'img' ? /** @type {HTMLImageElement} */ (el) : undefined;
+  const r = resolveResource(cache, abs, abs.endsWith('.svg') ? 'svg' : 'image', img);
+  return r.state === 'failed' && img && !img.complete && r.error.feature === 'resource-fetch-failed' ? /** @type {const} */ ({ state: 'pending' }) : r;
+}
 
 /**
  * resolveResource() for the address of an image element; while it is pending, `url` is the picture the element had before (null when it had none, or it is no longer cached).
@@ -29,7 +33,7 @@ const read = (cache, abs) => resolveResource(cache, abs, abs.endsWith('.svg') ? 
  * @returns {Picture}
  */
 export function resolvePicture(cache, el, abs, box = '') {
-  const r = read(cache, abs);
+  const r = read(cache, abs, el);
   if (r.state === 'ready') drawn.set(el, { abs, box });
   else if (r.state === 'failed') drawn.delete(el);
   const last = drawn.get(el) ?? { abs: '', box: '' };
@@ -78,7 +82,7 @@ export function pictureWaits(cache, img, loaded) {
   const last = drawn.get(img);
   const address = loaded ? img.currentSrc || img.src : img.src;
   if (!address || (!last && (!loaded || /^http/.test(address)))) return false;
-  const coming = loaded || img.currentSrc === address ? read(cache, address).state === 'pending' : cache.peek(address) === null;
+  const coming = loaded || img.currentSrc === address ? read(cache, address, img).state === 'pending' : cache.peek(address) === null;
   if (!last || cache.peek(last.abs) === null || !(coming || (loaded && last.abs === address))) return false; // (the new picture itself may be on screen when the page's own has loaded)
   return !loaded || last.box === usedSize((img.ownerDocument.defaultView ?? window).getComputedStyle(img));
 }

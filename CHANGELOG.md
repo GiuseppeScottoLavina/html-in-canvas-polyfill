@@ -4,6 +4,21 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [1.1.27] - 2027-01-01
+
+An image is drawn when its address can no longer be read but the page still shows it. No API change.
+
+### Fixed
+
+- An `<img>` with a `blob:` address that the page revoked before the image came into the canvas is drawn. So is one whose address is revoked right after `src` is set, in Firefox and Safari: these still show the image, while Chrome does not. The canvas showed the `alt` text in its box. When the address cannot be read, the polyfill now copies the picture from the element, as soon as the page has loaded it.
+- The same copy draws the images of a page whose Content-Security-Policy does not let `fetch` read them (`connect-src`).
+
+A copied picture has at most 4 million pixels, and an animated image is drawn as one still frame. An image from another origin without CORS stays out of the canvas, as before: the browser refuses the copy.
+
+### Documentation
+
+- TROUBLESHOOTING says how to have an image in the first picture of a dialog: set its `src` before the dialog opens.
+
 ## [1.1.26] - 2027-01-01
 
 An image that gets a new address no longer shows its `alt` text in the canvas while the new picture is on its way. No API change.

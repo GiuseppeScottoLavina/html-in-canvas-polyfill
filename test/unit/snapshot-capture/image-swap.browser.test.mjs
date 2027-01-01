@@ -153,6 +153,85 @@ test('an image the page may not read back is its box, without the alt text', asy
   assert.equal(s.red + s.other, 0, `no text: ${JSON.stringify(s)}`);
 });
 
+test('an address that can no longer be read: the picture the page still shows is drawn', async () => {
+  const m = mount(`<div class="s" drawable><img alt="${ALT}" style="width:150px;height:80px"></div>`, { css });
+  const box = m.layerEl.querySelector('[drawable]');
+  const outside = new Image();
+  outside.alt = ALT;
+  outside.style.cssText = 'width:150px;height:80px';
+  const url = await blobUrl('#f00');
+  await show(outside, url);
+  URL.revokeObjectURL(url);
+  box.replaceChildren(outside);
+  near((await settled(m)).red, 150 * 80, 'loaded before it came into the canvas');
+  // Revoked in the task that sets it: Chrome does not show such an image at all, Firefox and Safari do.
+  const next = await blobUrl('#0f0');
+  const over = new Promise((ok) => { outside.onload = () => ok(true); outside.onerror = () => ok(false); });
+  outside.src = next;
+  URL.revokeObjectURL(next);
+  const shown = await over;
+  const s = await settled(m);
+  assert.equal(s.red, 0, 'the earlier picture is gone');
+  if (shown) near(s.green, 150 * 80, 'revoked at once, shown by the page');
+  else assert.equal(s.green, 0, 'revoked at once, broken in the page');
+});
+
+test('reading not allowed (connect-src): an image still loading keeps its empty box, its picture is copied when the page has it, also after an interrupted load', async () => {
+  const m = mount(`<div class="s" drawable><img alt="${ALT}" style="width:150px;height:80px;background:#0f0"></div>`, { css });
+  const img = m.layerEl.querySelector('img');
+  const slow = `/test/vendor/wpt/images/blue.png?delay=300&${Math.random()}`;
+  const quick = await blobUrl('#f00');
+  const real = window.fetch;
+  let reads = 0;
+  window.fetch = () => { reads++; return Promise.reject(new TypeError('not allowed')); };
+  try {
+    const loaded = show(img, slow);
+    await shot(m); // the address is asked for, and cannot be read
+    await new Promise((k) => setTimeout(k, 50));
+    const now = await shot(m);
+    assert.equal(now.complete, false, 'still pending');
+    near(now.green, 150 * 80, 'the box');
+    assert.equal(now.other, 0, `no text: ${JSON.stringify(now)}`);
+    await show(img, quick); // before the slow one is there
+    near((await settled(m)).red, 150 * 80, 'another picture');
+    await show(img, slow);
+    await loaded;
+    near((await settled(m)).blue, 150 * 80, 'the slow picture');
+    assert.ok(reads >= 2 && reads <= 5, `a few reads, not one for each capture: ${reads}`);
+  } finally {
+    window.fetch = real;
+  }
+});
+
+test('a picture copied from the page: a large one has at most 4 million pixels, in its own shape', async () => {
+  const m = mount(`<div class="s" drawable><img alt="${ALT}" style="width:150px;height:80px"></div>`, { css });
+  const img = m.layerEl.querySelector('img');
+  const url = await blobUrl('#f00', 4000, 3000);
+  await show(img, url);
+  URL.revokeObjectURL(url);
+  near((await settled(m)).red, 150 * 80, 'the picture');
+  const copy = new Image();
+  copy.src = m.resources.peek(img.currentSrc);
+  await copy.decode();
+  near(copy.naturalWidth, 2309, 'width');
+  near(copy.naturalHeight, 1732, 'height');
+  assert.ok(copy.naturalWidth * copy.naturalHeight <= 4_010_000, 'its size');
+});
+
+test('a picture from another origin is never copied from the page', async () => {
+  const cross = new URL('/test/vendor/wpt/images/blue.png', location.href);
+  cross.hostname = location.hostname === 'localhost' ? '127.0.0.1' : 'localhost';
+  const m = mount(`<div class="s" drawable><img alt="${ALT}" style="width:150px;height:80px;background:#0f0"></div>`, { css });
+  const img = m.layerEl.querySelector('img');
+  // (reached by a same-origin address: the polyfill knows only that reading it failed, and the browser refuses the copy)
+  for (const address of [`${cross}?corp=cross-origin`, `/test/vendor/wpt/images/blue.png?redirect=${encodeURIComponent(`${cross}?corp=cross-origin`)}`]) {
+    await show(img, address);
+    assert.ok(img.naturalWidth > 0, 'control: the page shows it');
+    assert.equal((await settled(m)).blue, 0, address);
+    await assert.rejects(m.resources.load(img.currentSrc, 'image', img), HicUnsupportedError);
+  }
+});
+
 test('nothing is built for a new address while the picture on screen is still the right one', async () => {
   const m = mount(`<div class="s" drawable><img alt="${ALT}" style="width:150px;height:80px"></div>`, { css });
   const img = m.layerEl.querySelector('img');
