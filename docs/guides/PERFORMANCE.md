@@ -8,26 +8,26 @@ Read this before quoting a number from this project. The figures come from [docs
 - Two shortcuts hide most of that delay where it matters: typed text in a single-line field is drawn into the retained surface at once (the text overlay; in Chrome only: in Firefox and Safari each keystroke goes through a snapshot build, as any other change does), and inner scrolling is composed from cached pages of the scroller (the scroll compositor; in Chrome and Safari, and in Firefox only at a device pixel ratio of 1, for a scroller with square corners and content without rounded corners, dotted lines, transforms, images, SVG or form controls, where a clip edge would change how Firefox paints it; elsewhere Firefox rebuilds the scroller at every step). See [docs/DESIGN-DECISIONS.md](../DESIGN-DECISIONS.md). In Chrome a scroller under the pointer is also kept in step with the frame, so its scrolling reaches the canvas in every frame, not every second one.
 - The scroll compositor makes no new plan of a scroller while the focus is on an element inside it or a selection that is not collapsed intersects it, and a plan still being made ends when either comes inside it. A plan made before keeps composing; once its pages are dropped (a change that covers the scroller, a change of its geometry, the memory budget), every step is rebuilt until the focus leaves the scroller or the selection collapses (counted in `stats.snapshot.scroll.refusedBy.focus` and `refusedBy.selection`).
 - The design goal is a 120 Hz effect over a source updated at 30 to 60 Hz. A stable 120 Hz source is not promised.
-- Everything was measured on one machine: Apple M1 Max, macOS, 120 Hz display, DPR 2. The comparison rows: Chrome 156 for the polyfill on 2026-10-31 (0.1.0-preview.16 plus the two large-drawable fixes released in 0.1.0-preview.17) and Chrome Canary 159 for native on 2026-10-30/31. The scroll update rates (300 / 2000 rows) and the 60 Hz counter come from earlier measurements: Chrome 155 and Canary 158, between 2026-10-15 and 2026-10-19, with earlier builds of this polyfill. Nothing was timed on Windows or Linux, and these runs did not cover DPR 1 or the effect.
+- Everything was measured on one machine: Apple M1 Max, macOS, 120 Hz display, DPR 2. The comparison rows: 2027-01-01, Chrome 159 for the polyfill (1.1.27) and Chrome Canary 162 for native. The scroll update rates (300 / 2000 rows) and the 60 Hz counter come from earlier measurements: Chrome 155 and Canary 158, between 2026-10-15 and 2026-10-19, with earlier builds of this polyfill. Nothing was timed on Windows or Linux, and these runs did not cover DPR 1 or the effect.
 
 ## 2. Selected numbers (p50 / p95 in ms unless stated)
 
 | scenario | this polyfill | native |
 |---|---|---|
-| keydown to canvas pixel, explainer example, text fits | 5.1 / 9.7 | 5.5 / 9.9 |
-| keydown to canvas pixel, F1 form | 6.8 / 11.0 | 5.0 / 9.6 |
-| click to focus pixel | 14.6 / 15.4 | 6.8 / 7.7 |
-| wheel to pixel, inner list | 22.8 / 32.7 | 37.8 / 43.0 |
+| keydown to canvas pixel, explainer example, text fits | 6.4 / 10.0 | 4.8 / 9.4 |
+| keydown to canvas pixel, F1 form | 7.4 / 11.0 | 6.4 / 11.0 |
+| click to focus pixel | 13.6 / 15.4 | 7.0 / 7.7 |
+| wheel to pixel, inner list | 20.2 / 25.9 | 35.4 / 42.5 |
 | canvas updates per second while an inner list scrolls (wheel stream, 120 Hz; 300 / 2000 rows; native: Canary 158) | 113 / 95 | 116 / 111 |
-| real window resize: blank frames | 0 of 3135 | 0 of 3127 |
-| resize: convergence after the last resize event | 7.8 / 10.1 | 8.2 / 10.2 |
-| author update in a large drawable (F4, 1000 elements): update to pixel | 2.1 / 5.9 | 3.6 / 6.3 |
-| the same: main-thread ms per update (mean of 30) | 15.3 | 6.0 |
+| real window resize: blank frames | 0 of 3127 | 0 of 3127 |
+| resize: convergence after the last resize event | 8.2 / 9.8 | 8.2 / 10.2 |
+| author update in a large drawable (F4, 1000 elements): update to pixel | 3.1 / 7.0 | 2.4 / 7.0 |
+| the same: main-thread ms per update (mean of 30) | 16.0 | 6.5 |
 | a 60 Hz counter beside 2,000 elements: paints per second | 59 | not measured |
-| first paint of the F1 form, new renderer (p50) | 91 | 66 |
-| minified core: parse, compile and install (p50) | 10.6 | 0 |
+| first paint of the F1 form, new renderer (p50) | 94 | 65 |
+| minified core: parse, compile and install (p50) | 12.8 | 0 |
 
-Where the polyfill is clearly slower: the main-thread cost of updates in large drawables, first paint, and memory (about 67 MB more renderer RSS on F1). The full table, the method and the analysis of each loss are in [docs/PERFORMANCE-COMPARISON.md](../PERFORMANCE-COMPARISON.md).
+Where the polyfill is clearly slower: the main-thread cost of updates in large drawables, first paint, and memory (about 23 MB more renderer RSS on F1). The full table, the method and the analysis of each loss are in [docs/PERFORMANCE-COMPARISON.md](../PERFORMANCE-COMPARISON.md).
 
 ## 3. Node budget guidance
 

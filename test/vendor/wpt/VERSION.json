@@ -1,7 +1,7 @@
 {
   "source": "https://github.com/web-platform-tests/wpt",
-  "sha": "d581171fe9abf74946bfce26e7ca9320bbd99040",
-  "commit": "[FileSystemAccess] Release file lock on conversion errors (2026-12-20T23:48:19Z): WPT master when fetched",
+  "sha": "cd125d3e76cc2db5f67daee8acf529c8ac03ef6d",
+  "commit": "WPT master of 2027-01-01T02:13:00Z, when re-checked: every vendored file is unchanged since d581171fe9 (2026-12-20T23:48:19Z), the commit they were fetched at",
   "newestTestCommit": "the newest WPT commit that touches html/canvas/{element,offscreen}/manual/draw-element-image is 4acffecb12 (2026-12-17); offscreen is unchanged since 2026-10-28.",
   "trees": {
     "html/canvas/element/manual/draw-element-image": "77eeb7bb46ea461978d5106c968d6b29db38ad0b",
@@ -25,9 +25,9 @@
     ]
   },
   "chromium": {
-    "tag": "162.0.8228.0",
+    "tag": "162.0.8251.0",
     "match": "exact for every test file",
-    "note": "At 162.0.8228.0 third_party/blink/web_tests/external/wpt/html/canvas/element/manual/draw-element-image holds the 382 files of the pinned tree, every one byte-identical (git blob ids compared), plus Chromium's own baseline moved-webgl-canvas.tentative-expected.txt (the test is expected to fail there too). The offscreen directory is tree 2fd3e4477b69 in both."
+    "note": "At 162.0.8251.0 third_party/blink/web_tests/external/wpt/html/canvas/element/manual/draw-element-image holds the 382 files of the pinned tree, every one byte-identical (git blob ids compared), plus Chromium's own baseline moved-webgl-canvas.tentative-expected.txt (the test is expected to fail there too). The offscreen directory is tree 2fd3e4477b69 in both."
   },
   "paths": [
     "html/canvas/element/manual/draw-element-image/**",
@@ -44,5 +44,5 @@
     "resources/testharnessreport.js is served as the upstream stub plus test/wpt/lib/report.js",
     "resources/testdriver-vendor.js is served as test/wpt/lib/testdriver-vendor.js (CDP input)"
   ],
-  "fetchedOn": "2026-12-21"
+  "fetchedOn": "2026-12-21, re-checked on 2027-01-01"
 }

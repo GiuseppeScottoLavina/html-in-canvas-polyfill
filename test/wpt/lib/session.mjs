@@ -27,6 +27,9 @@ async function handleBinding(page, p) {
   await page.send('Runtime.evaluate', { expression: `window.__wptDriveDone && window.__wptDriveDone(${m.id}, ${JSON.stringify(err)})` }).catch(() => {});
 }
 
+/** `--headless` on the command line: no window (new headless mode); the results say so (`config.headless`). */
+export const HEADLESS = process.argv.includes('--headless');
+
 export class Session {
   /** `scrollbars`: 'hidden' (default, --hide-scrollbars: screenshots without scrollbars) or 'default' for the tests that render author-styled scrollbars (inventory `scrollbars`). */
   /** `injected`: the sha256 of every polyfill source injected, shared by the sessions of one run (a rebuild during the run adds a second one) */
@@ -37,7 +40,7 @@ export class Session {
     this.browser = await launchChrome({
       chrome: this.config.chrome, name: this.name, nativeDrawElement: this.config.nativeDrawElement, dpr: 1, scrollbars: this.scrollbars,
       windowSize: [VIEWPORT.width + 40, VIEWPORT.height + 140],
-      extraArgs: ['--ignore-certificate-errors', `--host-resolver-rules=${HOST_RULES}`, '--autoplay-policy=no-user-gesture-required',
+      extraArgs: [...(HEADLESS ? ['--headless=new'] : []), '--ignore-certificate-errors', `--host-resolver-rules=${HOST_RULES}`, '--autoplay-policy=no-user-gesture-required',
         '--disable-popup-blocking', '--force-prefers-no-reduced-motion'],
     });
     this.browser.conn.sendTimeoutMs = 30000;

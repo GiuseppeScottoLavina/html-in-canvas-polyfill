@@ -4,6 +4,10 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Documentation
+
+- The comparison tables were measured again on 2027-01-01, with this polyfill at 1.1.27, `@underglass/html-in-canvas-polyfill` 1.2.0 and the native implementation of Chrome 162. The web-platform-tests, the explainer and the draft in the HTML Standard were checked on the same day: nothing in the API changed. The polyfill passes 256 of the 289 files, as before.
+
 ## [1.1.27] - 2027-01-01
 
 An image is drawn when its address can no longer be read but the page still shows it. No API change.

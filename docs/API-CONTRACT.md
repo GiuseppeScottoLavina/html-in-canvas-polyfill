@@ -4,8 +4,8 @@ What this polyfill implements of the WICG / WHATWG *HTML-in-Canvas* API, how eac
 out of scope and how it fails, and the two experimental extensions (frame cap, effect plugins).
 
 Sources: the WICG explainer (https://github.com/WICG/html-in-canvas), the Chromium IDL, the HTML Standard pull request
-(whatwg/html#11588) and the WPT tests, re-checked on 2026-12-01 against explainer commit `5d9d970e` (2026-10-30; since `8aaaf5d6` of 2026-10-09 it only dropped the
-developer-trial notes), pull request head `cbbed843` (2026-11-17; since `4cfec766` of 2026-10-08: a drawable inside a closed shadow root is not eligible for drawing, no
+(whatwg/html#11588) and the WPT tests, re-checked on 2027-01-01 against explainer commit `dc97a598` (2026-12-04; since `8aaaf5d6` of 2026-10-09 it only dropped the
+developer-trial notes and changed how its examples size the canvas), pull request head `cbbed843` (2026-11-17; since `4cfec766` of 2026-10-08: a drawable inside a closed shadow root is not eligible for drawing, no
 `elementgeometryupdate` with an empty list, a forced paint keeps its document in the rendering update, a relaxed content model, all of which the polyfill does; the PR
 still measures a snapshot's canvas width on the content box, where Chrome and the WPT object-fit tests use the rectangle that object-fit gives, which the polyfill
 follows), Chromium `main` (`html_canvas_element.idl`; the runtime
