@@ -25,6 +25,8 @@ import { shadowIncludingOrder } from '../util/tree-order.js';
 
 /** How long a canvas may stay out of the document before its record is dropped (a removal followed by an insertion in a later task is still a move). */
 export const SUSPEND_GRACE_MS = 5000;
+/** The canvases of a page that is left go out together: each is taken down this long after the one before, in a frame of its own. */
+const GRACE_STEP_MS = 16;
 /** Attributes whose change can mount, unmount or refuse a canvas. */
 const WATCHED_ATTRIBUTES = ['content', 'layoutsubtree', 'popover'];
 const MAX_RECONCILE_PASSES = 4;
@@ -182,7 +184,7 @@ export function createCanvasRegistry(env, createLiveLayer) {
       if (!retained.has(record)) { remove(record); return; }
       emptied.add(record);
       env.store.forget(record);
-    }, SUSPEND_GRACE_MS));
+    }, SUSPEND_GRACE_MS + GRACE_STEP_MS * graceTimers.size));
   }
 
   /**

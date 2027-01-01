@@ -293,7 +293,8 @@ if (!docsOnly) {
   // -> 20475 (2026-12-31, measured 20,458): the dots of a password field, for its caret
   // -> 20510 (2027-01-01, measured 20,502): the picture of an <img> that gets a new address (image-source.js)
   // -> 20535 (2027-01-01, measured 20,527): the picture copied from an <img> whose address can no longer be read (inline-resources.js)
-  if (total > 20535) problems.push(`G-size: core is ${total} code lines (> 20535)`);
+  // -> 20552 (2027-01-01, measured 20,545): a canvas that goes writes in no stylesheet of the document (layer-style.js, selector-bridge.js)
+  if (total > 20552) problems.push(`G-size: core is ${total} code lines (> 20552)`);
   console.log(`checked ${files.length} files, ${total} code lines (comments and blanks not counted)`);
 
   // G-plugins: every folder of plugins/ (the template included, the shared test kit excluded) satisfies the folder contract of plugins/README.md

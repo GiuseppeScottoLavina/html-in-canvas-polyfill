@@ -307,6 +307,15 @@ function watchCanvases(env, mounted, changed, gone) {
   return () => { observer.disconnect(); for (const off of offs) off(); };
 }
 
+/** WebKit: how much longer than the rules of the canvases of a scope those of the ones that are gone may grow before all are written again. */
+const MAX_GONE_TEXT = 65_536;
+
+/** @param {Array<[number, string]>} parts @returns {string} */
+const textOf = (parts) => parts.map(([, css]) => css).join('\n');
+
+/** @param {Array<[number, string]>} parts @returns {number} */
+const sizeOf = (parts) => parts.reduce((n, [, css]) => n + css.length, 0);
+
 /** @param {CSSStyleSheet} sheet @returns {number} its rules, -1 when they cannot be read (cross-origin without CORS) */
 function ruleCount(sheet) {
   try { return sheet.cssRules.length; } catch { return -1; }
@@ -320,9 +329,9 @@ function ruleCount(sheet) {
  * @returns {{schedule: (canvases?: Element[]) => void, forget: (record: CanvasRecord) => void, reads: (attribute: string) => boolean, dispose: () => void}}  `reads`: whether a compound that the last build tested on a canvas names the attribute
  */
 function createMirror(env, mounted, matches) {
-  /** @type {Map<Document|ShadowRoot, CSSStyleSheet[]>} one per tree scope; WebKit: more for the canvases that came after the last whole write, gone with the next one */
+  /** @type {Map<Document|ShadowRoot, CSSStyleSheet[]>} one per tree scope; WebKit: more for the canvases that came after the last whole write, until the next one */
   const sheets = new Map();
-  /** @type {Map<Document|ShadowRoot, string>} what each sheet holds: writing the same text again restyles the page for nothing */
+  /** @type {Map<Document|ShadowRoot, Array<[number, string]>>} what the sheets of each scope hold, by canvas: writing the same text again restyles the page for nothing */
   const written = new Map();
   /**
    * The rules made for each canvas, with the attribute names in the compounds tested on it and the sheets they were made from: a canvas that comes, goes or changes a class
@@ -383,23 +392,30 @@ function createMirror(env, mounted, matches) {
       const mine = records.filter((r) => r.root === root);
       const from = mine.length ? authorSheets(root) : [];
       const sizes = from.map(ruleCount).join();
-      const css = mine.map((r) => rulesOf(r, from, sizes)).filter(Boolean).join('\n');
-      const list = sheets.get(root) ?? [];
-      if (!css && !list.length) continue;
-      const was = written.get(root) ?? '', head = was && `${was}\n`;
-      if (!list.length || (was !== css && css.startsWith(head) && currentEngine().engine === 'webkit')) {
+      // a shadow root without canvases is let go; the document keeps what it holds, as it does when one of its canvases goes
+      if (!mine.length && root !== env.document) { dropSheets(root); continue; }
+      const parts = /** @type {Array<[number, string]>} */ (mine.map((r) => [r.id, rulesOf(r, from, sizes)])).filter(([, css]) => css);
+      // the page assigned a list of its own, without them
+      if (sheets.get(root)?.some((s) => !root.adoptedStyleSheets.includes(s))) dropSheets(root);
+      const list = sheets.get(root) ?? [], was = written.get(root) ?? [];
+      const here = new Set(mine.map((r) => r.id)), kept = was.filter(([id]) => here.has(id));
+      const same = kept.every(([id, css], i) => parts[i]?.[0] === id && parts[i][1] === css);
+      const added = parts.slice(kept.length);
+      // The rules of a canvas that is gone match nothing: they stay until the next whole write, which restyles the page (45 ms in Safari on an iPad Pro), rather than cause one.
+      if (same && !added.length) continue;
+      if (!list.length || (same && currentEngine().engine === 'webkit' && sizeOf(was) - sizeOf(kept) <= sizeOf(parts) + MAX_GONE_TEXT)) {
         // canvases that come add their rules in a sheet of their own: WebKit restyles the whole document for a sheet written again, not for one pushed at the end
-        const added = markOwnedSheet(new (/** @type {any} */ (env.window)).CSSStyleSheet());
-        added.replaceSync(css.slice(head.length));
-        list.push(added);
+        const sheet = markOwnedSheet(new (/** @type {any} */ (env.window)).CSSStyleSheet());
+        sheet.replaceSync(textOf(added));
+        list.push(sheet);
         sheets.set(root, list);
-        root.adoptedStyleSheets.push(added);
-      } else if (was !== css) {
+        root.adoptedStyleSheets.push(sheet);
+        written.set(root, [...was, ...added]);
+      } else {
         drop(root, list.splice(1));
-        list[0].replaceSync(css);
+        list[0].replaceSync(textOf(parts));
+        written.set(root, parts);
       }
-      written.set(root, css);
-      if (!mine.length) dropSheets(root);
     }
   }
 

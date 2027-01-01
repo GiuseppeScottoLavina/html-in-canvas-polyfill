@@ -75,7 +75,14 @@ export function layerCss() {
  * @property {GeometryRules} rules
  * @property {GeometryRules} scroll  rules of the scroll synchronisation (scroll-sync.js), in the geometry sheet
  * @property {Map<number, () => void>} anchors  per canvas: removes its anchor rule
+ * @property {Map<number, CSSStyleSheet>} gone  WebKit: the anchor sheets of canvases that are gone (MAX_GONE)
  */
+
+/**
+ * WebKit restyles the whole document for a sheet taken out of it: 45 ms on an iPad Pro for a page of 1,200 elements, five seconds after the page was left, in the middle of whatever moves
+ * by then. The rule of a canvas that is gone matches nothing, so its sheet stays until this many wait; the next canvas that comes takes their place in one write.
+ */
+export const MAX_GONE = 32;
 
 /** @type {WeakMap<Document|ShadowRoot, RootStyle>} */
 const perRoot = new WeakMap();
@@ -89,12 +96,13 @@ function windowOf(root) {
 /** @param {Document|ShadowRoot} root @returns {RootStyle} */
 function acquire(root) {
   let state = perRoot.get(root);
-  if (!state) {
+  // the page may have assigned a list of its own while there was no canvas
+  if (!state || (!state.count && !root.adoptedStyleSheets.includes(state.layerSheet))) {
     const CSSSheet = windowOf(root).CSSStyleSheet;
     const layerSheet = markOwnedSheet(new CSSSheet());
     layerSheet.replaceSync(layerCss());
     const geometrySheet = new CSSSheet();
-    state = { count: 0, layerSheet, geometrySheet, rules: createGeometryRules(geometrySheet, MARK.HIT_ATTR, TOP_LAYER_EXCLUDED), scroll: createGeometryRules(geometrySheet, MARK.SCROLL_ATTR), anchors: new Map() };
+    state = { count: 0, layerSheet, geometrySheet, rules: createGeometryRules(geometrySheet, MARK.HIT_ATTR, TOP_LAYER_EXCLUDED), scroll: createGeometryRules(geometrySheet, MARK.SCROLL_ATTR), anchors: new Map(), gone: new Map() };
     root.adoptedStyleSheets = [...root.adoptedStyleSheets, layerSheet, geometrySheet];
     perRoot.set(root, state);
   }
@@ -102,10 +110,15 @@ function acquire(root) {
   return state;
 }
 
-/** @param {Document|ShadowRoot} root @param {RootStyle} state */
-function release(root, state) {
-  if (--state.count > 0) return;
-  root.adoptedStyleSheets = root.adoptedStyleSheets.filter((s) => s !== state.layerSheet && s !== state.geometrySheet);
+/**
+ * Take the sheets of a root without canvases out of it. The document keeps its own until the root scope is disposed: the next canvas needs them again, and taking them out restyles the page.
+ * @param {Document|ShadowRoot} root
+ */
+export function dropLayerStyle(root) {
+  const state = perRoot.get(root);
+  if (!state || state.count > 0) return;
+  const mine = new Set([state.layerSheet, state.geometrySheet, ...state.gone.values()]);
+  root.adoptedStyleSheets = root.adoptedStyleSheets.filter((s) => !mine.has(s));
   perRoot.delete(root);
 }
 
@@ -118,7 +131,8 @@ function deleteRule(state, rule) {
 }
 
 /**
- * Install LAYER_CSS (+ per-canvas anchor rules as records come and go) and the geometry sheet into `root` (adoptedStyleSheets); reference counted per root; dispose removes only polyfill-owned sheets.
+ * Install LAYER_CSS (+ per-canvas anchor rules as records come and go) and the geometry sheet into `root` (adoptedStyleSheets); reference counted per root. The last dispose takes them out of a
+ * shadow root; those of the document stay until dropLayerStyle.
  * @param {Document|ShadowRoot} root
  * @returns {LayerStyleHandle}
  */
@@ -142,10 +156,15 @@ export function installLayerStyle(root) {
       const sheet = state.layerSheet;
       if (currentEngine().engine === 'webkit') {
         // a sheet pushed at the end of the list restyles what it matches; a rule inserted into one restyles the whole document (geometry-sheet.js createSlottedRules)
-        const own = markOwnedSheet(new (windowOf(root).CSSStyleSheet)());
+        const { gone } = state;
+        const own = gone.get(id) ?? markOwnedSheet(new (windowOf(root).CSSStyleSheet)());
+        state.anchors.set(id, () => { gone.set(id, own); });
+        if (gone.delete(id) && root.adoptedStyleSheets.includes(own)) return; // the canvas is back, its sheet never left
         own.replaceSync(anchorRule(id));
-        root.adoptedStyleSheets.push(own);
-        state.anchors.set(id, () => { root.adoptedStyleSheets = root.adoptedStyleSheets.filter((s) => s !== own); });
+        if (gone.size < MAX_GONE) { root.adoptedStyleSheets.push(own); return; }
+        const old = new Set(gone.values());
+        gone.clear();
+        root.adoptedStyleSheets = [...root.adoptedStyleSheets.filter((s) => !old.has(s)), own];
         return;
       }
       const rule = sheet.cssRules[sheet.insertRule(anchorRule(id), sheet.cssRules.length)];
@@ -158,7 +177,8 @@ export function installLayerStyle(root) {
       if (disposed) return;
       disposed = true;
       for (const id of [...mine]) remove(id);
-      release(root, state);
+      state.count--;
+      if (root.nodeType !== 9) dropLayerStyle(root);
     },
   };
 }

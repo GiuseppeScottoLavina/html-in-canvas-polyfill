@@ -1,6 +1,6 @@
 import { test, assert, fixture } from '/test/unit/lib/t.js';
 import { setup, rect, closeRect } from '/test/unit/live/lib.mjs';
-import { installLayerStyle, anchorRule, LAYER_CSS } from '/src/live/layer-style.js';
+import { dropLayerStyle, installLayerStyle, anchorRule, LAYER_CSS } from '/src/live/layer-style.js';
 import { createGeometryRules, isOwnedSheet } from '/src/live/geometry-sheet.js';
 
 function shadowHost(mode = 'open') {
@@ -72,8 +72,15 @@ test('layer style is reference counted per root and removes only its own sheets'
   a.dispose();
   assert.equal(document.adoptedStyleSheets.length, 3, 'still referenced');
   assert.equal([...document.adoptedStyleSheets[1].cssRules].some((r) => r.cssText.includes('--hic-7')), false, 'rules of the disposed handle are gone');
+  dropLayerStyle(document);
+  assert.equal(document.adoptedStyleSheets.length, 3, 'a sheet in use is not dropped');
   b.dispose();
   b.dispose();
+  assert.equal(document.adoptedStyleSheets.length, 3, 'the document keeps them for the next canvas');
+  const c = installLayerStyle(document);
+  assert.equal(document.adoptedStyleSheets.length, 3, 'which adds none');
+  c.dispose();
+  dropLayerStyle(document);
   assert.deepEqual(document.adoptedStyleSheets, [author]);
   assert.ok(LAYER_CSS.includes('@media print'));
 });
