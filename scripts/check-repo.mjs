@@ -292,7 +292,8 @@ if (!docsOnly) {
   // -> 20450 (2026-12-27, measured 20,407): the kinds of box webkit-boxes.js drew wrong in 1.1.21
   // -> 20475 (2026-12-31, measured 20,458): the dots of a password field, for its caret
   // -> 20510 (2027-01-01, measured 20,502): the picture of an <img> that gets a new address (image-source.js)
-  if (total > 20510) problems.push(`G-size: core is ${total} code lines (> 20510)`);
+  // -> 20535 (2027-01-01, measured 20,527): the picture copied from an <img> whose address can no longer be read (inline-resources.js)
+  if (total > 20535) problems.push(`G-size: core is ${total} code lines (> 20535)`);
   console.log(`checked ${files.length} files, ${total} code lines (comments and blanks not counted)`);
 
   // G-plugins: every folder of plugins/ (the template included, the shared test kit excluded) satisfies the folder contract of plugins/README.md

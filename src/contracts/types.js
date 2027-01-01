@@ -508,7 +508,7 @@ export {};
 /**
  * @typedef {Object} ResourceCache  url -> data: URL cache with byte budget (snapshot/inline-resources.js)
  * @property {(absUrl: string) => string|null} peek  data: URL or null if not cached (sync, hot path)
- * @property {(absUrl: string, kind: 'image'|'font'|'css'|'svg') => Promise<string>} load  fetch + encode; rejects with HicUnsupportedError
+ * @property {(absUrl: string, kind: 'image'|'font'|'css'|'svg', img?: HTMLImageElement) => Promise<string>} load  fetch + encode; rejects with HicUnsupportedError. With `img`, the <img> that shows it: an address that cannot be read any more is copied from there
  * @property {(cb: (absUrl: string) => void) => () => void} onReady  fires when a previously missing resource settled: it became available or its load FAILED (-> 'resource' damage; the next capture then uses it or reports the failure)
  * @property {(what: string) => void} [settle]  announce that something a capture left out outside this cache became ready (a pre-decoded control skin): fires onReady listeners
  * @property {() => {entries:number, bytes:number}} stats

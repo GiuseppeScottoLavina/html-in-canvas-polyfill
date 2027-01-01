@@ -36,6 +36,33 @@ function toBase64(bytes) {
   return btoa(bin);
 }
 
+/** px of a picture copied from the page: a larger one is scaled down (its PNG would be many times the file it came from) */
+const MAX_COPY_PIXELS = 4_000_000;
+
+/** The page has loaded this address into the <img>. @param {HTMLImageElement|undefined} img @param {string} absUrl */
+const shows = (img, absUrl) => !!img && img.complete && img.naturalWidth > 0 && (img.currentSrc || img.src) === absUrl;
+
+/**
+ * The picture an <img> shows, copied from the page: for an address that can no longer be read while the image it gave is there (an object URL revoked right after use, or before the
+ * <img> came into the canvas). The browser refuses the copy of an image the page may not read back. An animated image is its first frame.
+ * @param {HicEnv} env @param {HTMLImageElement} img @param {string} absUrl @returns {Promise<string|null>} null: it does not show that address (any more)
+ */
+async function copyOfPicture(env, img, absUrl) {
+  try {
+    await img.decode().catch(() => {}); // (drawImage() would decode on the main thread)
+    if (!shows(img, absUrl)) return null;
+    const { naturalWidth: w, naturalHeight: h } = img;
+    const scale = Math.min(1, Math.sqrt(MAX_COPY_PIXELS / (w * h)));
+    const canvas = env.document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(w * scale));
+    canvas.height = Math.max(1, Math.round(h * scale));
+    /** @type {CanvasRenderingContext2D} */ (canvas.getContext('2d')).drawImage(img, 0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL(); // (toBlob() waits for idle time in Chrome: seconds on a page that animates)
+  } catch {
+    return null; // not readable
+  }
+}
+
 /**
  * @param {HicEnv} env
  * @param {string} absUrl
@@ -112,14 +139,18 @@ export function createResourceCache(env, maxBytes = DEFAULT_MAX_BYTES) {
       store.set(absUrl, hit);
       return hit;
     },
-    load(absUrl, kind) {
+    load(absUrl, kind, img) {
       if (absUrl.startsWith('data:')) return Promise.resolve(absUrl);
       const hit = store.get(absUrl);
       if (hit !== undefined) return Promise.resolve(hit);
       const running = inflight.get(absUrl);
       if (running) return running;
       const mine = epoch;
-      const p = fetchAsDataUrl(env, absUrl, kind).then((dataUrl) => {
+      const p = fetchAsDataUrl(env, absUrl, kind).catch(async (err) => {
+        const copy = img && err.feature === 'resource-fetch-failed' ? await copyOfPicture(env, img, absUrl) : null;
+        if (copy) return copy;
+        throw err;
+      }).then((dataUrl) => {
         inflight.delete(absUrl);
         if (dataUrl.length > maxBytes) throw new HicUnsupportedError('resource-fetch-failed', `${absUrl} is larger than the resource cache budget (${maxBytes} bytes)`, { path: absUrl });
         if (mine !== epoch) return dataUrl;
@@ -147,7 +178,7 @@ export function createResourceCache(env, maxBytes = DEFAULT_MAX_BYTES) {
 
 // ---------------------------------------------------------------------------------------------- non-blocking use
 
-/** @type {WeakMap<ResourceCache, Map<string, {error: HicUnsupportedError|null, at: number}>>} */
+/** @type {WeakMap<ResourceCache, Map<string, {error: HicUnsupportedError|null, at: number, shown?: boolean}>>} shown: the <img> that asked showed the picture when it failed */
 const memos = new WeakMap();
 
 /** @param {string} absUrl @returns {'image'|'font'|'css'|'svg'} best guess from the extension */
@@ -161,27 +192,28 @@ export function kindOfUrl(absUrl) {
 
 /**
  * The hot-path question of every capture: is this resource a data: URL yet? Starts the load when it is not cached and remembers a failure for a few seconds,
- * so that a broken URL is reported once and not refetched by every capture.
+ * so that a broken URL is reported once and not refetched by every capture. An address that could not be read is tried again at once when an <img> shows it: its picture can be copied.
  * @param {ResourceCache} cache
  * @param {string} absUrl
  * @param {'image'|'font'|'css'|'svg'} [kind]
+ * @param {HTMLImageElement} [img]  the <img> that shows it
  * @returns {{state: 'ready', url: string} | {state: 'pending'} | {state: 'failed', error: HicUnsupportedError}}
  */
-export function resolveResource(cache, absUrl, kind = kindOfUrl(absUrl)) {
+export function resolveResource(cache, absUrl, kind = kindOfUrl(absUrl), img = undefined) {
   const hit = cache.peek(absUrl);
   if (hit) return { state: 'ready', url: hit };
   let memo = memos.get(cache);
   if (!memo) memos.set(cache, (memo = new Map()));
   const seen = memo.get(absUrl);
   if (seen) {
-    if (seen.error && Date.now() - seen.at < RETRY_AFTER_MS) return { state: 'failed', error: seen.error };
+    if (seen.error && Date.now() - seen.at < RETRY_AFTER_MS && (seen.shown || seen.error.feature !== 'resource-fetch-failed' || !shows(img, absUrl))) return { state: 'failed', error: seen.error };
     if (!seen.error) return { state: 'pending' };
   }
   memo.set(absUrl, { error: null, at: Date.now() });
   const m = memo;
-  cache.load(absUrl, kind).then(
+  cache.load(absUrl, kind, img).then(
     () => { m.delete(absUrl); },
-    (err) => { m.set(absUrl, { error: err instanceof HicUnsupportedError ? err : new HicUnsupportedError('resource-fetch-failed', String(err?.message ?? err), { path: absUrl }), at: Date.now() }); },
+    (err) => { m.set(absUrl, { error: err instanceof HicUnsupportedError ? err : new HicUnsupportedError('resource-fetch-failed', String(err?.message ?? err), { path: absUrl }), at: Date.now(), shown: shows(img, absUrl) }); },
   );
   return { state: 'pending' };
 }

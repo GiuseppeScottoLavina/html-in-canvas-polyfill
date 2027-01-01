@@ -344,7 +344,8 @@ Tick RUN(now), for each canvas record in reverse tree order:
    `rule.style.color = x` cannot be seen (Chrome exposes no accessor for a named property): the mirrored sheet and the picture keep the old value together until the next change that is seen.
    The rewrites that do not depend on the canvas are done once per collected text and viewport size, for all the canvases that share it.
 4. **Resource inlining** (`inline-resources.js`, `ResourceCache`): every `url()`, `<img src/srcset(currentSrc)>`, SVG `<image>`/`<use>` and `@font-face` source is fetched (same-origin with credentials per
-   the element's `crossorigin`, else CORS) and replaced by a `data:` URL (SVG-as-image cannot load external resources [E4], and `blob:` taints every sink [E4]). LRU byte budget (default 48 MB), keyed by absolute URL.
+   the element's `crossorigin`, else CORS) and replaced by a `data:` URL (SVG-as-image cannot load external resources [E4], and `blob:` taints every sink [E4]). An `<img>` whose address can no longer be read
+   (a revoked `blob:`, `connect-src`) is copied from the element through a 2D canvas, which the engine refuses for an image of another origin. LRU byte budget (default 48 MB), keyed by absolute URL.
    `peek` is the hot path; a miss starts a load, marks `complete:false`, and a `resource` damage is published when it arrives. Failures are LOUD (`cross-origin-resource` / `resource-fetch-failed`: placeholder
    or, for fonts, a fallback face + entry). Fonts: a first tile whose fonts or images are still loading is held for up to `paintGateMaxWaitMs` (ADR-B), and `document.fonts` `loadingdone` publishes `stylesheet` damage.
 5. **SVG build** (`svg-builder.js`): `<svg width=cw*s height=ch*s viewBox=crop*s><foreignObject width=... height=...>` + the `div.hic-root` markup serialised with `XMLSerializer`, CSS in one `<style>`; layout at
